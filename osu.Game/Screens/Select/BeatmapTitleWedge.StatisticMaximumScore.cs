@@ -4,11 +4,13 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
+using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
@@ -20,6 +22,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 
 namespace osu.Game.Screens.Select
@@ -60,6 +63,19 @@ namespace osu.Game.Screens.Select
             private StableScoreAttributes? attributes;
             private long? best;
 
+            private CancellationTokenSource? conversionSource;
+
+            /// <summary>
+            /// Whether a conversion for <see cref="convertedMaximum"/> is running. The statistic stays shown (empty) meanwhile:
+            /// a hidden drawable isn't updated, so the conversion's result would never be applied.
+            /// </summary>
+            private bool converting;
+
+            /// <summary>
+            /// For an osu! beatmap converted to osu!mania, the judgements of a perfect play on lazer's conversion with the selected mods, which give its notes.
+            /// </summary>
+            private IReadOnlyDictionary<HitResult, int>? convertedMaximum;
+
             public StatisticMaximumScore()
                 : base(OsuIcon.Crown)
             {
@@ -82,7 +98,11 @@ namespace osu.Game.Screens.Select
                     if (leaderboard != null && !leaderboard.Equals(currentLeaderboard))
                         Refresh();
                     else
+                    {
+                        // Key count mods change a conversion's notes.
+                        convertMaximum();
                         updateText();
+                    }
                 });
 
                 Refresh();
@@ -96,6 +116,9 @@ namespace osu.Game.Screens.Select
             public void Refresh()
             {
                 cancellationSource?.Cancel();
+                conversionSource?.Cancel();
+                convertedMaximum = null;
+                converting = false;
                 bestRequest?.Cancel();
                 bestRequest = null;
                 leaderboard = null;
@@ -123,6 +146,7 @@ namespace osu.Game.Screens.Select
 
                     attributesLoaded = true;
                     attributes = task.GetResultSafely();
+                    convertMaximum();
                     updateText();
                 }), token);
 
@@ -143,6 +167,47 @@ namespace osu.Game.Screens.Select
                 api.Queue(request);
             }
 
+            /// <summary>
+            /// Converts the beatmap to osu!mania in the background where the server doesn't know its notes (see <see cref="convertedMaximum"/>).
+            /// </summary>
+            private void convertMaximum()
+            {
+                conversionSource?.Cancel();
+                convertedMaximum = null;
+                converting = false;
+
+                if (ruleset.Value.OnlineID != 3 || attributes is not { ObjectCount: <= 0 })
+                    return;
+
+                var token = (conversionSource = new CancellationTokenSource()).Token;
+                var rulesetInfo = ruleset.Value;
+                var beatmap = working.Value;
+                var playMods = mods.Value.Select(m => m.DeepClone()).ToArray();
+                converting = true;
+
+                Task.Run(() =>
+                {
+                    var playable = beatmap.GetPlayableBeatmap(rulesetInfo, playMods, token);
+                    var scoreProcessor = rulesetInfo.CreateInstance().CreateScoreProcessor();
+                    scoreProcessor.Mods.Value = playMods;
+                    scoreProcessor.ApplyBeatmap(playable);
+                    return scoreProcessor.MaximumStatistics;
+                }, token).ContinueWith(task => Schedule(() =>
+                {
+                    if (token.IsCancellationRequested)
+                        return;
+
+                    converting = false;
+
+                    if (task.IsCompletedSuccessfully)
+                        convertedMaximum = task.GetResultSafely();
+                    else
+                        Logger.Error(task.Exception, @"Could not convert the beatmap to osu!mania for its maximum stable score");
+
+                    updateText();
+                }), token);
+            }
+
             private void updateText()
             {
                 if (!attributesLoaded)
@@ -155,15 +220,36 @@ namespace osu.Game.Screens.Select
                 }
 
                 double multiplier = StableScoreCalculator.ScoreMultiplier(ruleset.Value.CreateInstance(), working.Value.BeatmapInfo.Difficulty, mods.Value);
-                long maximum = StableScoreCalculator.MaximumScore(attributes, ruleset.Value.OnlineID, multiplier);
+                long maximum = StableScoreCalculator.MaximumScore(attributes, ruleset.Value.OnlineID, multiplier, convertedMaximum);
+
+                // Not known yet: an osu! beatmap converted to osu!mania, still converting (shown empty meanwhile, see converting).
+                if (maximum <= 0 && converting)
+                {
+                    Text = null;
+                    return;
+                }
+
+                if (maximum <= 0)
+                {
+                    this.FadeOut(120, Easing.OutQuint);
+                    return;
+                }
+
                 var maximumText = maximum.ToLocalisableString(@"N0");
 
+                // The mods the maximum is for, as "+HDHR" (system mods, such as Touch Device, aren't chosen).
+                string[] acronyms = mods.Value.Where(m => m.Type != ModType.System).Select(m => m.Acronym).ToArray();
+                var modsText = acronyms.Length > 0 ? @"+" + string.Concat(acronyms) : StableScoreStrings.NoMods;
+
                 if (best is not long bestScore || bestScore <= 0)
-                    Text = StableScoreStrings.MaximumScore(maximumText);
+                    Text = StableScoreStrings.MaximumScore(maximumText, modsText);
                 else if (bestScore < maximum)
-                    Text = StableScoreStrings.BestAndMaximumScoreWithGap(bestScore.ToLocalisableString(@"N0"), maximumText, (maximum - bestScore).ToLocalisableString(@"N0"));
+                {
+                    Text = StableScoreStrings.BestAndMaximumScoreWithGap(bestScore.ToLocalisableString(@"N0"), maximumText, modsText,
+                        (maximum - bestScore).ToLocalisableString(@"N0"));
+                }
                 else
-                    Text = StableScoreStrings.BestAndMaximumScore(bestScore.ToLocalisableString(@"N0"), maximumText);
+                    Text = StableScoreStrings.BestAndMaximumScore(bestScore.ToLocalisableString(@"N0"), maximumText, modsText);
             }
 
             protected override void Dispose(bool isDisposing)
@@ -172,6 +258,7 @@ namespace osu.Game.Screens.Select
 
                 settingChangeTracker?.Dispose();
                 cancellationSource?.Cancel();
+                conversionSource?.Cancel();
                 bestRequest?.Cancel();
             }
         }

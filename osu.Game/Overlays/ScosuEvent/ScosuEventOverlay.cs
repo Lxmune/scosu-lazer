@@ -23,6 +23,9 @@ using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Overlays.Profile.Header.Components;
+using osu.Game.Rulesets;
+using osu.Game.Users;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Select;
 using osu.Game.Users.Drawables;
@@ -52,6 +55,24 @@ namespace osu.Game.Overlays.ScosuEvent
 
         [Resolved]
         private ScosuEventProvider? eventProvider { get; set; }
+
+        [Resolved]
+        private IBindable<RulesetInfo> ruleset { get; set; } = null!;
+
+        [Resolved]
+        private RulesetStore rulesets { get; set; } = null!;
+
+        /// <summary>
+        /// The mode whose ranking the page shows, when the event ranks each mode apart: the current ruleset's at first.
+        /// </summary>
+        private string? selectedMode;
+
+        /// <summary>
+        /// The player's standing and the ranking, which change with <see cref="selectedMode"/>.
+        /// </summary>
+        private Container standingSlot = null!;
+
+        private Container rankingSlot = null!;
 
         private readonly IBindable<APIScosuEvent?> currentEvent = new Bindable<APIScosuEvent?>();
         private readonly IBindable<bool> fetching = new Bindable<bool>();
@@ -145,6 +166,13 @@ namespace osu.Game.Overlays.ScosuEvent
             var accent = EventDisplay.Accent(ev);
             var accentText = EventDisplay.Lifted(accent);
 
+            if (ev.Rankings.All(r => r.Mode == null || r.Mode != selectedMode))
+                selectedMode = ev.RankingFor(ruleset.Value.ShortName).Mode;
+
+            standingSlot = new Container { RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y };
+            rankingSlot = new Container { RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y };
+            showRanking(ev, accent, accentText);
+
             body.Child = new FillFlowContainer
             {
                 RelativeSizeAxes = Axes.X,
@@ -176,12 +204,13 @@ namespace osu.Game.Overlays.ScosuEvent
                             new[]
                             {
                                 column(
-                                    createStanding(ev, accent),
+                                    createRecap(ev, accentText),
+                                    standingSlot,
                                     createObjectives(ev, accent, accentText),
                                     createAbout(ev, accentText)),
                                 Empty(),
                                 column(
-                                    createRanking(ev, accent, accentText),
+                                    rankingSlot,
                                     createRewards(ev, accentText)),
                             },
                         },
@@ -287,9 +316,12 @@ namespace osu.Game.Overlays.ScosuEvent
                                     Direction = FillDirection.Full,
                                     Spacing = new Vector2(8),
                                     Margin = new MarginPadding { Top = 6 },
+                                    // With a ranking per mode, each counts its own players (in the ranking's card).
                                     ChildrenEnumerable = chips
                                                          .Select(text => (LocalisableString)text)
-                                                         .Append(ScosuEventStrings.Players(ev.PlayerCount.ToLocalisableString(@"N0")))
+                                                         .Concat(ev.Rankings.Count > 1
+                                                             ? Enumerable.Empty<LocalisableString>()
+                                                             : new[] { ScosuEventStrings.Players(ev.PlayerCount.ToLocalisableString(@"N0")) })
                                                          .Select(text => chip(text, 12, Color4.Black.Opacity(0.45f), 8)),
                                 },
                             },
@@ -479,10 +511,32 @@ namespace osu.Game.Overlays.ScosuEvent
 
         #region The left column
 
-        private Drawable createStanding(APIScosuEvent ev, Color4 accent)
+        /// <summary>
+        /// Shows the player's standing and the ranking of <see cref="selectedMode"/>.
+        /// </summary>
+        private void showRanking(APIScosuEvent ev, Color4 accent, Color4 accentText)
         {
-            if (ev.Me is not APIScosuEvent.Standing me)
+            var ranking = ev.RankingFor(selectedMode);
+            standingSlot.Child = createStanding(ev, ranking, accent);
+            rankingSlot.Child = createRanking(ev, ranking, accent, accentText);
+        }
+
+        private void selectRanking(string? mode)
+        {
+            if (shown == null || mode == selectedMode)
+                return;
+
+            selectedMode = mode;
+            var accent = EventDisplay.Accent(shown);
+            showRanking(shown, accent, EventDisplay.Lifted(accent));
+        }
+
+        private Drawable createStanding(APIScosuEvent ev, APIScosuEvent.ModeRanking ranking, Color4 accent)
+        {
+            if (ev.Me == null)
                 return Empty();
+
+            var me = ev.Me.In(ranking);
 
             Drawable rank = me.Rank is int position
                 ? new FillFlowContainer
@@ -503,7 +557,7 @@ namespace osu.Game.Overlays.ScosuEvent
                         {
                             Anchor = Anchor.BottomLeft,
                             Origin = Anchor.BottomLeft,
-                            Text = ScosuEventStrings.Of(ev.PlayerCount.ToLocalisableString(@"N0")),
+                            Text = ScosuEventStrings.Of(ranking.PlayerCount.ToLocalisableString(@"N0")),
                             Font = OsuFont.GetFont(size: 14),
                             Colour = colours.GrayC,
                             Margin = new MarginPadding { Bottom = 4 },
@@ -867,7 +921,7 @@ namespace osu.Game.Overlays.ScosuEvent
 
         #region The right column
 
-        private Drawable createRanking(APIScosuEvent ev, Color4 accent, Color4 accentText)
+        private Drawable createRanking(APIScosuEvent ev, APIScosuEvent.ModeRanking ranking, Color4 accent, Color4 accentText)
         {
             var content = new FillFlowContainer
             {
@@ -878,7 +932,32 @@ namespace osu.Game.Overlays.ScosuEvent
                 Child = titleRow(ScosuEventStrings.Ranking, accentText, ScosuEventStrings.RankingHint, colours.GrayC, FontWeight.Regular),
             };
 
-            if (ev.Ranking.Count == 0)
+            // One ranking per mode: a tab for each.
+            if (ev.Rankings.Count > 1)
+            {
+                content.Add(new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Full,
+                    Spacing = new Vector2(6),
+                    Margin = new MarginPadding { Top = 8 },
+                    ChildrenEnumerable = ev.Rankings.Select(r =>
+                    {
+                        bool selected = r.Mode == ranking.Mode;
+
+                        return new OsuClickableContainer
+                        {
+                            AutoSizeAxes = Axes.Both,
+                            Action = () => selectRanking(r.Mode),
+                            Child = chip(modeName(r.Mode), 12, selected ? accent : Color4.White.Opacity(0.07f), 7,
+                                selected ? FontWeight.Bold : FontWeight.Medium),
+                        };
+                    }),
+                });
+            }
+
+            if (ranking.Ranking.Count == 0)
             {
                 content.Add(new OsuSpriteText
                 {
@@ -901,7 +980,7 @@ namespace osu.Game.Overlays.ScosuEvent
                 RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
                 Content = new[]
                 {
-                    podium.Select(spot => ev.Ranking.ElementAtOrDefault(spot.place - 1) is APIScosuEvent.Rank row
+                    podium.Select(spot => ranking.Ranking.ElementAtOrDefault(spot.place - 1) is APIScosuEvent.Rank row
                         ? createPodiumSpot(row, spot.place, spot.height, spot.colour)
                         : Empty()).ToArray(),
                 },
@@ -917,14 +996,14 @@ namespace osu.Game.Overlays.ScosuEvent
             });
 
             int me = API.LocalUser.Value.Id;
-            var rows = ev.Ranking.Skip(3).Take(rows_shown).ToList();
+            var rows = ranking.Ranking.Skip(3).Take(rows_shown).ToList();
 
-            if (ev.Ranking.FirstOrDefault(r => r.User.Id == me) is APIScosuEvent.Rank mine && mine.Position > 3 + rows_shown)
+            if (ranking.Ranking.FirstOrDefault(r => r.User.Id == me) is APIScosuEvent.Rank mine && mine.Position > 3 + rows_shown)
                 rows.Add(mine);
 
             content.AddRange(rows.Select(row => createRow(row, row.User.Id == me, accent)));
 
-            if (ev.PlayerCount > 3 + rows_shown)
+            if (ranking.PlayerCount > 3 + rows_shown)
             {
                 content.Add(new OsuHoverContainer
                 {
@@ -936,7 +1015,7 @@ namespace osu.Game.Overlays.ScosuEvent
                     Action = openWebsite,
                     Child = new OsuSpriteText
                     {
-                        Text = ScosuEventStrings.AllPlayers(ev.PlayerCount.ToLocalisableString(@"N0")),
+                        Text = ScosuEventStrings.AllPlayers(ranking.PlayerCount.ToLocalisableString(@"N0")),
                         Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
                     },
                 });
@@ -1217,6 +1296,190 @@ namespace osu.Game.Overlays.ScosuEvent
             Children = cards,
         };
 
+        /// <summary>
+        /// Once the event is over: how it went for the player (what ScosuBot also sent them).
+        /// </summary>
+        private Drawable createRecap(APIScosuEvent ev, Color4 accentText)
+        {
+            if (ev.Me?.Recap is not APIScosuEvent.EventRecap recap)
+                return Empty();
+
+            LocalisableString mode = recap.Mode != null ? rulesets.GetRuleset(recap.Mode)?.Name ?? recap.Mode : string.Empty;
+
+            Drawable rank = recap.Rank is int position
+                ? new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(6, 0),
+                    Children = new Drawable[]
+                    {
+                        new OsuSpriteText
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            Text = LocalisableString.Interpolate($@"#{position.ToLocalisableString(@"N0")}"),
+                            Font = OsuFont.GetFont(size: 28, weight: FontWeight.Light),
+                        },
+                        new OsuSpriteText
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            Text = recap.Mode != null
+                                ? LocalisableString.Interpolate($@"{ScosuEventStrings.Of(recap.PlayerCount.ToLocalisableString(@"N0"))} · {mode}")
+                                : ScosuEventStrings.Of(recap.PlayerCount.ToLocalisableString(@"N0")),
+                            Font = OsuFont.GetFont(size: 14),
+                            Colour = colours.GrayC,
+                            Margin = new MarginPadding { Bottom = 4 },
+                        },
+                    },
+                }
+                : new OsuSpriteText
+                {
+                    Text = ScosuEventStrings.TookPart,
+                    Font = OsuFont.GetFont(size: 20, weight: FontWeight.Light),
+                    Margin = new MarginPadding { Top = 6 },
+                };
+
+            OsuSpriteText value(LocalisableString text) => new OsuSpriteText
+            {
+                Text = text,
+                Font = OsuFont.GetFont(size: 20, weight: FontWeight.Light),
+                Margin = new MarginPadding { Top = 6 },
+            };
+
+            var rows = new List<Drawable>
+            {
+                titleRow(ScosuEventStrings.YourRecap, accentText, ScosuEventStrings.RecapIntro, colours.GrayC, FontWeight.Regular),
+                new GridContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                    ColumnDimensions = new[]
+                    {
+                        new Dimension(GridSizeMode.Relative, 0.4f),
+                        new Dimension(),
+                        new Dimension(),
+                        new Dimension(),
+                    },
+                    Content = new[]
+                    {
+                        new[]
+                        {
+                            stat(ScosuEventStrings.FinalRank.ToUpper(), rank),
+                            stat(ScosuEventStrings.Played.ToUpper(), value(ScosuEventStrings.Plays(recap.PlayCount.ToLocalisableString(@"N0")))),
+                            stat(ScosuEventStrings.TimePlayed.ToUpper(), value(recap.PlayTimeText)),
+                            stat(ScosuEventStrings.Objectives.ToUpper(), value($@"{recap.ObjectivesCompleted} / {recap.ObjectivesTotal}")),
+                        },
+                    },
+                },
+            };
+
+            if (recap.Best is APIScosuEvent.BestPlay best)
+            {
+                string grade = best.Rank switch
+                {
+                    @"X" or @"XH" => @"SS",
+                    @"SH" => @"S",
+                    _ => best.Rank,
+                };
+                var details = new List<string>();
+                if (best.PP is double pp)
+                    details.Add($@"{Math.Round(pp):N0}pp");
+                details.Add($@"{best.Accuracy * 100:0.00}%");
+                details.Add(grade);
+                if (best.Mods.Count > 0)
+                    details.Add($@"+{string.Concat(best.Mods)}");
+
+                rows.Add(new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 2),
+                    Children = new Drawable[]
+                    {
+                        heading(ScosuEventStrings.BestPlay.ToUpper(), colours.Yellow),
+                        new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold))
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Text = best.Beatmap,
+                        },
+                        new OsuSpriteText
+                        {
+                            Text = string.Join(@" · ", details),
+                            Font = OsuFont.GetFont(size: 13),
+                            Colour = colours.GrayC,
+                        },
+                    },
+                });
+            }
+
+            string? title = recap.Titles.LastOrDefault();
+
+            if (recap.Badges.Count > 0 || title != null)
+            {
+                var reward = ev.Rewards.FirstOrDefault(r => r.Title == title);
+
+                rows.Add(new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 6),
+                    Children = new Drawable[]
+                    {
+                        new FillFlowContainer
+                        {
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, 2),
+                            Children = new Drawable[]
+                            {
+                                heading(ScosuEventStrings.Earned.ToUpper(), colours.Yellow),
+                                new OsuSpriteText
+                                {
+                                    Text = title ?? ScosuEventStrings.EventBadge.ToString(),
+                                    Font = OsuFont.GetFont(size: 18, weight: FontWeight.SemiBold),
+                                    Colour = reward != null ? EventDisplay.Lifted(EventDisplay.RewardColour(ev, reward), 0.3f) : Color4.White,
+                                },
+                            },
+                        },
+                        // A badge per mode played: they wrap when they don't fit.
+                        new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Full,
+                            Spacing = new Vector2(6),
+                            ChildrenEnumerable = recap.Badges.Select(badgeSlot),
+                        },
+                    },
+                });
+            }
+
+            return card(new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 12),
+                Children = rows,
+            });
+        }
+
+        /// <summary>
+        /// The badge, whose picture loads in the background (as on profiles).
+        /// </summary>
+        private Drawable badgeSlot(Badge badge)
+        {
+            var slot = new Container { Size = DrawableBadge.DRAWABLE_BADGE_SIZE };
+            LoadComponentAsync(new DrawableBadge(badge), slot.Add);
+            return slot;
+        }
+
         private static Drawable card(Drawable content) => new Container
         {
             RelativeSizeAxes = Axes.X,
@@ -1303,6 +1566,11 @@ namespace osu.Game.Overlays.ScosuEvent
             Hide();
             game?.PerformFromScreen(screen => screen.Push(new SoloSongSelect()), new[] { typeof(MainMenu) });
         }
+
+        /// <summary>
+        /// "osu!mania" for <c>mania</c>.
+        /// </summary>
+        private LocalisableString modeName(string? mode) => (mode != null ? rulesets.GetRuleset(mode)?.Name : null) ?? mode ?? string.Empty;
 
         private void openWebsite() => game?.OpenUrlExternally(@"/event");
     }

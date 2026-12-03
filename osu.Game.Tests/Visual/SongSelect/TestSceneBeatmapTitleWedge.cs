@@ -25,6 +25,7 @@ using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Legacy;
@@ -321,21 +322,28 @@ namespace osu.Game.Tests.Visual.SongSelect
                 working.BeatmapInfo.Status = BeatmapOnlineStatus.Ranked;
                 (Beatmap.Value, onlineLookupResult.Value) = (working, lookupResult);
             });
-            checkMaximumScore("Best 2,000,000 / Max 2,411,028 (−411,028)");
+            checkMaximumScore("Best 2,000,000 / Max 2,411,028 (No Mods) (−411,028)");
 
             AddStep("select Hidden", () => SelectedMods.Value = new[] { new OsuModHidden() });
-            checkMaximumScore("Best 2,000,000 / Max 2,551,769 (−551,769)");
+            checkMaximumScore("Best 2,000,000 / Max 2,504,855 (+HD) (−504,855)");
 
             AddStep("select Relax", () => SelectedMods.Value = new[] { new OsuModRelax() });
             AddUntilStep("best looked up on the Relax leaderboard", () => bestLeaderboard, () => Is.EqualTo("osurx"));
 
             AddStep("no best", () => best = null);
             AddStep("select nothing", () => SelectedMods.Value = Array.Empty<Mod>());
-            checkMaximumScore("Max 2,411,028");
+            checkMaximumScore("Max 2,411,028 (No Mods)");
 
             AddStep("best above the maximum", () => best = 2_500_000);
             AddStep("refresh", () => titleWedge.Refresh());
-            checkMaximumScore("Best 2,500,000 / Max 2,411,028");
+            checkMaximumScore("Best 2,500,000 / Max 2,411,028 (No Mods)");
+
+            // The server knows no notes for an osu! beatmap converted to osu!mania: they come from converting it, after the attributes.
+            AddStep("no best", () => best = null);
+            AddStep("select osu!mania", () => Ruleset.Value = new ManiaRuleset().RulesetInfo);
+            AddUntilStep("converted maximum shown", () => maximumScore.Alpha == 1 && maximumScore.Text?.ToString() is string text
+                                                         && text.StartsWith("Max ", StringComparison.Ordinal) && text.EndsWith(" (No Mods)", StringComparison.Ordinal));
+            AddStep("select osu!", () => Ruleset.Value = new OsuRuleset().RulesetInfo);
 
             AddStep("select qualified beatmap", () =>
             {

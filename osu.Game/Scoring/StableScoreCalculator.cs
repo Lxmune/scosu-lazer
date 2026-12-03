@@ -50,7 +50,7 @@ namespace osu.Game.Scoring
                     return catchScore(attributes, play, multiplier);
 
                 case 3:
-                    return maniaScore(play, multiplier);
+                    return maniaScore(attributes, play, multiplier);
 
                 default:
                     return 0;
@@ -93,7 +93,7 @@ namespace osu.Game.Scoring
             // Combo bonus: the value of each hit (300 → 12, 100 → 4, 50 → 2) times its combo.
             double valueShare = hits == 0 ? 0 : (double)(12 * great + 4 * ok + 2 * meh) / (12 * hits);
             long breaks = play.Count(HitResult.Miss) + play.Count(HitResult.LargeTickMiss);
-            double progress = comboProgress(ComboCurve.Quadratic, attributes, play, comboHits, breaks);
+            double progress = comboProgress(attributes.MaxCombo, play, comboHits, breaks);
             long comboPart = round(attributes.ComboScore * multiplier * progress * valueShare);
 
             // Spinner bonus: 100 per spin, 1100 per bonus spin.
@@ -107,11 +107,11 @@ namespace osu.Game.Scoring
             long great = play.Count(HitResult.Great);
             long ok = play.Count(HitResult.Ok);
             long hits = great + ok;
-            // A taiko "good" (lazer's ok) is worth half a "great", including its combo bonus.
+            // A taiko "good" (lazer's ok) is worth half a "great", including its combo bonus (150 / 25 against 300 / 25, as in osu!).
             double valueShare = hits == 0 ? 0 : (great + 0.5 * ok) / hits;
             double accuracyPart = attributes.AccuracyScore * ratio(hits, attributes.ObjectCount) * valueShare;
 
-            double progress = comboProgress(ComboCurve.Capped, attributes, play, hits, play.Count(HitResult.Miss));
+            double progress = comboProgress(attributes.MaxCombo, play, hits, play.Count(HitResult.Miss));
             double comboPart = attributes.ComboScore * multiplier * progress * valueShare;
 
             // stable and lazer count drum roll ticks and swell hits differently: use the share hit.
@@ -130,7 +130,7 @@ namespace osu.Game.Scoring
             long accuracyPart = 300 * fruits + 100 * droplets + 10 * play.Count(HitResult.SmallTickHit);
 
             long breaks = play.Count(HitResult.Miss) + play.Count(HitResult.LargeTickMiss);
-            double progress = comboProgress(ComboCurve.Quadratic, attributes, play, fruits + droplets, breaks);
+            double progress = comboProgress(attributes.MaxCombo, play, fruits + droplets, breaks);
             long comboPart = round(attributes.ComboScore * multiplier * progress);
 
             // Bananas: 1100 each.
@@ -139,95 +139,54 @@ namespace osu.Game.Scoring
         }
 
         /// <summary>
-        /// Half of an osu!mania score comes from hit values, half from a bonus that rewards keeping up good hits.
+        /// The osu!mania judgements and their hit values. A judgement's combo bonus weight is its value / 25, as in osu!.
         /// </summary>
-        private const double mania_half = 500_000;
-
-        /// <summary>
-        /// For each osu!mania judgement: hit value, bonus value, and how it changes the bonus counter.
-        /// </summary>
-        private static readonly (HitResult Result, double HitValue, double BonusValue, int BonusChange)[] mania_judgements =
+        private static readonly (HitResult Result, long Value)[] mania_judgements =
         {
-            (HitResult.Perfect, 320, 32, 2),
-            (HitResult.Great, 300, 32, 1),
-            (HitResult.Good, 200, 16, -8),
-            (HitResult.Ok, 100, 8, -24),
-            (HitResult.Meh, 50, 4, -44),
-            (HitResult.Miss, 0, 0, -100),
+            (HitResult.Perfect, 320),
+            (HitResult.Great, 300),
+            (HitResult.Good, 200),
+            (HitResult.Ok, 100),
+            (HitResult.Meh, 50),
+            (HitResult.Miss, 0),
         };
 
+        private const long mania_perfect = 320;
+
+        /// <summary>
+        /// The maximum of an osu!mania beatmap with <paramref name="notes"/> judgements: 320 per note and a combo bonus of
+        /// 320 / 25 × (combo − 1) × the difficulty multiplier per note (scosu's <c>stable_score::mania::with_notes</c>).
+        /// </summary>
+        private static (long AccuracyScore, long ComboScore) maniaMaximum(long difficultyMultiplier, long notes)
+            => (mania_perfect * notes, mania_perfect / 25 * difficultyMultiplier * notes * Math.Max(notes - 1, 0) / 2);
+
         /// <remarks>
-        /// The server counts the notes a finished play has no judgement for as misses (they come last).
-        /// Here, they are notes still to come, so they don't count yet: once every note is judged, both agree.
+        /// osu!mania is scored like osu!: hit values in full, and a combo bonus that grows with the combo, times the mods' multiplier.
+        /// The beatmap's notes are the most the play's statistics account for (the server only knows them for beatmaps made for mania,
+        /// not for converted ones). Notes not judged yet count as breaks in the estimate, as the server counts a failed play's; with the
+        /// order known (always, during a play), only the runs so far count, so the score grows towards the server's as the play goes on.
         /// </remarks>
-        private static long maniaScore(Play play, double multiplier)
+        private static long maniaScore(StableScoreAttributes attributes, Play play, double multiplier)
         {
-            long[] counts = mania_judgements.Select(j => play.Count(j.Result)).ToArray();
-            long mentioned = counts.Sum();
-            long maximum = mania_judgements.Sum(j => play.Maximum(j.Result));
-            // Notes the play doesn't mention (not reached yet, or a failed play) count as misses.
-            int missIndex = Array.FindIndex(mania_judgements, j => j.Result == HitResult.Miss);
-            long unjudged = Math.Max(maximum - mentioned, 0);
-            counts[missIndex] += unjudged;
-            long notes = Math.Max(mentioned, maximum);
+            long notes = Math.Max(mania_judgements.Sum(j => play.Maximum(j.Result)), mania_judgements.Sum(j => play.Count(j.Result)));
             if (notes == 0)
                 return 0;
 
-            // Base half: exact, it only depends on the counts.
-            double hitValues = 0;
-            for (int i = 0; i < counts.Length; i++)
-                hitValues += mania_judgements[i].HitValue * counts[i];
-            double baseHalf = mania_half * hitValues / (320.0 * notes);
+            var (accuracyScore, comboScore) = maniaMaximum(attributes.DifficultyMultiplier, notes);
+            long accuracyPart = Math.Min(mania_judgements.Sum(j => j.Value * play.Count(j.Result)), accuracyScore);
 
-            // Bonus half: replays stable's bonus counter over the judgements in order.
-            // Notes without a judgement come last, as misses. When the order isn't known, the judgements
-            // are spread evenly over the beatmap instead.
-            var order = play.Order?.Select(result => Array.FindIndex(mania_judgements, j => j.Result == result)).Where(index => index >= 0)
-                                  .Concat(Enumerable.Repeat(missIndex, (int)unjudged))
-                        ?? evenlySpread(counts);
+            // Each hit's combo weight (value / 25): 12 for perfect and great, then 8, 4 and 2.
+            var hitJudgements = mania_judgements.Where(j => j.Result != HitResult.Miss).ToArray();
+            long hits = hitJudgements.Sum(j => play.Count(j.Result));
+            long weights = hitJudgements.Sum(j => j.Value / 25 * play.Count(j.Result));
+            double valueShare = hits == 0 ? 0 : (double)weights / (mania_perfect / 25 * hits);
 
-            long bonusCounter = 100;
-            double bonusTotal = 0;
+            // Misses, notes never reached and hold notes let go of (lazer's combo break) end a combo.
+            long breaks = notes - hits + play.Count(HitResult.ComboBreak);
+            // Nothing broke the combo: one run over the whole beatmap.
+            double progress = breaks == 0 ? 1 : comboProgress(notes, play, hits, breaks);
 
-            foreach (int judgement in order)
-            {
-                bonusCounter = Math.Clamp(bonusCounter + mania_judgements[judgement].BonusChange, 0, 100);
-                bonusTotal += mania_judgements[judgement].BonusValue * Math.Sqrt(bonusCounter);
-            }
-
-            double bonusHalf = mania_half * bonusTotal / (320.0 * notes);
-
-            return round((baseHalf + bonusHalf) * multiplier);
-        }
-
-        /// <summary>
-        /// Judgement indexes in an order where each kind is spread as evenly as possible.
-        /// </summary>
-        private static IEnumerable<int> evenlySpread(long[] counts)
-        {
-            long total = counts.Sum();
-            long[] placed = new long[counts.Length];
-
-            for (long step = 1; step <= total; step++)
-            {
-                // Pick the kind that is furthest behind its fair share at this point.
-                int best = 0;
-                double bestBehind = double.MinValue;
-
-                for (int i = 0; i < counts.Length; i++)
-                {
-                    double behind = (double)(counts[i] * step) / total - placed[i];
-
-                    if (behind > bestBehind)
-                    {
-                        best = i;
-                        bestBehind = behind;
-                    }
-                }
-
-                placed[best]++;
-                yield return best;
-            }
+            return accuracyPart + round(comboScore * multiplier * progress * valueShare);
         }
 
         /// <summary>
@@ -298,7 +257,10 @@ namespace osu.Game.Scoring
         /// <param name="attributes">The beatmap's attributes, from the server.</param>
         /// <param name="rulesetId">The online ID of the ruleset played.</param>
         /// <param name="multiplier">The mods' <see cref="ScoreMultiplier"/>.</param>
-        public static long MaximumScore(StableScoreAttributes attributes, int rulesetId, double multiplier)
+        /// <param name="maximumStatistics">For osu!mania, the judgements of a perfect play on the beatmap as lazer converts it, which give the notes of an
+        /// osu! beatmap converted to osu!mania (the server only knows them for beatmaps made for mania).</param>
+        /// <returns>The maximum, or 0 where it isn't known (an osu! beatmap converted to osu!mania, without <paramref name="maximumStatistics"/>).</returns>
+        public static long MaximumScore(StableScoreAttributes attributes, int rulesetId, double multiplier, IReadOnlyDictionary<HitResult, int>? maximumStatistics = null)
         {
             switch (rulesetId)
             {
@@ -310,7 +272,11 @@ namespace osu.Game.Scoring
                     return round(attributes.AccuracyScore + attributes.ComboScore * multiplier + attributes.BonusScore);
 
                 case 3:
-                    return round(2 * mania_half * multiplier);
+                    long notes = attributes.ObjectCount > 0
+                        ? attributes.ObjectCount
+                        : mania_judgements.Sum(j => (long)Math.Max(maximumStatistics?.GetValueOrDefault(j.Result) ?? 0, 0));
+                    var (accuracyScore, comboScore) = maniaMaximum(attributes.DifficultyMultiplier, notes);
+                    return accuracyScore + round(comboScore * multiplier);
 
                 default:
                     return 0;
@@ -376,10 +342,10 @@ namespace osu.Game.Scoring
         /// <summary>
         /// The share of a perfect play's combo bonus that the play earned: exact when the order of its judgements is known.
         /// </summary>
-        private static double comboProgress(ComboCurve curve, StableScoreAttributes attributes, Play play, long comboHits, long breaks)
+        private static double comboProgress(long mapMaxCombo, Play play, long comboHits, long breaks)
             => play.Order == null
-                ? ComboProgress(curve, attributes.MaxCombo, play.MaxCombo, comboHits, breaks)
-                : ExactComboProgress(curve, attributes.MaxCombo, comboRuns(play.Order));
+                ? ComboProgress(mapMaxCombo, play.MaxCombo, comboHits, breaks)
+                : ExactComboProgress(mapMaxCombo, comboRuns(play.Order));
 
         /// <summary>
         /// The code of a judgement that changes the combo in the order sent to the server, or <c>null</c> for other judgements.
@@ -487,19 +453,6 @@ namespace osu.Game.Scoring
             return runs;
         }
 
-        public enum ComboCurve
-        {
-            /// <summary>
-            /// osu! and osu!catch: each hit's bonus grows with the combo, so a run of n is worth ~n².
-            /// </summary>
-            Quadratic,
-
-            /// <summary>
-            /// osu!taiko: the bonus grows one step every 10 combo and stops growing at 100 combo.
-            /// </summary>
-            Capped,
-        }
-
         /// <summary>
         /// The share (0 to 1) of a perfect play's combo bonus that a play earned.
         /// </summary>
@@ -508,12 +461,11 @@ namespace osu.Game.Scoring
         /// at worst all equal (the lowest total), at best as long as the longest run allows. The result leans 70/30 towards
         /// the optimistic end and is capped at 1.2 times the midpoint. A full combo gives exactly 1.
         /// </remarks>
-        /// <param name="curve">How the combo bonus grows with the combo.</param>
         /// <param name="mapMaxCombo">The beatmap's maximum combo.</param>
         /// <param name="maxCombo">The play's longest combo.</param>
         /// <param name="comboHits">Hits that added to the combo.</param>
         /// <param name="breaks">Misses that reset the combo.</param>
-        public static double ComboProgress(ComboCurve curve, long mapMaxCombo, long maxCombo, long comboHits, long breaks)
+        public static double ComboProgress(long mapMaxCombo, long maxCombo, long comboHits, long breaks)
         {
             if (mapMaxCombo <= 0)
                 return 1;
@@ -525,59 +477,36 @@ namespace osu.Game.Scoring
             double lower, upper;
 
             if (rest == 0 || longest == 0)
-                lower = upper = runValue(curve, longest);
+                lower = upper = runValue(longest);
             else
             {
-                lower = runValue(curve, longest) + runs * runValue(curve, rest / runs);
+                lower = runValue(longest) + runs * runValue(rest / runs);
                 double fullRuns = Math.Min(Math.Floor(rest / longest), runs);
                 double leftover = Math.Max(rest - fullRuns * longest, 0);
-                upper = (1 + fullRuns) * runValue(curve, longest) + runValue(curve, leftover);
+                upper = (1 + fullRuns) * runValue(longest) + runValue(leftover);
             }
 
             double estimate = Math.Min(0.3 * lower + 0.7 * upper, 1.2 * (lower + upper) / 2);
-            return Math.Clamp(estimate / runValue(curve, mapMaxCombo), 0, 1);
+            return Math.Clamp(estimate / runValue(mapMaxCombo), 0, 1);
         }
 
         /// <summary>
         /// The share (0 to 1) of a perfect play's combo bonus earned by a play whose runs of combo are known.
         /// </summary>
-        public static double ExactComboProgress(ComboCurve curve, long mapMaxCombo, IEnumerable<long> runs)
+        public static double ExactComboProgress(long mapMaxCombo, IEnumerable<long> runs)
         {
             if (mapMaxCombo <= 0)
                 return 1;
 
-            double earned = runs.Sum(run => runValue(curve, run));
-            return Math.Clamp(earned / runValue(curve, mapMaxCombo), 0, 1);
+            double earned = runs.Sum(run => runValue(run));
+            return Math.Clamp(earned / runValue(mapMaxCombo), 0, 1);
         }
 
         /// <summary>
-        /// The combo bonus of a run of <paramref name="length"/> hits.
+        /// The combo bonus of a run of <paramref name="length"/> hits: each hit's bonus grows with the combo (the sum of combo − 1 over the run),
+        /// so a run of n is worth ~n², in every ruleset.
         /// </summary>
-        private static double runValue(ComboCurve curve, double length)
-        {
-            switch (curve)
-            {
-                case ComboCurve.Quadratic:
-                    // Sum of (combo − 1) over the run.
-                    return length * Math.Max(length - 1, 0) / 2;
-
-                default:
-                    // Between whole lengths, interpolate.
-                    double whole = Math.Floor(length);
-                    double below = cappedRunValue((long)whole);
-                    return below + (cappedRunValue((long)whole + 1) - below) * (length - whole);
-            }
-        }
-
-        /// <summary>
-        /// Sum of <c>min(combo, 100) / 10</c> (integer division) for combo = 0 .. length − 1.
-        /// </summary>
-        private static double cappedRunValue(long length)
-        {
-            long growing = Math.Clamp(length, 0, 100);
-            long tens = growing / 10, rest = growing % 10;
-            return 10 * tens * Math.Max(tens - 1, 0) / 2 + rest * tens + 10 * Math.Max(length - 100, 0);
-        }
+        private static double runValue(double length) => length * Math.Max(length - 1, 0) / 2;
 
         /// <summary>
         /// <paramref name="part"/> / <paramref name="whole"/>, limited to 0 to 1 (and 1 when there is nothing to hit).

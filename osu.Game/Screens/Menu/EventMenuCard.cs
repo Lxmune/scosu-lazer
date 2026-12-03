@@ -22,7 +22,10 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Overlays.Profile.Header.Components;
 using osu.Game.Overlays.ScosuEvent;
+using osu.Game.Rulesets;
+using osu.Game.Users;
 using osuTK;
 using osuTK.Graphics;
 
@@ -53,6 +56,15 @@ namespace osu.Game.Screens.Menu
 
         [Resolved]
         private ScosuEventOverlay? eventOverlay { get; set; }
+
+        /// <summary>
+        /// The standing shown is in this mode's ranking, when the event ranks each mode apart.
+        /// </summary>
+        [Resolved]
+        private IBindable<RulesetInfo> ruleset { get; set; } = null!;
+
+        [Resolved]
+        private RulesetStore rulesets { get; set; } = null!;
 
         private readonly IBindable<APIScosuEvent?> currentEvent = new Bindable<APIScosuEvent?>();
 
@@ -87,6 +99,11 @@ namespace osu.Game.Screens.Menu
             if (eventProvider != null)
                 currentEvent.BindTo(eventProvider.Event);
             currentEvent.BindValueChanged(e => display(e.NewValue), true);
+            ruleset.BindValueChanged(_ =>
+            {
+                if (shown?.Rankings.Count > 1)
+                    display(shown);
+            });
         }
 
         /// <summary>
@@ -159,8 +176,9 @@ namespace osu.Game.Screens.Menu
                             Text = ev.Title,
                         },
                         createCountdown(),
-                        createStanding(ev),
-                        createObjectives(ev, accent),
+                        // Once the event is over, the player's recap instead of where they stand.
+                        ev.Me?.Recap is APIScosuEvent.EventRecap recap ? createRecap(ev, recap) : createStanding(ev),
+                        ev.Me?.Recap == null ? createObjectives(ev, accent) : Empty(),
                         new FillFlowContainer
                         {
                             Anchor = Anchor.TopRight,
@@ -175,7 +193,7 @@ namespace osu.Game.Screens.Menu
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    Text = ScosuEventStrings.Open,
+                                    Text = ev.Me?.Recap != null ? ScosuEventStrings.SeeRecap : ScosuEventStrings.Open,
                                     Font = ScosuMenuStyle.Body(12, FontWeight.SemiBold),
                                 },
                                 new SpriteIcon
@@ -370,7 +388,8 @@ namespace osu.Game.Screens.Menu
 
         private Drawable createStanding(APIScosuEvent ev)
         {
-            var me = ev.Me;
+            var ranking = ev.RankingFor(ruleset.Value.ShortName);
+            var me = ev.Me?.In(ranking);
 
             Drawable rank = me?.Rank is int position
                 ? new FillFlowContainer
@@ -391,7 +410,7 @@ namespace osu.Game.Screens.Menu
                         {
                             Anchor = Anchor.BottomLeft,
                             Origin = Anchor.BottomLeft,
-                            Text = ScosuEventStrings.Of(ev.PlayerCount.ToLocalisableString(@"N0")),
+                            Text = ScosuEventStrings.Of(ranking.PlayerCount.ToLocalisableString(@"N0")),
                             Font = OsuFont.GetFont(size: 12),
                             Colour = ScosuMenuStyle.TEXT_DIM,
                             Margin = new MarginPadding { Bottom = 2 },
@@ -423,6 +442,134 @@ namespace osu.Game.Screens.Menu
                     },
                 },
             };
+        }
+
+        /// <summary>
+        /// The player's final rank, plays and time, and the title and badge the event gave them.
+        /// </summary>
+        private Drawable createRecap(APIScosuEvent ev, APIScosuEvent.EventRecap recap)
+        {
+            LocalisableString mode = recap.Mode != null ? rulesets.GetRuleset(recap.Mode)?.Name ?? recap.Mode : string.Empty;
+
+            Drawable rank = recap.Rank is int position
+                ? new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(4, 0),
+                    Children = new Drawable[]
+                    {
+                        new OsuSpriteText
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            Text = LocalisableString.Interpolate($@"#{position.ToLocalisableString(@"N0")}"),
+                            Font = ScosuMenuStyle.Display(16),
+                        },
+                        new OsuSpriteText
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            Text = recap.Mode != null
+                                ? LocalisableString.Interpolate($@"{ScosuEventStrings.Of(recap.PlayerCount.ToLocalisableString(@"N0"))} · {mode}")
+                                : ScosuEventStrings.Of(recap.PlayerCount.ToLocalisableString(@"N0")),
+                            Font = OsuFont.GetFont(size: 12),
+                            Colour = ScosuMenuStyle.TEXT_DIM,
+                            Margin = new MarginPadding { Bottom = 2 },
+                        },
+                    },
+                }
+                : new OsuSpriteText
+                {
+                    Text = ScosuEventStrings.TookPart,
+                    Font = ScosuMenuStyle.Body(14),
+                    Margin = new MarginPadding { Top = 3 },
+                };
+
+            var flow = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 8),
+                Children = new Drawable[]
+                {
+                    new GridContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                        Content = new[]
+                        {
+                            new[]
+                            {
+                                stat(ScosuEventStrings.FinalRank.ToUpper(), rank),
+                                stat(ScosuEventStrings.Played.ToUpper(), new OsuSpriteText
+                                {
+                                    Text = ScosuEventStrings.PlaysAndTime(recap.PlayCount.ToLocalisableString(@"N0"), recap.PlayTimeText),
+                                    Font = ScosuMenuStyle.Body(14),
+                                    Margin = new MarginPadding { Top = 3 },
+                                }),
+                            },
+                        },
+                    },
+                },
+            };
+
+            string? title = recap.Titles.LastOrDefault();
+
+            if (recap.Badges.Count > 0 || title != null)
+            {
+                var reward = ev.Rewards.FirstOrDefault(r => r.Title == title);
+
+                flow.Add(new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 6),
+                    Children = new Drawable[]
+                    {
+                        new FillFlowContainer
+                        {
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, 2),
+                            Children = new Drawable[]
+                            {
+                                heading(ScosuEventStrings.Earned.ToUpper()),
+                                new OsuSpriteText
+                                {
+                                    Text = title ?? ScosuEventStrings.EventBadge.ToString(),
+                                    Font = ScosuMenuStyle.Body(14, FontWeight.SemiBold),
+                                    Colour = reward != null ? EventDisplay.Lifted(EventDisplay.RewardColour(ev, reward), 0.3f) : Color4.White,
+                                },
+                            },
+                        },
+                        // A badge per mode played: they wrap when they don't fit.
+                        new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Full,
+                            Spacing = new Vector2(6),
+                            ChildrenEnumerable = recap.Badges.Select(badgeSlot),
+                        },
+                    },
+                });
+            }
+
+            return flow;
+        }
+
+        /// <summary>
+        /// The badge, whose picture loads in the background (as on profiles).
+        /// </summary>
+        private Drawable badgeSlot(Badge badge)
+        {
+            var slot = new Container { Size = DrawableBadge.DRAWABLE_BADGE_SIZE };
+            LoadComponentAsync(new DrawableBadge(badge), slot.Add);
+            return slot;
         }
 
         private Drawable createObjectives(APIScosuEvent ev, Color4 accent)

@@ -46,7 +46,24 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(score, Is.EqualTo(play.Score));
         }
 
-        private static readonly Ruleset[] rulesets = { new OsuRuleset(), new TaikoRuleset(), new CatchRuleset(), new ManiaRuleset() };
+        /// <summary>
+        /// The server doesn't know the notes of an osu! beatmap converted to osu!mania (its attributes say 0), so song select's maximum
+        /// counts them from lazer's conversion: it is then the score of a perfect play on it, as the server scores one.
+        /// </summary>
+        [Test]
+        public void TestConvertedManiaMaximum()
+        {
+            var attributes = new StableScoreAttributes { DifficultyMultiplier = 4 };
+            var perfect = new Dictionary<HitResult, int> { [HitResult.Perfect] = 3440, [HitResult.IgnoreHit] = 626 };
+
+            Assert.That(StableScoreCalculator.MaximumScore(attributes, 3, 1), Is.Zero);
+
+            long maximum = StableScoreCalculator.MaximumScore(attributes, 3, 1.12, perfect);
+            Assert.That(maximum, Is.EqualTo(StableScoreCalculator.Calculate(attributes, 3, perfect, perfect, 3440, 1.12)));
+            Assert.That(maximum, Is.EqualTo(320L * 3440 + (long)System.Math.Round(12L * 4 * 3440 * 3439 / 2 * 1.12, System.MidpointRounding.AwayFromZero)));
+        }
+
+        private static readonly Ruleset[] rulesets ={ new OsuRuleset(), new TaikoRuleset(), new CatchRuleset(), new ManiaRuleset() };
 
         private static IEnumerable<TestCaseData> sharedPlays() => loadSharedPlays().Select(play => new TestCaseData(play).SetName(play.Name));
 

@@ -169,7 +169,7 @@ namespace osu.Game.Screens.Ranking.Expanded
             }
             else
             {
-                // Without a split (osu!mania, plays imported from osu!stable), the missing score is told as one.
+                // Without a split (osu! and osu!catch plays imported from osu!stable), the missing score is told as one.
                 parts.Add((fraction(breakdown.Missing), colours.Gray7));
 
                 if (breakdown.Missing > 0)

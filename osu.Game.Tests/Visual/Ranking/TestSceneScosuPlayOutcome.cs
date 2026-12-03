@@ -326,6 +326,32 @@ namespace osu.Game.Tests.Visual.Ranking
         }
 
         [Test]
+        public void TestEventObjectiveCompleted()
+        {
+            loadResults(new APIPlayOutcome
+            {
+                Counted = true,
+                GivesRankedScore = true,
+                NewBest = true,
+                RankedScoreGain = 1_000,
+                MapRank = 3,
+                GlobalRank = 121,
+                Event = new APIPlayOutcome.EventObjectives
+                {
+                    Title = "scosu!advent 2026",
+                    Completed = new List<string> { "Pass 10 maps with Flashlight" },
+                    Done = 4,
+                    Total = 7,
+                },
+            });
+
+            openStatistics();
+
+            AddUntilStep("the event's tile shows the objective", () => texts<PlayStanding>(),
+                () => Is.SupersetOf(new[] { "4", "of 7 objectives", "Objective complete: Pass 10 maps with Flashlight" }));
+        }
+
+        [Test]
         public void TestPlayThatDidNotCount()
         {
             loadResults(new APIPlayOutcome

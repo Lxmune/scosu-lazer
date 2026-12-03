@@ -18,21 +18,27 @@ namespace osu.Game.Localisation
         public static LocalisableString BestScoresTitle => new TranslatableString(getKey(@"best_scores_title"), @"Best Scores");
 
         /// <summary>
-        /// "Max {0}"
+        /// "Max {0} ({1})"
         /// </summary>
-        public static LocalisableString MaximumScore(LocalisableString maximum) => new TranslatableString(getKey(@"maximum_score"), @"Max {0}", maximum);
+        public static LocalisableString MaximumScore(LocalisableString maximum, LocalisableString mods)
+            => new TranslatableString(getKey(@"maximum_score"), @"Max {0} ({1})", maximum, mods);
 
         /// <summary>
-        /// "Best {0} / Max {1}"
+        /// "Best {0} / Max {1} ({2})"
         /// </summary>
-        public static LocalisableString BestAndMaximumScore(LocalisableString best, LocalisableString maximum)
-            => new TranslatableString(getKey(@"best_and_maximum_score"), @"Best {0} / Max {1}", best, maximum);
+        public static LocalisableString BestAndMaximumScore(LocalisableString best, LocalisableString maximum, LocalisableString mods)
+            => new TranslatableString(getKey(@"best_and_maximum_score"), @"Best {0} / Max {1} ({2})", best, maximum, mods);
 
         /// <summary>
-        /// "Best {0} / Max {1} (−{2})"
+        /// "Best {0} / Max {1} ({2}) (−{3})"
         /// </summary>
-        public static LocalisableString BestAndMaximumScoreWithGap(LocalisableString best, LocalisableString maximum, LocalisableString gap)
-            => new TranslatableString(getKey(@"best_and_maximum_score_with_gap"), @"Best {0} / Max {1} (−{2})", best, maximum, gap);
+        public static LocalisableString BestAndMaximumScoreWithGap(LocalisableString best, LocalisableString maximum, LocalisableString mods, LocalisableString gap)
+            => new TranslatableString(getKey(@"best_and_maximum_score_with_gap"), @"Best {0} / Max {1} ({2}) (−{3})", best, maximum, mods, gap);
+
+        /// <summary>
+        /// "No Mods"
+        /// </summary>
+        public static LocalisableString NoMods => new TranslatableString(getKey(@"no_mods"), @"No Mods");
 
         /// <summary>
         /// "The osu!stable score of a perfect play with the selected mods, next to your best score on this beatmap: the ranked score you can still gain on it."

@@ -100,7 +100,7 @@ namespace osu.Game.Screens.Ranking.Statistics
             rows.Add(tiles);
 
             // What the gap went to. The score earned and its bar are the panel's (the score, and the bar under it), so they aren't repeated here.
-            // The gap can't be told apart by cause for osu!mania and for plays imported from osu!stable: the "missing" tile says it all then.
+            // The gap can't be told apart by cause for osu! and osu!catch plays imported from osu!stable: the "missing" tile says it all then.
             if (breakdown.Split is APIScoreBreakdown.ScoreSplit split)
             {
                 rows.Add(new ScosuStatisticRow(ScosuResultsStrings.LostToComboBreaks, formatLoss(split.ComboLoss, split.Exact))

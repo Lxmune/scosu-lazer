@@ -237,6 +237,56 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString None => new TranslatableString(getKey(@"none"), @"There is no event right now.");
 
+        /// <summary>
+        /// "Your recap"
+        /// </summary>
+        public static LocalisableString YourRecap => new TranslatableString(getKey(@"your_recap"), @"Your recap");
+
+        /// <summary>
+        /// "The event is over: here is how it went for you."
+        /// </summary>
+        public static LocalisableString RecapIntro => new TranslatableString(getKey(@"recap_intro"), @"The event is over: here is how it went for you.");
+
+        /// <summary>
+        /// "Final rank"
+        /// </summary>
+        public static LocalisableString FinalRank => new TranslatableString(getKey(@"final_rank"), @"Final rank");
+
+        /// <summary>
+        /// "Took part"
+        /// </summary>
+        public static LocalisableString TookPart => new TranslatableString(getKey(@"took_part"), @"Took part");
+
+        /// <summary>
+        /// "Played"
+        /// </summary>
+        public static LocalisableString Played => new TranslatableString(getKey(@"played"), @"Played");
+
+        /// <summary>
+        /// "{0} plays · {1}"
+        /// </summary>
+        public static LocalisableString PlaysAndTime(LocalisableString plays, string time) => new TranslatableString(getKey(@"plays_and_time"), @"{0} plays · {1}", plays, time);
+
+        /// <summary>
+        /// "Time played"
+        /// </summary>
+        public static LocalisableString TimePlayed => new TranslatableString(getKey(@"time_played"), @"Time played");
+
+        /// <summary>
+        /// "Best play"
+        /// </summary>
+        public static LocalisableString BestPlay => new TranslatableString(getKey(@"best_play"), @"Best play");
+
+        /// <summary>
+        /// "The event's badge"
+        /// </summary>
+        public static LocalisableString EventBadge => new TranslatableString(getKey(@"event_badge"), @"The event's badge");
+
+        /// <summary>
+        /// "See your recap"
+        /// </summary>
+        public static LocalisableString SeeRecap => new TranslatableString(getKey(@"see_recap"), @"See your recap");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

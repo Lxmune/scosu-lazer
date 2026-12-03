@@ -2782,7 +2782,7 @@
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -2807,14 +2807,14 @@
     "max_combo": 208,
     "mods": [],
     "judgement_order": null,
-    "score": 443080
+    "score": 1633320
   },
   {
     "name": "taiko 75.osu perfect (in order)",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -2839,14 +2839,14 @@
     "max_combo": 208,
     "mods": [],
     "judgement_order": "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
-    "score": 443080
+    "score": 1633320
   },
   {
     "name": "taiko 75.osu goods and misses",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -2873,14 +2873,14 @@
     "max_combo": 69,
     "mods": [],
     "judgement_order": null,
-    "score": 271739
+    "score": 607338
   },
   {
     "name": "taiko 75.osu goods and misses (in order)",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -2907,14 +2907,14 @@
     "max_combo": 69,
     "mods": [],
     "judgement_order": "GGGGGGGoGGGGGGGGGGGGGGGoGGGGGGGGGGxGGGGGGGGGGGoGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGoGGGGGGGGGGGxGGGGGGGGGGoGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGoGGGGGGGGGGGxGGGGGGGGGGoGGGGGGGGGGGGGGGoGGGGGGG",
-    "score": 264628
+    "score": 564945
   },
   {
     "name": "taiko 75.osu choke at the end",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -2938,14 +2938,14 @@
     "max_combo": 206,
     "mods": [],
     "judgement_order": null,
-    "score": 243108
+    "score": 1409513
   },
   {
     "name": "taiko 75.osu choke at the end (in order)",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -2969,14 +2969,14 @@
     "max_combo": 206,
     "mods": [],
     "judgement_order": "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxx",
-    "score": 243108
+    "score": 1409513
   },
   {
     "name": "taiko 75.osu goods with HD",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -3007,14 +3007,14 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGG",
-    "score": 357190
+    "score": 959687
   },
   {
     "name": "taiko 75.osu goods with HR",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -3045,14 +3045,14 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGG",
-    "score": 357190
+    "score": 959687
   },
   {
     "name": "taiko 75.osu goods with FL",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -3083,14 +3083,14 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGG",
-    "score": 363423
+    "score": 1000024
   },
   {
     "name": "taiko 75.osu goods with DT",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -3121,14 +3121,14 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGG",
-    "score": 361345
+    "score": 986578
   },
   {
     "name": "taiko 75.osu goods with EZ",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 82200,
-      "combo_score": 163840,
+      "combo_score": 1354080,
       "bonus_score": 197040,
       "max_combo": 208,
       "object_count": 208,
@@ -3159,14 +3159,14 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGG",
-    "score": 299013
+    "score": 583210
   },
   {
     "name": "taiko 4475055.osu perfect",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3191,14 +3191,14 @@
     "max_combo": 286,
     "mods": [],
     "judgement_order": null,
-    "score": 374052
+    "score": 2470553
   },
   {
     "name": "taiko 4475055.osu perfect (in order)",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3223,14 +3223,14 @@
     "max_combo": 286,
     "mods": [],
     "judgement_order": "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
-    "score": 374052
+    "score": 2470553
   },
   {
     "name": "taiko 4475055.osu goods and misses",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3257,14 +3257,14 @@
     "max_combo": 95,
     "mods": [],
     "judgement_order": null,
-    "score": 234428
+    "score": 815999
   },
   {
     "name": "taiko 4475055.osu goods and misses (in order)",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3291,14 +3291,14 @@
     "max_combo": 95,
     "mods": [],
     "judgement_order": "GGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGG",
-    "score": 221913
+    "score": 742091
   },
   {
     "name": "taiko 4475055.osu choke at the end",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3322,14 +3322,14 @@
     "max_combo": 284,
     "mods": [],
     "judgement_order": null,
-    "score": 314223
+    "score": 2380266
   },
   {
     "name": "taiko 4475055.osu choke at the end (in order)",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3353,14 +3353,14 @@
     "max_combo": 284,
     "mods": [],
     "judgement_order": "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxx",
-    "score": 314223
+    "score": 2380266
   },
   {
     "name": "taiko 4475055.osu goods with HD",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3391,14 +3391,14 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGG",
-    "score": 318252
+    "score": 1371352
   },
   {
     "name": "taiko 4475055.osu goods with HR",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3429,14 +3429,14 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGG",
-    "score": 318252
+    "score": 1371352
   },
   {
     "name": "taiko 4475055.osu goods with FL",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3467,14 +3467,14 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGG",
-    "score": 328349
+    "score": 1441059
   },
   {
     "name": "taiko 4475055.osu goods with DT",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3505,14 +3505,14 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGG",
-    "score": 324984
+    "score": 1417824
   },
   {
     "name": "taiko 4475055.osu goods with EZ",
     "ruleset_id": 1,
     "attributes": {
       "accuracy_score": 92700,
-      "combo_score": 224112,
+      "combo_score": 2320613,
       "bonus_score": 57240,
       "max_combo": 286,
       "object_count": 286,
@@ -3543,7 +3543,7 @@
       }
     ],
     "judgement_order": "GGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGxGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGoGGGGGGGGGGGGGGGGGGGGGGGGGG",
-    "score": 224008
+    "score": 720754
   },
   {
     "name": "catch 75.osu perfect",
@@ -4533,15 +4533,15 @@
     "name": "mania perfect",
     "ruleset_id": 3,
     "attributes": {
-      "accuracy_score": 0,
-      "combo_score": 1000000,
+      "accuracy_score": 192000,
+      "combo_score": 10782000,
       "bonus_score": 0,
       "max_combo": 0,
-      "object_count": 0,
+      "object_count": 600,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 5,
       "circle_size": 0.0,
       "drain_rate": 0.0,
       "overall_difficulty": 0.0
@@ -4555,21 +4555,21 @@
     "max_combo": 600,
     "mods": [],
     "judgement_order": null,
-    "score": 1000000
+    "score": 10974000
   },
   {
     "name": "mania perfect (in order)",
     "ruleset_id": 3,
     "attributes": {
-      "accuracy_score": 0,
-      "combo_score": 1000000,
+      "accuracy_score": 192000,
+      "combo_score": 10782000,
       "bonus_score": 0,
       "max_combo": 0,
-      "object_count": 0,
+      "object_count": 600,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 5,
       "circle_size": 0.0,
       "drain_rate": 0.0,
       "overall_difficulty": 0.0
@@ -4583,21 +4583,21 @@
     "max_combo": 600,
     "mods": [],
     "judgement_order": "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
-    "score": 1000000
+    "score": 10974000
   },
   {
     "name": "mania every judgement",
     "ruleset_id": 3,
     "attributes": {
-      "accuracy_score": 0,
-      "combo_score": 1000000,
+      "accuracy_score": 192000,
+      "combo_score": 10782000,
       "bonus_score": 0,
       "max_combo": 0,
-      "object_count": 0,
+      "object_count": 600,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 5,
       "circle_size": 0.0,
       "drain_rate": 0.0,
       "overall_difficulty": 0.0
@@ -4616,21 +4616,21 @@
     "max_combo": 59,
     "mods": [],
     "judgement_order": null,
-    "score": 662274
+    "score": 1132278
   },
   {
     "name": "mania every judgement (in order)",
     "ruleset_id": 3,
     "attributes": {
-      "accuracy_score": 0,
-      "combo_score": 1000000,
+      "accuracy_score": 192000,
+      "combo_score": 10782000,
       "bonus_score": 0,
       "max_combo": 0,
-      "object_count": 0,
+      "object_count": 600,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 5,
       "circle_size": 0.0,
       "drain_rate": 0.0,
       "overall_difficulty": 0.0
@@ -4649,21 +4649,21 @@
     "max_combo": 59,
     "mods": [],
     "judgement_order": "PPPPGPPPPgPPPPPoPPPPPGPPPPPmPPPPxPPPPPgPPPGPPPPPPPPGPPPPPoPPPPgPPPPPGPPPPPPPmPPPPGPPPPgPPPPPxPPPPPGPPPPPoPPPPPgPPPPGPPPPPPPPGPPPPgPPPPPoPPPPPGPPPPPmPPPPxPPPPPgPPPGPPPPPPPPGPPPPPoPPPPgPPPPPGPPPPPPPmPPPPGPPPPgPPPPPxPPPPPGPPPPPoPPPPPgPPPPGPPPPPPPPGPPPPgPPPPPoPPPPPGPPPPPmPPPPxPPPPPgPPPGPPPPPPPPGPPPPPoPPPPgPPPPPGPPPPPPPmPPPPGPPPPgPPPPPxPPPPPGPPPPPoPPPPPgPPPPGPPPPPPPPGPPPPgPPPPPoPPPPPGPPPPPmPPPPxPPPPPgPPPGPPPPPPPPGPPPPPoPPPPgPPPPPGPPPPPPPmPPPPGPPPPgPPPPPxPPPPPGPPPPPoPPPPPgPPPPGPPPPPPPPGPPPPgPPPPPoPPPPPGPPPPPmPPPPxPPPPPgPPPGPPPPPPPPGPPPPPoPPPPgPPPPPGPPPPPPPmPPPPGPPPPgPPPPPxPPPPPGPPPPPoPPPPPgPPPPGPPPP",
-    "score": 662274
+    "score": 1109703
   },
   {
     "name": "mania choke at the end",
     "ruleset_id": 3,
     "attributes": {
-      "accuracy_score": 0,
-      "combo_score": 1000000,
+      "accuracy_score": 192000,
+      "combo_score": 10782000,
       "bonus_score": 0,
       "max_combo": 0,
-      "object_count": 0,
+      "object_count": 600,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 5,
       "circle_size": 0.0,
       "drain_rate": 0.0,
       "overall_difficulty": 0.0
@@ -4679,21 +4679,21 @@
     "max_combo": 590,
     "mods": [],
     "judgement_order": null,
-    "score": 847194
+    "score": 10613700
   },
   {
     "name": "mania choke at the end (in order)",
     "ruleset_id": 3,
     "attributes": {
-      "accuracy_score": 0,
-      "combo_score": 1000000,
+      "accuracy_score": 192000,
+      "combo_score": 10782000,
       "bonus_score": 0,
       "max_combo": 0,
-      "object_count": 0,
+      "object_count": 600,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 5,
       "circle_size": 0.0,
       "drain_rate": 0.0,
       "overall_difficulty": 0.0
@@ -4709,21 +4709,21 @@
     "max_combo": 590,
     "mods": [],
     "judgement_order": "PPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPxxxxxxxxxx",
-    "score": 982292
+    "score": 10613700
   },
   {
     "name": "mania failed halfway",
     "ruleset_id": 3,
     "attributes": {
-      "accuracy_score": 0,
-      "combo_score": 1000000,
+      "accuracy_score": 192000,
+      "combo_score": 10782000,
       "bonus_score": 0,
       "max_combo": 0,
-      "object_count": 0,
+      "object_count": 600,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 5,
       "circle_size": 0.0,
       "drain_rate": 0.0,
       "overall_difficulty": 0.0
@@ -4739,21 +4739,21 @@
     "max_combo": 295,
     "mods": [],
     "judgement_order": null,
-    "score": 279870
+    "score": 2696000
   },
   {
     "name": "mania failed halfway (in order)",
     "ruleset_id": 3,
     "attributes": {
-      "accuracy_score": 0,
-      "combo_score": 1000000,
+      "accuracy_score": 192000,
+      "combo_score": 10782000,
       "bonus_score": 0,
       "max_combo": 0,
-      "object_count": 0,
+      "object_count": 600,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 5,
       "circle_size": 0.0,
       "drain_rate": 0.0,
       "overall_difficulty": 0.0
@@ -4769,21 +4769,21 @@
     "max_combo": 295,
     "mods": [],
     "judgement_order": "PPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPGPPPPPPPPPxxxxx",
-    "score": 490885
+    "score": 2696000
   },
   {
     "name": "mania converted 75.osu with NF",
     "ruleset_id": 3,
     "attributes": {
       "accuracy_score": 0,
-      "combo_score": 1000000,
+      "combo_score": 0,
       "bonus_score": 0,
       "max_combo": 0,
       "object_count": 0,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 4,
       "circle_size": 4.0,
       "drain_rate": 6.0,
       "overall_difficulty": 6.0
@@ -4804,21 +4804,21 @@
       }
     ],
     "judgement_order": "PPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPP",
-    "score": 473038
+    "score": 1375954
   },
   {
     "name": "mania converted 75.osu with EZ",
     "ruleset_id": 3,
     "attributes": {
       "accuracy_score": 0,
-      "combo_score": 1000000,
+      "combo_score": 0,
       "bonus_score": 0,
       "max_combo": 0,
       "object_count": 0,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 4,
       "circle_size": 4.0,
       "drain_rate": 6.0,
       "overall_difficulty": 6.0
@@ -4839,21 +4839,21 @@
       }
     ],
     "judgement_order": "PPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPP",
-    "score": 473038
+    "score": 1375954
   },
   {
     "name": "mania converted 75.osu with DT",
     "ruleset_id": 3,
     "attributes": {
       "accuracy_score": 0,
-      "combo_score": 1000000,
+      "combo_score": 0,
       "bonus_score": 0,
       "max_combo": 0,
       "object_count": 0,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 4,
       "circle_size": 4.0,
       "drain_rate": 6.0,
       "overall_difficulty": 6.0
@@ -4874,21 +4874,21 @@
       }
     ],
     "judgement_order": "PPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPP",
-    "score": 946075
+    "score": 2562108
   },
   {
     "name": "mania converted 75.osu with HD",
     "ruleset_id": 3,
     "attributes": {
       "accuracy_score": 0,
-      "combo_score": 1000000,
+      "combo_score": 0,
       "bonus_score": 0,
       "max_combo": 0,
       "object_count": 0,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 4,
       "circle_size": 4.0,
       "drain_rate": 6.0,
       "overall_difficulty": 6.0
@@ -4909,21 +4909,21 @@
       }
     ],
     "judgement_order": "PPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPP",
-    "score": 946075
+    "score": 2562108
   },
   {
     "name": "mania converted 75.osu with 4K",
     "ruleset_id": 3,
     "attributes": {
       "accuracy_score": 0,
-      "combo_score": 1000000,
+      "combo_score": 0,
       "bonus_score": 0,
       "max_combo": 0,
       "object_count": 0,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 4,
       "circle_size": 4.0,
       "drain_rate": 6.0,
       "overall_difficulty": 6.0
@@ -4944,21 +4944,21 @@
       }
     ],
     "judgement_order": "PPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPP",
-    "score": 851468
+    "score": 2324877
   },
   {
     "name": "mania converted 75.osu with HT",
     "ruleset_id": 3,
     "attributes": {
       "accuracy_score": 0,
-      "combo_score": 1000000,
+      "combo_score": 0,
       "bonus_score": 0,
       "max_combo": 0,
       "object_count": 0,
       "slider_count": 0,
       "nested_score": 0,
       "nested_count": 0,
-      "difficulty_multiplier": 0,
+      "difficulty_multiplier": 4,
       "circle_size": 4.0,
       "drain_rate": 6.0,
       "overall_difficulty": 6.0
@@ -4979,6 +4979,6 @@
       }
     ],
     "judgement_order": "PPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPxPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPgPPPPPPPPPPPGPPPPPPPPPPPPPPPPPPPPPPPPGPPPPPPPPPPP",
-    "score": 283823
+    "score": 901492
   }
 ]

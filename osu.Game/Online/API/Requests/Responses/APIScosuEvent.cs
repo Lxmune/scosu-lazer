@@ -3,9 +3,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.Serialization;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
+using osu.Game.Users;
 
 namespace osu.Game.Online.API.Requests.Responses
 {
@@ -60,6 +62,25 @@ namespace osu.Game.Online.API.Requests.Responses
 
         [JsonProperty("ranking")]
         public List<Rank> Ranking { get; set; } = new List<Rank>();
+
+        /// <summary>
+        /// One ranking, or one per mode when the event ranks each mode apart (see <see cref="RankingFor"/>).
+        /// Empty from servers that only send <see cref="Ranking"/>.
+        /// </summary>
+        [JsonProperty("rankings")]
+        public List<ModeRanking> Rankings { get; set; } = new List<ModeRanking>();
+
+        /// <summary>
+        /// The ranking of the mode <paramref name="ruleset"/> (a ruleset's short name, like <c>mania</c>),
+        /// or the first one when the event has no ranking of its own for it (one ranking for every mode).
+        /// </summary>
+        public ModeRanking RankingFor(string? ruleset)
+        {
+            if (Rankings.Count == 0)
+                return new ModeRanking { PlayerCount = PlayerCount, Ranking = Ranking };
+
+            return Rankings.FirstOrDefault(r => r.Mode != null && r.Mode == ruleset) ?? Rankings[0];
+        }
 
         [JsonProperty("objectives")]
         public List<Objective> Objectives { get; set; } = new List<Objective>();
@@ -120,6 +141,39 @@ namespace osu.Game.Online.API.Requests.Responses
 
             [JsonProperty("play_count")]
             public int PlayCount { get; set; }
+        }
+
+        public class ModeRanking
+        {
+            /// <summary>
+            /// The mode it ranks, by a ruleset's short name; <c>null</c>: every mode of the event, their gains added up.
+            /// </summary>
+            [JsonProperty("mode")]
+            public string? Mode { get; set; }
+
+            [JsonProperty("player_count")]
+            public int PlayerCount { get; set; }
+
+            [JsonProperty("ranking")]
+            public List<Rank> Ranking { get; set; } = new List<Rank>();
+        }
+
+        public class ModeStanding
+        {
+            [JsonProperty("mode")]
+            public string? Mode { get; set; }
+
+            [JsonProperty("rank")]
+            public int? Rank { get; set; }
+
+            [JsonProperty("ranked_score")]
+            public long RankedScore { get; set; }
+
+            [JsonProperty("play_count")]
+            public int PlayCount { get; set; }
+
+            [JsonProperty("next")]
+            public APIScoreSummary.NextRank? Next { get; set; }
         }
 
         public class Objective
@@ -185,6 +239,23 @@ namespace osu.Game.Online.API.Requests.Responses
             public APIScoreSummary.NextRank? Next { get; set; }
 
             /// <summary>
+            /// The player in each of the event's <see cref="Rankings"/>, in their order (see <see cref="In"/>).
+            /// </summary>
+            [JsonProperty("rankings")]
+            public List<ModeStanding> Rankings { get; set; } = new List<ModeStanding>();
+
+            /// <summary>
+            /// The player in <paramref name="ranking"/> (from <see cref="RankingFor"/>).
+            /// </summary>
+            public ModeStanding In(ModeRanking ranking)
+            {
+                if (Rankings.Count == 0)
+                    return new ModeStanding { Rank = Rank, RankedScore = RankedScore, PlayCount = PlayCount, Next = Next };
+
+                return Rankings.FirstOrDefault(r => r.Mode == ranking.Mode) ?? new ModeStanding { Mode = ranking.Mode };
+            }
+
+            /// <summary>
             /// In the order of <see cref="Objectives"/>.
             /// </summary>
             [JsonProperty("objectives")]
@@ -198,6 +269,96 @@ namespace osu.Game.Online.API.Requests.Responses
             /// </summary>
             [JsonProperty("rewards")]
             public List<RewardStatus> Rewards { get; set; } = new List<RewardStatus>();
+
+            /// <summary>
+            /// Once the event is over and its rewards given: how it went for the player (null if they didn't take part).
+            /// </summary>
+            [JsonProperty("recap")]
+            public EventRecap? Recap { get; set; }
+        }
+
+        /// <summary>
+        /// A player's event once it is over: the summary ScosuBot also sends them.
+        /// </summary>
+        public class EventRecap
+        {
+            /// <summary>
+            /// In the ranking of <see cref="Mode"/> (null with a single ranking); null if never ranked.
+            /// </summary>
+            [JsonProperty("rank")]
+            public int? Rank { get; set; }
+
+            [JsonProperty("mode")]
+            public string? Mode { get; set; }
+
+            [JsonProperty("player_count")]
+            public int PlayerCount { get; set; }
+
+            [JsonProperty("ranked_score")]
+            public long RankedScore { get; set; }
+
+            [JsonProperty("play_count")]
+            public int PlayCount { get; set; }
+
+            /// <summary>
+            /// Seconds played on the event's maps.
+            /// </summary>
+            [JsonProperty("play_time")]
+            public long PlayTime { get; set; }
+
+            [JsonProperty("play_time_text")]
+            public string PlayTimeText { get; set; } = string.Empty;
+
+            [JsonProperty("objectives_completed")]
+            public int ObjectivesCompleted { get; set; }
+
+            [JsonProperty("objectives_total")]
+            public int ObjectivesTotal { get; set; }
+
+            [JsonProperty("best_play")]
+            public BestPlay? Best { get; set; }
+
+            /// <summary>
+            /// The titles the event gave, in its order: the last is the best.
+            /// </summary>
+            [JsonProperty("titles")]
+            public List<string> Titles { get; set; } = new List<string>();
+
+            /// <summary>
+            /// The badges the event gave: one per mode played when each mode has its own ranking, in the event's order.
+            /// </summary>
+            [JsonProperty("badges")]
+            public List<Badge> Badges { get; set; } = new List<Badge>();
+        }
+
+        public class BestPlay
+        {
+            [JsonProperty("score_id")]
+            public long ScoreId { get; set; }
+
+            [JsonProperty("beatmap_id")]
+            public int BeatmapId { get; set; }
+
+            [JsonProperty("mode")]
+            public string Mode { get; set; } = string.Empty;
+
+            /// <summary>
+            /// "Artist - Title [Version]".
+            /// </summary>
+            [JsonProperty("beatmap")]
+            public string Beatmap { get; set; } = string.Empty;
+
+            [JsonProperty("pp")]
+            public double? PP { get; set; }
+
+            [JsonProperty("accuracy")]
+            public double Accuracy { get; set; }
+
+            [JsonProperty("rank")]
+            public string Rank { get; set; } = string.Empty;
+
+            [JsonProperty("mods")]
+            public List<string> Mods { get; set; } = new List<string>();
         }
 
         public class Progress

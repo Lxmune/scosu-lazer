@@ -33,7 +33,17 @@ namespace osu.Game.Online
             SpectatorUrl = $@"{url}/signalr/spectator";
             MultiplayerUrl = $@"{url}/signalr/multiplayer";
             MetadataUrl = $@"{url}/signalr/metadata";
-            RanksByStableScore = new Uri(url).Host == new Uri(DEFAULT_SERVER_URL).Host;
+            RanksByStableScore = IsScosuHost(new Uri(url).Host);
+        }
+
+        /// <summary>
+        /// Whether <paramref name="host"/> is a scosu server: scosu.net itself, or one of its subdomains (such as a development server).
+        /// </summary>
+        public static bool IsScosuHost(string host)
+        {
+            string scosuHost = new Uri(DEFAULT_SERVER_URL).Host;
+            return host.Equals(scosuHost, StringComparison.OrdinalIgnoreCase)
+                   || host.EndsWith($".{scosuHost}", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

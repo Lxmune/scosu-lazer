@@ -32,7 +32,8 @@ namespace osu.Game.Scoring
         public long MaxCombo { get; set; }
 
         /// <summary>
-        /// Objects that get a 300/100/50 judgement.
+        /// Objects that get a 300/100/50 judgement. In osu!mania, the notes judged (hold notes twice, at their head and tail),
+        /// known only for beatmaps made for mania (0 for converted ones).
         /// </summary>
         [JsonProperty("object_count")]
         public long ObjectCount { get; set; }
@@ -48,6 +49,13 @@ namespace osu.Game.Scoring
 
         [JsonProperty("nested_count")]
         public long NestedCount { get; set; }
+
+        /// <summary>
+        /// osu!stable's difficulty multiplier of the beatmap (a whole number, usually 2 to 6), which scales the combo bonus.
+        /// osu!mania's maximum is worked out from it and the number of notes (see <see cref="StableScoreCalculator"/>).
+        /// </summary>
+        [JsonProperty("difficulty_multiplier")]
+        public long DifficultyMultiplier { get; set; }
 
         /// <summary>
         /// The beatmap's own circle size, which osu!'s Difficulty Adjust multiplier is measured against.

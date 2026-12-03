@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 
 namespace osu.Game.Online.API.Requests.Responses
@@ -74,6 +75,36 @@ namespace osu.Game.Online.API.Requests.Responses
         /// </summary>
         [JsonProperty("next_in_ranking")]
         public Target? NextInRanking { get; set; }
+
+        /// <summary>
+        /// The running event's objectives the play completed; absent when it completed none.
+        /// </summary>
+        [JsonProperty("event")]
+        public EventObjectives? Event { get; set; }
+
+        public class EventObjectives
+        {
+            /// <summary>
+            /// The event's title.
+            /// </summary>
+            [JsonProperty("title")]
+            public string Title { get; set; } = string.Empty;
+
+            /// <summary>
+            /// The labels of the objectives this play completed.
+            /// </summary>
+            [JsonProperty("completed")]
+            public List<string> Completed { get; set; } = new List<string>();
+
+            /// <summary>
+            /// How many of the event's <see cref="Total"/> objectives the player has done now.
+            /// </summary>
+            [JsonProperty("done")]
+            public int Done { get; set; }
+
+            [JsonProperty("total")]
+            public int Total { get; set; }
+        }
 
         public class NotCountedReason
         {

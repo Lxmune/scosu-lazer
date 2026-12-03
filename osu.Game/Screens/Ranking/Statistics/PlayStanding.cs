@@ -57,7 +57,26 @@ namespace osu.Game.Screens.Ranking.Statistics
         {
             if (!outcome.Counted)
             {
-                InternalChild = createNotCounted();
+                var notCounted = createNotCounted();
+
+                // A play off the leaderboards can still complete an event's objective.
+                if (outcome.Event is not APIPlayOutcome.EventObjectives objectives)
+                {
+                    InternalChild = notCounted;
+                    return;
+                }
+
+                var eventTile = new ScosuTileGrid(2);
+                eventTile.AddTile(createEventTile(objectives));
+
+                InternalChild = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 8),
+                    Children = new[] { notCounted, eventTile },
+                };
                 return;
             }
 
@@ -67,6 +86,27 @@ namespace osu.Game.Screens.Ranking.Statistics
 
             if (outcome.GlobalRank is long globalRank)
                 tiles.AddTile(createRankingTile(globalRank));
+
+            if (outcome.Event is APIPlayOutcome.EventObjectives completed)
+                tiles.AddTile(createEventTile(completed));
+        }
+
+        /// <summary>
+        /// The event's objectives this play completed: how many of them the player has done now, and which.
+        /// </summary>
+        private ScosuStatTile createEventTile(APIPlayOutcome.EventObjectives objectives)
+        {
+            LocalisableString detail = objectives.Completed.Count == 1
+                ? ScosuOutcomeStrings.EventObjectiveComplete(objectives.Completed[0])
+                : ScosuOutcomeStrings.EventObjectivesComplete(objectives.Completed.Count);
+
+            return new ScosuStatTile(objectives.Title, objectives.Done.ToLocalisableString(), detail)
+            {
+                ValueSuffix = ScosuOutcomeStrings.EventObjectivesOf(objectives.Total),
+                Icon = FontAwesome.Solid.CheckCircle,
+                ValueColour = colours.Lime1,
+                TooltipText = string.Join(Environment.NewLine, objectives.Completed),
+            };
         }
 
         protected override void LoadComplete()

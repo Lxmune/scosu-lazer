@@ -677,6 +677,21 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString OnTime => new TranslatableString(getKey(@"on_time"), @"on time");
 
+        /// <summary>
+        /// "Objective complete: {0}"
+        /// </summary>
+        public static LocalisableString EventObjectiveComplete(string objective) => new TranslatableString(getKey(@"event_objective_complete"), @"Objective complete: {0}", objective);
+
+        /// <summary>
+        /// "{0} objectives complete"
+        /// </summary>
+        public static LocalisableString EventObjectivesComplete(int count) => new TranslatableString(getKey(@"event_objectives_complete"), @"{0} objectives complete", count);
+
+        /// <summary>
+        /// "of {0} objectives"
+        /// </summary>
+        public static LocalisableString EventObjectivesOf(int total) => new TranslatableString(getKey(@"event_objectives_of"), @"of {0} objectives", total);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }
