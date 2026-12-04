@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Localisation;
+using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Localisation;
@@ -97,7 +98,9 @@ namespace osu.Game.Screens.Ranking.Statistics
         /// and the play's score over time against a full combo's (see <see cref="ComboBreakAnalysis.ComputeScoreRace"/>), from one fetch of the beatmap's attributes.
         /// The breaks' <see cref="ComboBreakAnalysis.ComboBreak.Cost"/> and the <see cref="ComboBreakAnalysis.Race"/> are only to be read once the task is done.
         /// </summary>
-        public static Task AnalyseStableScoreAsync(ScoreInfo score, ComboBreakAnalysis analysis, IAPIProvider api, StableScoreAttributesCache? attributesCache, CancellationToken token)
+        /// <remarks>osu!mania's score also needs the beatmap's star rating with the play's mods, from <paramref name="difficultyCache"/>.</remarks>
+        public static Task AnalyseStableScoreAsync(ScoreInfo score, ComboBreakAnalysis analysis, IAPIProvider api, StableScoreAttributesCache? attributesCache,
+                                                   BeatmapDifficultyCache? difficultyCache, CancellationToken token)
         {
             int beatmapId = score.BeatmapInfo?.OnlineID ?? 0;
 
@@ -109,7 +112,9 @@ namespace osu.Game.Screens.Ranking.Statistics
             int rulesetId = score.Ruleset.OnlineID;
             var statistics = new Dictionary<HitResult, int>(score.Statistics);
             var maximumStatistics = new Dictionary<HitResult, int>(score.MaximumStatistics);
-            var difficulty = score.BeatmapInfo!.Difficulty;
+            var beatmap = score.BeatmapInfo!;
+            var rulesetInfo = score.Ruleset;
+            var difficulty = beatmap.Difficulty;
             var mods = score.Mods;
 
             return Task.Run(async () =>
@@ -119,10 +124,21 @@ namespace osu.Game.Screens.Ranking.Statistics
                 if (attributes == null)
                     return;
 
+                double stars = 0;
+
+                if (rulesetId == 3)
+                {
+                    // Without the star rating, mania's scores would all be wrong: leave them out.
+                    if (difficultyCache == null || await difficultyCache.GetDifficultyAsync(beatmap, rulesetInfo, mods, token).ConfigureAwait(false) is not StarDifficulty starDifficulty)
+                        return;
+
+                    stars = starDifficulty.Stars;
+                }
+
                 double multiplier = StableScoreCalculator.ScoreMultiplier(ruleset, difficulty, mods);
 
-                analysis.ComputeCosts(attributes, rulesetId, statistics, maximumStatistics, multiplier);
-                analysis.ComputeScoreRace(attributes, rulesetId, statistics, maximumStatistics, multiplier, RACE_SAMPLES);
+                analysis.ComputeCosts(attributes, rulesetId, statistics, maximumStatistics, multiplier, stars);
+                analysis.ComputeScoreRace(attributes, rulesetId, statistics, maximumStatistics, multiplier, stars, RACE_SAMPLES);
             }, token);
         }
     }

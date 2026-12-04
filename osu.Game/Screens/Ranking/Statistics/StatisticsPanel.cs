@@ -56,6 +56,9 @@ namespace osu.Game.Screens.Ranking.Statistics
         [Resolved]
         private StableScoreAttributesCache? stableScoreAttributesCache { get; set; }
 
+        [Resolved]
+        private BeatmapDifficultyCache? difficultyCache { get; set; }
+
         private readonly Container content;
         private readonly LoadingSpinner spinner;
 
@@ -367,7 +370,7 @@ namespace osu.Game.Screens.Ranking.Statistics
             if (newScore.HitEvents.Count > 0 && newScore.Ruleset.IsLegacyRuleset())
             {
                 analysis = ComboBreakAnalysis.FromHitEvents(newScore.HitEvents);
-                costs = ComboBreakDisplay.AnalyseStableScoreAsync(newScore, analysis, api, stableScoreAttributesCache, loadCancellation?.Token ?? CancellationToken.None);
+                costs = ComboBreakDisplay.AnalyseStableScoreAsync(newScore, analysis, api, stableScoreAttributesCache, difficultyCache, loadCancellation?.Token ?? CancellationToken.None);
 
                 yield return new StatisticItem(ScosuOutcomeStrings.CostliestBreaksHeader, () => new CostliestBreaks(newScore, analysis, costs), requiresHitEvents: true, fullWidth: false);
             }

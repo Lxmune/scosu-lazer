@@ -226,7 +226,7 @@ namespace osu.Game.Screens.Play
         }
 
         [BackgroundDependencyLoader(true)]
-        private void load(OsuConfigManager config, OsuGameBase game, CancellationToken cancellationToken)
+        private void load(OsuConfigManager config, OsuGameBase game, BeatmapDifficultyCache difficultyCache, CancellationToken cancellationToken)
         {
             confirmRetryQuit = config.GetBindable<bool>(OsuSetting.ScosuConfirmRetryQuit);
 
@@ -289,6 +289,16 @@ namespace osu.Game.Screens.Play
             Score.ScoreInfo.Mods = gameplayMods;
 
             dependencies.CacheAs(GameplayState = new GameplayState(playableBeatmap, ruleset, gameplayMods, Score, ScoreProcessor, HealthProcessor, Beatmap.Value.Storyboard, PlayingState));
+
+            // scosu: osu!mania's stable score scales with the star rating with the play's mods.
+            if (ruleset.RulesetInfo.OnlineID == 3 && difficultyCache != null)
+            {
+                difficultyCache.GetDifficultyAsync(Beatmap.Value.BeatmapInfo, ruleset.RulesetInfo, gameplayMods, cancellationToken).ContinueWith(task =>
+                {
+                    if (task.IsCompletedSuccessfully && task.GetResultSafely() is StarDifficulty difficulty)
+                        Schedule(() => GameplayState.StableScore.Stars = difficulty.Stars);
+                }, cancellationToken);
+            }
 
             var rulesetSkinProvider = new RulesetSkinProvidingContainer(ruleset, playableBeatmap, Beatmap.Value.Skin);
             config.BindWith(OsuSetting.BeatmapSkins, rulesetSkinProvider.BeatmapSkins);

@@ -34,6 +34,7 @@ namespace osu.Game.Screens.Play
         private readonly StringBuilder judgementOrder = new StringBuilder();
 
         private StableScoreAttributes? attributes;
+        private double stars;
         private IBindable<long>? spectatedScore;
 
         public GameplayStableScore(ScoreProcessor scoreProcessor, Ruleset ruleset, IBeatmapDifficultyInfo difficulty, IEnumerable<Mod> mods)
@@ -94,6 +95,19 @@ namespace osu.Game.Screens.Play
         }
 
         /// <summary>
+        /// The beatmap's star rating with the play's mods, which osu!mania's stable score uses. Must be set on the update thread.
+        /// </summary>
+        public double Stars
+        {
+            get => stars;
+            set
+            {
+                stars = value;
+                update();
+            }
+        }
+
+        /// <summary>
         /// For a play being watched as it happens: follows the stable score the player's own client computes and sends.
         /// </summary>
         public void FollowSpectatedPlayer(IBindable<long> score)
@@ -133,7 +147,7 @@ namespace osu.Game.Screens.Play
             TotalScore.Value = attributes == null
                 ? scoreProcessor.TotalScore.Value
                 : StableScoreCalculator.Calculate(attributes, rulesetId, scoreProcessor.Statistics, scoreProcessor.MaximumStatistics, scoreProcessor.HighestCombo.Value, multiplier,
-                    judgementOrder.ToString());
+                    stars, judgementOrder.ToString());
         }
     }
 }

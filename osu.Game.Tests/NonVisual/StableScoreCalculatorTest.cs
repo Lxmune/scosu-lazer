@@ -41,7 +41,7 @@ namespace osu.Game.Tests.NonVisual
             double multiplier = StableScoreCalculator.ScoreMultiplier(ruleset, difficulty, play.Mods.Select(m => m.ToMod(ruleset)));
 
             long score = StableScoreCalculator.Calculate(play.Attributes, play.RulesetId, play.Statistics, play.MaximumStatistics, play.MaxCombo, multiplier,
-                play.JudgementOrder);
+                play.Stars, play.JudgementOrder);
 
             Assert.That(score, Is.EqualTo(play.Score));
         }
@@ -53,14 +53,35 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestConvertedManiaMaximum()
         {
-            var attributes = new StableScoreAttributes { DifficultyMultiplier = 4 };
+            var attributes = new StableScoreAttributes();
             var perfect = new Dictionary<HitResult, int> { [HitResult.Perfect] = 3440, [HitResult.IgnoreHit] = 626 };
 
-            Assert.That(StableScoreCalculator.MaximumScore(attributes, 3, 1), Is.Zero);
+            Assert.That(StableScoreCalculator.MaximumScore(attributes, 3, 1, 4.2), Is.Zero);
 
-            long maximum = StableScoreCalculator.MaximumScore(attributes, 3, 1.12, perfect);
-            Assert.That(maximum, Is.EqualTo(StableScoreCalculator.Calculate(attributes, 3, perfect, perfect, 3440, 1.12)));
-            Assert.That(maximum, Is.EqualTo(320L * 3440 + (long)System.Math.Round(12L * 4 * 3440 * 3439 / 2 * 1.12, System.MidpointRounding.AwayFromZero)));
+            long maximum = StableScoreCalculator.MaximumScore(attributes, 3, 1.12, 4.2, perfect);
+            Assert.That(maximum, Is.Positive);
+            Assert.That(maximum, Is.EqualTo(StableScoreCalculator.Calculate(attributes, 3, perfect, perfect, 3440, 1.12, 4.2)));
+        }
+
+        /// <summary>
+        /// osu!mania's score: the combo doesn't count, the star rating raises it, and a play never counts more notes than a beatmap made for mania has.
+        /// </summary>
+        [Test]
+        public void TestManiaScore()
+        {
+            var attributes = new StableScoreAttributes { ObjectCount = 100 };
+            var maximum = new Dictionary<HitResult, int> { [HitResult.Perfect] = 100 };
+            var play = new Dictionary<HitResult, int> { [HitResult.Perfect] = 90, [HitResult.Miss] = 10 };
+
+            long score(IReadOnlyDictionary<HitResult, int> statistics, int maxCombo, double stars = 4, string? order = null)
+                => StableScoreCalculator.Calculate(attributes, 3, statistics, maximum, maxCombo, 1, stars, order);
+
+            Assert.That(score(play, 90, order: new string('P', 90) + new string('x', 10)),
+                Is.EqualTo(score(play, 9, order: string.Concat(Enumerable.Repeat(new string('P', 9) + "x", 10)))));
+            Assert.That(score(play, 90, stars: 6), Is.GreaterThan(score(play, 90)));
+
+            var forged = new Dictionary<HitResult, int> { [HitResult.Perfect] = 1000 };
+            Assert.That(score(forged, 1000), Is.EqualTo(StableScoreCalculator.MaximumScore(attributes, 3, 1, 4)));
         }
 
         private static readonly Ruleset[] rulesets ={ new OsuRuleset(), new TaikoRuleset(), new CatchRuleset(), new ManiaRuleset() };
@@ -99,6 +120,12 @@ namespace osu.Game.Tests.NonVisual
 
             [JsonProperty("judgement_order")]
             public string? JudgementOrder { get; set; }
+
+            /// <summary>
+            /// The beatmap's star rating with the play's mods (only osu!mania's score uses it).
+            /// </summary>
+            [JsonProperty("stars")]
+            public double Stars { get; set; }
 
             [JsonProperty("score")]
             public long Score { get; set; }

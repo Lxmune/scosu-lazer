@@ -31,9 +31,10 @@ namespace osu.Game.Scoring
         /// <param name="maximumStatistics">The judgements of a perfect play on the beatmap.</param>
         /// <param name="maxCombo">The longest combo of the play.</param>
         /// <param name="multiplier">The <see cref="ScoreMultiplier"/> of the play's mods.</param>
+        /// <param name="stars">The beatmap's star rating with the play's mods, which only osu!mania's score uses.</param>
         /// <param name="judgementOrder">The order of the play's judgements (see <see cref="EncodeJudgement"/>), if known.</param>
         public static long Calculate(StableScoreAttributes attributes, int rulesetId, IReadOnlyDictionary<HitResult, int> statistics,
-                                     IReadOnlyDictionary<HitResult, int> maximumStatistics, int maxCombo, double multiplier,
+                                     IReadOnlyDictionary<HitResult, int> maximumStatistics, int maxCombo, double multiplier, double stars,
                                      string? judgementOrder = null)
         {
             var play = new Play(statistics, maximumStatistics, maxCombo, parseOrder(judgementOrder, statistics, maxCombo));
@@ -50,7 +51,7 @@ namespace osu.Game.Scoring
                     return catchScore(attributes, play, multiplier);
 
                 case 3:
-                    return maniaScore(attributes, play, multiplier);
+                    return maniaScore(attributes, play, multiplier, stars);
 
                 default:
                     return 0;
@@ -139,54 +140,64 @@ namespace osu.Game.Scoring
         }
 
         /// <summary>
-        /// The osu!mania judgements and their hit values. A judgement's combo bonus weight is its value / 25, as in osu!.
+        /// The osu!mania judgements that score, best first, with their hit values. Misses are worth 0.
         /// </summary>
-        private static readonly (HitResult Result, long Value)[] mania_judgements =
+        private static readonly (HitResult Result, long Value)[] mania_hits =
         {
             (HitResult.Perfect, 320),
             (HitResult.Great, 300),
             (HitResult.Good, 200),
             (HitResult.Ok, 100),
             (HitResult.Meh, 50),
-            (HitResult.Miss, 0),
         };
 
-        private const long mania_perfect = 320;
-
         /// <summary>
-        /// The maximum of an osu!mania beatmap with <paramref name="notes"/> judgements: 320 per note and a combo bonus of
-        /// 320 / 25 × (combo − 1) × the difficulty multiplier per note (scosu's <c>stable_score::mania::with_notes</c>).
+        /// Every judgement an osu!mania note can get.
         /// </summary>
-        private static (long AccuracyScore, long ComboScore) maniaMaximum(long difficultyMultiplier, long notes)
-            => (mania_perfect * notes, mania_perfect / 25 * difficultyMultiplier * notes * Math.Max(notes - 1, 0) / 2);
+        private static readonly HitResult[] mania_judgements = mania_hits.Select(h => h.Result).Append(HitResult.Miss).ToArray();
 
         /// <remarks>
-        /// osu!mania is scored like osu!: hit values in full, and a combo bonus that grows with the combo, times the mods' multiplier.
-        /// The beatmap's notes are the most the play's statistics account for (the server only knows them for beatmaps made for mania,
-        /// not for converted ones). Notes not judged yet count as breaks in the estimate, as the server counts a failed play's; with the
-        /// order known (always, during a play), only the runs so far count, so the score grows towards the server's as the play goes on.
+        /// osu!mania is scored with scosu-old's formula (scosu's <c>stable_score::mania</c>). The play's judgements are lined up best first;
+        /// the note at position c (from 0) earns ⌊w(c) × value × multiplier × (1 + stars / 100) × 5⌋, where w(c) = (c / 1000)^0.3 + 2 / ((c / 1000)³ + 1).
+        /// The first note earns nothing and the total stops at <see cref="int.MaxValue"/>. The combo doesn't count: a miss costs its note's value only.
+        /// The beatmap's notes are the most the play's statistics account for, and never more than the server knows of (it only knows them for beatmaps
+        /// made for mania, not for converted ones).
         /// </remarks>
-        private static long maniaScore(StableScoreAttributes attributes, Play play, double multiplier)
+        private static long maniaScore(StableScoreAttributes attributes, Play play, double multiplier, double stars)
         {
-            long notes = Math.Max(mania_judgements.Sum(j => play.Maximum(j.Result)), mania_judgements.Sum(j => play.Count(j.Result)));
-            if (notes == 0)
-                return 0;
+            long notes = Math.Max(mania_judgements.Sum(j => play.Maximum(j)), mania_judgements.Sum(j => play.Count(j)));
+            if (attributes.ObjectCount > 0)
+                notes = Math.Min(notes, attributes.ObjectCount);
 
-            var (accuracyScore, comboScore) = maniaMaximum(attributes.DifficultyMultiplier, notes);
-            long accuracyPart = Math.Min(mania_judgements.Sum(j => j.Value * play.Count(j.Result)), accuracyScore);
+            return maniaScore(notes, mania_hits.Select(h => (play.Count(h.Result), h.Value)), multiplier, stars);
+        }
 
-            // Each hit's combo weight (value / 25): 12 for perfect and great, then 8, 4 and 2.
-            var hitJudgements = mania_judgements.Where(j => j.Result != HitResult.Miss).ToArray();
-            long hits = hitJudgements.Sum(j => play.Count(j.Result));
-            long weights = hitJudgements.Sum(j => j.Value / 25 * play.Count(j.Result));
-            double valueShare = hits == 0 ? 0 : (double)weights / (mania_perfect / 25 * hits);
+        /// <summary>
+        /// scosu-old's sum over (count, value) judgements, best first. Never more than <paramref name="notes"/> judgements count.
+        /// </summary>
+        private static long maniaScore(long notes, IEnumerable<(long Count, long Value)> counts, double multiplier, double stars)
+        {
+            double difficulty = 1 + stars / 100;
+            long total = 0;
+            long position = 0;
 
-            // Misses, notes never reached and hold notes let go of (lazer's combo break) end a combo.
-            long breaks = notes - hits + play.Count(HitResult.ComboBreak);
-            // Nothing broke the combo: one run over the whole beatmap.
-            double progress = breaks == 0 ? 1 : comboProgress(notes, play, hits, breaks);
+            foreach (var (count, value) in counts)
+            {
+                for (long i = Math.Max(Math.Min(count, notes - position), 0); i > 0; i--)
+                {
+                    if (position > 0)
+                    {
+                        double x = position / 1000.0;
+                        double weight = Math.Max(Math.Pow(x, 0.3), 0) + 2 / (Math.Pow(x, 3) + 1);
+                        // Truncated like the server's (and scosu-old's) cast.
+                        total += (long)(weight * (value * multiplier * difficulty) * 5);
+                    }
 
-            return accuracyPart + round(comboScore * multiplier * progress * valueShare);
+                    position++;
+                }
+            }
+
+            return Math.Clamp(total, 0, int.MaxValue);
         }
 
         /// <summary>
@@ -257,10 +268,11 @@ namespace osu.Game.Scoring
         /// <param name="attributes">The beatmap's attributes, from the server.</param>
         /// <param name="rulesetId">The online ID of the ruleset played.</param>
         /// <param name="multiplier">The mods' <see cref="ScoreMultiplier"/>.</param>
+        /// <param name="stars">The beatmap's star rating with the mods, which only osu!mania's maximum uses.</param>
         /// <param name="maximumStatistics">For osu!mania, the judgements of a perfect play on the beatmap as lazer converts it, which give the notes of an
         /// osu! beatmap converted to osu!mania (the server only knows them for beatmaps made for mania).</param>
         /// <returns>The maximum, or 0 where it isn't known (an osu! beatmap converted to osu!mania, without <paramref name="maximumStatistics"/>).</returns>
-        public static long MaximumScore(StableScoreAttributes attributes, int rulesetId, double multiplier, IReadOnlyDictionary<HitResult, int>? maximumStatistics = null)
+        public static long MaximumScore(StableScoreAttributes attributes, int rulesetId, double multiplier, double stars, IReadOnlyDictionary<HitResult, int>? maximumStatistics = null)
         {
             switch (rulesetId)
             {
@@ -274,9 +286,8 @@ namespace osu.Game.Scoring
                 case 3:
                     long notes = attributes.ObjectCount > 0
                         ? attributes.ObjectCount
-                        : mania_judgements.Sum(j => (long)Math.Max(maximumStatistics?.GetValueOrDefault(j.Result) ?? 0, 0));
-                    var (accuracyScore, comboScore) = maniaMaximum(attributes.DifficultyMultiplier, notes);
-                    return accuracyScore + round(comboScore * multiplier);
+                        : mania_judgements.Sum(j => (long)Math.Max(maximumStatistics?.GetValueOrDefault(j) ?? 0, 0));
+                    return maniaScore(notes, new[] { (notes, mania_hits[0].Value) }, multiplier, stars);
 
                 default:
                     return 0;

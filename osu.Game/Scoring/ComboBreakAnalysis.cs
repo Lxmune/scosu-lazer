@@ -267,14 +267,15 @@ namespace osu.Game.Scoring
         /// <param name="statistics">The play's judgements.</param>
         /// <param name="maximumStatistics">The judgements of a perfect play on the beatmap.</param>
         /// <param name="multiplier">The <see cref="StableScoreCalculator.ScoreMultiplier"/> of the play's mods.</param>
+        /// <param name="stars">The beatmap's star rating with the play's mods, which only osu!mania's score uses.</param>
         /// <returns>Whether the costs are known: not when the judgements don't match <paramref name="statistics"/> (the play was rewound, for example).</returns>
         public bool ComputeCosts(StableScoreAttributes attributes, int rulesetId, IReadOnlyDictionary<HitResult, int> statistics,
-                                 IReadOnlyDictionary<HitResult, int> maximumStatistics, double multiplier)
+                                 IReadOnlyDictionary<HitResult, int> maximumStatistics, double multiplier, double stars)
         {
             if (!StableScoreCalculator.IsValidOrder(order, statistics, MaxCombo))
                 return false;
 
-            long actual = StableScoreCalculator.Calculate(attributes, rulesetId, statistics, maximumStatistics, MaxCombo, multiplier, order);
+            long actual = StableScoreCalculator.Calculate(attributes, rulesetId, statistics, maximumStatistics, MaxCombo, multiplier, stars, order);
 
             foreach (var comboBreak in breaks)
             {
@@ -291,7 +292,7 @@ namespace osu.Game.Scoring
                 // The run before the break and the run after it become one.
                 int fixedMaxCombo = Math.Max(MaxCombo, comboBreak.ComboLost + 1 + comboBreak.ComboAfter);
 
-                long withoutBreak = StableScoreCalculator.Calculate(attributes, rulesetId, fixedStatistics, maximumStatistics, fixedMaxCombo, multiplier, new string(fixedOrder));
+                long withoutBreak = StableScoreCalculator.Calculate(attributes, rulesetId, fixedStatistics, maximumStatistics, fixedMaxCombo, multiplier, stars, new string(fixedOrder));
                 comboBreak.Cost = Math.Max(withoutBreak - actual, 0);
             }
 
@@ -308,10 +309,11 @@ namespace osu.Game.Scoring
         /// <param name="statistics">The play's judgements.</param>
         /// <param name="maximumStatistics">The judgements of a perfect play on the beatmap.</param>
         /// <param name="multiplier">The <see cref="StableScoreCalculator.ScoreMultiplier"/> of the play's mods.</param>
+        /// <param name="stars">The beatmap's star rating with the play's mods, which only osu!mania's score uses.</param>
         /// <param name="sampleCount">How many times to sample, from <see cref="StartTime"/> to <see cref="EndTime"/>.</param>
         /// <returns>Whether the race is known: not when the judgements don't match <paramref name="statistics"/> (the play was rewound, for example).</returns>
         public bool ComputeScoreRace(StableScoreAttributes attributes, int rulesetId, IReadOnlyDictionary<HitResult, int> statistics,
-                                     IReadOnlyDictionary<HitResult, int> maximumStatistics, double multiplier, int sampleCount)
+                                     IReadOnlyDictionary<HitResult, int> maximumStatistics, double multiplier, double stars, int sampleCount)
         {
             if (sampleCount < 2 || judgements.Count == 0 || !StableScoreCalculator.IsValidOrder(order, statistics, MaxCombo))
                 return false;
@@ -352,11 +354,11 @@ namespace osu.Game.Scoring
 
                 // The whole play is scored from its own statistics, exactly as the server scores it.
                 play[i] = last
-                    ? StableScoreCalculator.Calculate(attributes, rulesetId, statistics, maximumStatistics, MaxCombo, multiplier, order)
-                    : playPrefix.Score(attributes, rulesetId, maximumStatistics, multiplier);
+                    ? StableScoreCalculator.Calculate(attributes, rulesetId, statistics, maximumStatistics, MaxCombo, multiplier, stars, order)
+                    : playPrefix.Score(attributes, rulesetId, maximumStatistics, multiplier, stars);
 
                 double bonusShare = bonusJudgements > 0 ? (double)bonusSoFar / bonusJudgements : length > 0 ? (time - StartTime) / length : 1;
-                fullCombo[i] = fullComboPrefix.Score(attributes, rulesetId, maximumStatistics, multiplier)
+                fullCombo[i] = fullComboPrefix.Score(attributes, rulesetId, maximumStatistics, multiplier, stars)
                                + (long)Math.Round(bonusScore * bonusShare, MidpointRounding.AwayFromZero);
             }
 
@@ -386,8 +388,8 @@ namespace osu.Game.Scoring
                 maxCombo = Math.Max(maxCombo, combo);
             }
 
-            public long Score(StableScoreAttributes attributes, int rulesetId, IReadOnlyDictionary<HitResult, int> maximumStatistics, double multiplier)
-                => StableScoreCalculator.Calculate(attributes, rulesetId, statistics, maximumStatistics, maxCombo, multiplier, order.ToString());
+            public long Score(StableScoreAttributes attributes, int rulesetId, IReadOnlyDictionary<HitResult, int> maximumStatistics, double multiplier, double stars)
+                => StableScoreCalculator.Calculate(attributes, rulesetId, statistics, maximumStatistics, maxCombo, multiplier, stars, order.ToString());
         }
     }
 }

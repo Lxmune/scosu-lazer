@@ -52,7 +52,7 @@ namespace osu.Game.Scoring
 
         /// <summary>
         /// osu!stable's difficulty multiplier of the beatmap (a whole number, usually 2 to 6), which scales the combo bonus.
-        /// osu!mania's maximum is worked out from it and the number of notes (see <see cref="StableScoreCalculator"/>).
+        /// osu!mania doesn't use it: its score scales with the star rating instead (see <see cref="StableScoreCalculator"/>).
         /// </summary>
         [JsonProperty("difficulty_multiplier")]
         public long DifficultyMultiplier { get; set; }

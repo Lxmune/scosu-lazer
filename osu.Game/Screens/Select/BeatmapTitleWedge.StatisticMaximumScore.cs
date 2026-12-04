@@ -50,6 +50,9 @@ namespace osu.Game.Screens.Select
             [Resolved]
             private StableScoreAttributesCache attributesCache { get; set; } = null!;
 
+            [Resolved]
+            private BeatmapDifficultyCache difficultyCache { get; set; } = null!;
+
             private ModSettingChangeTracker? settingChangeTracker;
             private CancellationTokenSource? cancellationSource;
             private GetUserBestStableScoreRequest? bestRequest;
@@ -75,6 +78,11 @@ namespace osu.Game.Screens.Select
             /// For an osu! beatmap converted to osu!mania, the judgements of a perfect play on lazer's conversion with the selected mods, which give its notes.
             /// </summary>
             private IReadOnlyDictionary<HitResult, int>? convertedMaximum;
+
+            /// <summary>
+            /// For osu!mania, whose score scales with it: the star rating with the selected mods (it follows them).
+            /// </summary>
+            private IBindable<StarDifficulty>? starDifficulty;
 
             public StatisticMaximumScore()
                 : base(OsuIcon.Crown)
@@ -125,6 +133,8 @@ namespace osu.Game.Screens.Select
                 attributesLoaded = false;
                 attributes = null;
                 best = null;
+                starDifficulty?.UnbindAll();
+                starDifficulty = null;
 
                 var beatmap = working.Value.BeatmapInfo;
 
@@ -138,6 +148,12 @@ namespace osu.Game.Screens.Select
                 Text = null;
 
                 var token = (cancellationSource = new CancellationTokenSource()).Token;
+
+                if (ruleset.Value.OnlineID == 3)
+                {
+                    starDifficulty = difficultyCache.GetBindableDifficulty(beatmap, token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
+                    starDifficulty.BindValueChanged(_ => updateText());
+                }
 
                 attributesCache.GetAttributesAsync(beatmap.OnlineID, ruleset.Value.OnlineID, token).ContinueWith(task => Schedule(() =>
                 {
@@ -220,7 +236,7 @@ namespace osu.Game.Screens.Select
                 }
 
                 double multiplier = StableScoreCalculator.ScoreMultiplier(ruleset.Value.CreateInstance(), working.Value.BeatmapInfo.Difficulty, mods.Value);
-                long maximum = StableScoreCalculator.MaximumScore(attributes, ruleset.Value.OnlineID, multiplier, convertedMaximum);
+                long maximum = StableScoreCalculator.MaximumScore(attributes, ruleset.Value.OnlineID, multiplier, starDifficulty?.Value.Stars ?? 0, convertedMaximum);
 
                 // Not known yet: an osu! beatmap converted to osu!mania, still converting (shown empty meanwhile, see converting).
                 if (maximum <= 0 && converting)

@@ -138,7 +138,7 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(analysis.Breaks, Has.Count.EqualTo(1));
             Assert.That(analysis.Breaks[0].ComboLost, Is.EqualTo(choke.MaxCombo));
 
-            Assert.That(analysis.ComputeCosts(choke.Attributes, 0, choke.Statistics, choke.MaximumStatistics, multiplier(choke)), Is.True);
+            Assert.That(analysis.ComputeCosts(choke.Attributes, 0, choke.Statistics, choke.MaximumStatistics, multiplier(choke), 0), Is.True);
             Assert.That(analysis.HasCosts, Is.True);
 
             // Hitting that one object makes the play perfect.
@@ -155,7 +155,7 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(analysis.Breaks, Has.Count.EqualTo(play.Statistics[HitResult.Miss] + play.Statistics[HitResult.LargeTickMiss]));
             Assert.That(analysis.MaxCombo, Is.EqualTo(play.MaxCombo));
 
-            Assert.That(analysis.ComputeCosts(play.Attributes, 0, play.Statistics, play.MaximumStatistics, multiplier(play)), Is.True);
+            Assert.That(analysis.ComputeCosts(play.Attributes, 0, play.Statistics, play.MaximumStatistics, multiplier(play), 0), Is.True);
 
             foreach (var comboBreak in analysis.Breaks)
             {
@@ -172,7 +172,7 @@ namespace osu.Game.Tests.NonVisual
             // A rewound play, say: one judgement fewer than the play's statistics.
             var analysis = fromOrder(play.JudgementOrder![1..]);
 
-            Assert.That(analysis.ComputeCosts(play.Attributes, 0, play.Statistics, play.MaximumStatistics, multiplier(play)), Is.False);
+            Assert.That(analysis.ComputeCosts(play.Attributes, 0, play.Statistics, play.MaximumStatistics, multiplier(play), 0), Is.False);
             Assert.That(analysis.HasCosts, Is.False);
             Assert.That(analysis.Breaks.Select(b => b.Cost), Is.All.Null);
         }
@@ -187,7 +187,7 @@ namespace osu.Game.Tests.NonVisual
             var analysis = fromPlay(play);
             double playMultiplier = multiplier(play);
 
-            Assert.That(analysis.ComputeScoreRace(play.Attributes, 0, play.Statistics, play.MaximumStatistics, playMultiplier, 160), Is.True);
+            Assert.That(analysis.ComputeScoreRace(play.Attributes, 0, play.Statistics, play.MaximumStatistics, playMultiplier, 0, 160), Is.True);
 
             var race = analysis.Race!;
             Assert.That(race.Times, Has.Length.EqualTo(160));
@@ -196,7 +196,7 @@ namespace osu.Game.Tests.NonVisual
 
             // What the server scored the play, and the most the beatmap gives with its mods: the Score Lost card's two numbers.
             Assert.That(race.Play[^1], Is.EqualTo(play.Score));
-            Assert.That(race.FullCombo[^1], Is.EqualTo(StableScoreCalculator.MaximumScore(play.Attributes, 0, playMultiplier)));
+            Assert.That(race.FullCombo[^1], Is.EqualTo(StableScoreCalculator.MaximumScore(play.Attributes, 0, playMultiplier, 0)));
 
             for (int i = 0; i < race.Times.Length; i++)
             {
@@ -213,7 +213,7 @@ namespace osu.Game.Tests.NonVisual
             var play = sharedPlay("osu 75.osu choke at the end (in order)");
             var analysis = fromOrder(play.JudgementOrder!);
 
-            Assert.That(analysis.ComputeScoreRace(play.Attributes, 0, play.Statistics, play.MaximumStatistics, multiplier(play), 160), Is.True);
+            Assert.That(analysis.ComputeScoreRace(play.Attributes, 0, play.Statistics, play.MaximumStatistics, multiplier(play), 0, 160), Is.True);
 
             var race = analysis.Race!;
             double length = analysis.EndTime - analysis.StartTime;
@@ -235,7 +235,7 @@ namespace osu.Game.Tests.NonVisual
             var play = sharedPlay("osu 75.osu choke at the end (in order)");
             var analysis = fromOrder(play.JudgementOrder![1..]);
 
-            Assert.That(analysis.ComputeScoreRace(play.Attributes, 0, play.Statistics, play.MaximumStatistics, multiplier(play), 160), Is.False);
+            Assert.That(analysis.ComputeScoreRace(play.Attributes, 0, play.Statistics, play.MaximumStatistics, multiplier(play), 0, 160), Is.False);
             Assert.That(analysis.Race, Is.Null);
         }
 
