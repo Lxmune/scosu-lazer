@@ -1000,6 +1000,15 @@ namespace osu.Game
             if (SelectedMods.Disabled)
                 return;
 
+            // scosu: Classic is retired (see ModClassic). Whatever brings it in (a mod preset saved with it, mods
+            // carried over from a ruleset or a beatmap, ...), it's taken off. A replay recorded with it still plays
+            // with it: its player leases the mods, and they're disabled then.
+            if (mods.NewValue.Any(m => m is ModClassic))
+            {
+                SelectedMods.Value = mods.NewValue.Where(m => m is not ModClassic).ToArray();
+                return;
+            }
+
             if (!ModUtils.CheckValidForGameplay(mods.NewValue, out var invalid))
             {
                 // ensure we always have a valid set of mods.

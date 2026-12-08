@@ -757,6 +757,9 @@ namespace osu.Game
                                          // Rulesets should never return null mods, but let's be defensive just in case.
                                          // ReSharper disable once ConditionIsAlwaysTrueOrFalse
                                          .Where(mod => mod != null)
+                                         // scosu: Classic is retired (see ModClassic): never offered. The rulesets
+                                         // still have it, so replays recorded with it play as they were.
+                                         .Where(mod => mod is not ModClassic)
                                          .ToList();
                 }
             }

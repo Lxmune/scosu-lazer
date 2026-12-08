@@ -31,5 +31,13 @@ namespace osu.Game.Rulesets.Mods
         public sealed override bool Ranked => false;
 
         public sealed override bool ValidForFreestyleAsRequiredMod => false;
+
+        /// <summary>
+        /// scosu: Classic is retired. scosu played every Classic play again as a lazer play and takes no
+        /// new ones, so it isn't offered (see <see cref="OsuGameBase"/>), can't be submitted, set in
+        /// multiplayer or picked as a leaderboard filter. Replays recorded with it (osu!stable's, which
+        /// lazer always reads with Classic, and old scosu ones) still play with it.
+        /// </summary>
+        public override bool UserPlayable => false;
     }
 }
