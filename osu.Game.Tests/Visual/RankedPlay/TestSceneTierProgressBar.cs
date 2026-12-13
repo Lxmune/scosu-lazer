@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -9,6 +8,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Online.Matchmaking;
 using osu.Game.Online.RankedPlay;
 using osu.Game.Overlays;
 using osu.Game.Scoring;
@@ -55,63 +55,72 @@ namespace osu.Game.Tests.Visual.RankedPlay
         [Test]
         public void TestRatingChange()
         {
-            AddStep("set to 650", () => progressBar.SetRating(650));
-            AddStep("set to 935", () => progressBar.SetRating(935));
-            AddStep("set to 1861", () => progressBar.SetRating(1861));
-            AddStep("set to 1975", () => progressBar.SetRating(1975));
-            AddStep("set to 2210", () => progressBar.SetRating(2210));
-            AddStep("set to 2750", () => progressBar.SetRating(2750));
+            AddStep("set to 650", () => progressBar.UpdateState(createStats(650)));
+            AddStep("set to 935", () => progressBar.UpdateState(createStats(935)));
+            AddStep("set to 1861", () => progressBar.UpdateState(createStats(1861)));
+            AddStep("set to 1975", () => progressBar.UpdateState(createStats(1975)));
+            AddStep("set to 2210", () => progressBar.UpdateState(createStats(2210)));
+            AddStep("set to 2750", () => progressBar.UpdateState(createStats(2750)));
             AddSliderStep("custom rating", 600, 3000, 1000, value => customRating = value);
-            AddStep("set custom rating", () => progressBar.SetRating(customRating));
+            AddStep("set custom rating", () => progressBar.UpdateState(createStats(customRating)));
         }
 
         [Test]
         public void TestEntering()
         {
             AddStep("create with 950", () => Child = createProgressBar(950));
-            AddStep("set to 1250", () => progressBar.SetRating(1250));
+            AddStep("set to 1250", () => progressBar.UpdateState(createStats(1250)));
         }
 
         [Test]
         public void TestRatingToNextDivisionDisplay()
         {
-            AddStep("set to 1500", () => progressBar.SetRating(1500));
+            AddStep("set to 1500", () => progressBar.UpdateState(createStats(1500)));
             AddWaitStep("wait for animations to complete", 10);
             AddAssert("display is present", () => progressBar.ChildrenOfType<TierProgressBar.RatingToNextDivisionDisplay>().Single().IsPresent, () => Is.True);
 
-            AddStep("set to 2500", () => progressBar.SetRating(2500));
+            AddStep("set to 2500", () => progressBar.UpdateState(createStats(2500)));
             AddWaitStep("wait for animations to complete", 10);
             AddAssert("display is not present", () => progressBar.ChildrenOfType<TierProgressBar.RatingToNextDivisionDisplay>().Single().IsPresent, () => Is.False);
 
-            AddStep("set to 2400", () => progressBar.SetRating(2400));
+            AddStep("set to 2400", () => progressBar.UpdateState(createStats(2400)));
             AddWaitStep("wait for animations to complete", 10);
             AddAssert("display is not present", () => progressBar.ChildrenOfType<TierProgressBar.RatingToNextDivisionDisplay>().Single().IsPresent, () => Is.False);
 
-            AddStep("set to 2399", () => progressBar.SetRating(2399));
+            AddStep("set to 2399", () => progressBar.UpdateState(createStats(2399)));
             AddWaitStep("wait for animations to complete", 10);
             AddAssert("display is present", () => progressBar.ChildrenOfType<TierProgressBar.RatingToNextDivisionDisplay>().Single().IsPresent, () => Is.True);
         }
 
-        [Test]
-        public void TestUpdateDivisions()
-        {
-            float originalLength = 0;
+        // This test was originally written when the highest tier/division cutoff point
+        // was meant to dynamically change based on the current top 100 players.
+        // This idea has been put on the backburner for now, but the test is kept here
+        // for posterity.
+        // To anyone reading this and wondering why this is commented out instead of just
+        // being ignored in NUnit: The `Divisions` property on `TierProgressBar` was changed
+        // to be init-only, causing the code below to not compile any more.
+        // [Test]
+        // public void TestUpdateDivisions()
+        // {
+        //     float originalLength = 0;
+        //
+        //     AddStep("set to 2500", () => progressBar.UpdateState(createStats(2500)));
+        //     AddStep("skip animation", () =>
+        //     {
+        //         progressBar.FinishTransforms();
+        //         progressBar.ChildrenOfType<FillFlowContainer<TierProgressBar.Segment>>().Single().FinishTransforms();
+        //     });
+        //     AddStep("save length", () => originalLength = getLastDivisionLength());
+        //     AddStep("update divisions", () => progressBar.Divisions = new List<APIRankedPlayDivision>(DIVISIONS)
+        //     {
+        //         [^1] = new APIRankedPlayDivision { Tier = RankingTier.Lustrous, StartRating = 2400, EndRating = 2700 },
+        //     });
+        //     AddAssert("last division is shorter", () => getLastDivisionLength() / originalLength, () => Is.EqualTo(0.5).Within(0.001));
+        //
+        //     float getLastDivisionLength() => this.ChildrenOfType<TierProgressBar.DivisionSegment>().Last().DrawWidth;
+        // }
 
-            AddStep("set to 2500", () => progressBar.SetRating(2500));
-            AddStep("skip animation", () =>
-            {
-                progressBar.FinishTransforms();
-                progressBar.ChildrenOfType<FillFlowContainer<TierProgressBar.Segment>>().Single().FinishTransforms();
-            });
-            AddStep("save length", () => originalLength = getLastDivisionLength());
-            AddStep("update divisions", () => progressBar.Divisions = new List<APIRankedPlayDivision>(DIVISIONS)
-            {
-                [^1] = new APIRankedPlayDivision { Tier = RankingTier.Lustrous, StartRating = 2400, EndRating = 2700 },
-            });
-            AddAssert("last division is shorter", () => getLastDivisionLength() / originalLength, () => Is.EqualTo(0.5).Within(0.001));
-
-            float getLastDivisionLength() => this.ChildrenOfType<TierProgressBar.DivisionSegment>().Last().DrawWidth;
-        }
+        private MatchmakingUserStats createStats(int rating) => new MatchmakingUserStats(rating, 50, 100);
 
         private TierProgressBar createProgressBar(int? initialRating = null) => progressBar = new TierProgressBar
         {
@@ -121,7 +130,7 @@ namespace osu.Game.Tests.Visual.RankedPlay
             Origin = Anchor.Centre,
             Padding = new MarginPadding { Horizontal = 20 },
             Divisions = DIVISIONS,
-            InitialRating = initialRating,
+            InitialState = initialRating != null ? new MatchmakingUserStats(initialRating.Value, 50, 100) : null,
         };
 
         public static readonly APIRankedPlayDivision[] DIVISIONS =

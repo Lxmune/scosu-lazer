@@ -268,6 +268,9 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.DashboardDisplayStyle, OverlayPanelDisplayStyle.Card);
 
             SetDefault(OsuSetting.PMFriendsOnly, false);
+
+            SetDefault(OsuSetting.UseResultsV2, false);
+
             SetDefault(OsuSetting.CustomServerUrl, string.Empty);
         }
 
@@ -545,6 +548,11 @@ namespace osu.Game.Configuration
         /// </summary>
         PMFriendsOnly,
         HitsoundVolume,
+
+        /// <summary>
+        /// Whether to use the new results screen game-wide.
+        /// </summary>
+        UseResultsV2,
 
         /// <summary>
         /// The HTTPS address of the server to connect to. Empty for the scosu server (see <see cref="Online.ProductionEndpointConfiguration.DEFAULT_SERVER_URL"/>).

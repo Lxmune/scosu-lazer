@@ -16,12 +16,10 @@ namespace osu.Game.Scoring
         {
         }
 
-        protected override ArchiveDownloadRequest<IScoreInfo> CreateDownloadRequest(IScoreInfo score, bool minimiseDownload) => new DownloadReplayRequest(score);
-
         public override ArchiveDownloadRequest<IScoreInfo>? GetExistingDownload(IScoreInfo model)
             => CurrentDownloads.Find(r => r.Model.MatchesOnlineID(model));
 
-        public bool Download(IScoreInfo model) => Download(model, false, null);
+        public bool Download(IScoreInfo model) => Download(new DownloadReplayRequest(model), null);
 
         /// <summary>
         /// scosu: a replay downloaded for a score is that score, whatever ID its file carries. The server serves replays as they were stored,

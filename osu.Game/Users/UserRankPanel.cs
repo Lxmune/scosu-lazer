@@ -211,7 +211,7 @@ namespace osu.Game.Users
                             new Drawable[]
                             {
                                 globalRankDisplay = new GlobalRankDisplay(),
-                                countryRankDisplay = new ProfileValueDisplay(true)
+                                countryRankDisplay = new ProfileValueDisplay(ProfileValueDisplay.ValueSize.Large)
                                 {
                                     Title = UsersStrings.ShowRankCountrySimple,
                                 }
@@ -219,7 +219,7 @@ namespace osu.Game.Users
                             new Drawable[]
                             {
                                 // Can be wider than its column: the one beside it is empty.
-                                rankedScoreDisplay = new ProfileValueDisplay(true)
+                                rankedScoreDisplay = new ProfileValueDisplay(ProfileValueDisplay.ValueSize.Large)
                                 {
                                     Title = UsersStrings.ShowStatsRankedScore,
                                     Margin = new MarginPadding { Top = padding },
