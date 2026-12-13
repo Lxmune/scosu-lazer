@@ -138,7 +138,11 @@ namespace osu.Game.Screens.Select
 
                 var beatmap = working.Value.BeatmapInfo;
 
-                if (!api.Endpoints.RanksByStableScore || !ruleset.Value.IsLegacyRuleset() || beatmap.OnlineID <= 0 || !StableScoreCalculator.GivesRankedScore(beatmap.Status))
+                if (!api.Endpoints.RanksByStableScore
+                    || !ruleset.Value.IsLegacyRuleset()
+                    || beatmap.OnlineID <= 0
+                    || !StableScoreCalculator.GivesRankedScore(beatmap.Status)
+                    || (beatmap.Ruleset.OnlineID != ruleset.Value.OnlineID && beatmap.Ruleset.OnlineID != 0))
                 {
                     this.FadeOut(120, Easing.OutQuint);
                     return;

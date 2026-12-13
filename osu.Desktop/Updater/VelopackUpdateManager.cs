@@ -61,6 +61,12 @@ namespace osu.Desktop.Updater
                     AllowVersionDowngrade = true
                 });
 
+                if (!updateManager.IsInstalled)
+                {
+                    log("Application is not installed via Velopack; skipping update check.");
+                    return false;
+                }
+
                 UpdateInfo? update = await updateManager.CheckForUpdatesAsync().ConfigureAwait(false);
 
                 if (cancellationToken.IsCancellationRequested)

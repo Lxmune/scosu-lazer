@@ -22,6 +22,7 @@ using osu.Game.IO;
 using osu.Game.IPC;
 using osu.Game.Performance;
 using osu.Game.Utils;
+using Velopack.Locators;
 
 namespace osu.Desktop
 {
@@ -106,6 +107,11 @@ namespace osu.Desktop
 
         public static bool IsPackageManaged => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OSU_EXTERNAL_UPDATE_PROVIDER"));
 
+        public static bool IsVelopackInstalled =>
+            VelopackLocator.IsCurrentSet
+            && !string.IsNullOrEmpty(VelopackLocator.Current.AppId)
+            && VelopackLocator.Current.CurrentlyInstalledVersion != null;
+
         protected override UpdateManager CreateUpdateManager()
         {
             // If this is the first time we've run the game, ie it is being installed,
@@ -119,12 +125,15 @@ namespace osu.Desktop
             if (IsPackageManaged)
                 return new NoActionUpdateManager();
 
+            if (!IsVelopackInstalled)
+                return base.CreateUpdateManager();
+
             return new VelopackUpdateManager();
         }
 
         public override bool RestartAppWhenExited()
         {
-            if (IsPackageManaged || !IsDeployedBuild)
+            if (IsPackageManaged || !IsDeployedBuild || !IsVelopackInstalled)
                 return false;
 
             RestartOnExitAction = () => Velopack.UpdateExe.Start(waitPid: (uint)Environment.ProcessId);

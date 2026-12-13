@@ -25,6 +25,7 @@ using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Catch;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
@@ -352,6 +353,61 @@ namespace osu.Game.Tests.Visual.SongSelect
                 (Beatmap.Value, onlineLookupResult.Value) = (working, lookupResult);
             });
             AddUntilStep("maximum score hidden", () => maximumScore.Alpha, () => Is.Zero);
+
+            AddStep("reset server kind", () => ((DummyAPIAccess)API).Endpoints.RanksByStableScore = false);
+        }
+
+        [Test]
+        public void TestMaximumScoreSkipsIncompatibleRuleset()
+        {
+            var attributes = new StableScoreAttributes { AccuracyScore = 61_350, ComboScore = 2_345_678, BonusScore = 4_000, MaxCombo = 650 };
+            int attributesRequests = 0;
+            int bestRequests = 0;
+
+            AddStep("select default beatmap and osu!catch", () =>
+            {
+                Beatmap.Value = Beatmap.Default;
+                Ruleset.Value = new CatchRuleset().RulesetInfo;
+            });
+
+            AddStep("rank by stable score", () => ((DummyAPIAccess)API).Endpoints.RanksByStableScore = true);
+            AddStep("set up requests", () =>
+            {
+                ((DummyAPIAccess)API).HandleRequest = request =>
+                {
+                    switch (request)
+                    {
+                        case GetStableScoreAttributesRequest attributesRequest:
+                            attributesRequests++;
+                            attributesRequest.TriggerSuccess(attributes);
+                            return true;
+
+                        case GetUserBestStableScoreRequest bestRequest:
+                            bestRequests++;
+                            bestRequest.TriggerSuccess(new APIScoresCollection());
+                            return true;
+
+                        default:
+                            return false;
+                    }
+                };
+            });
+
+            AddStep("select ranked catch beatmap", () =>
+            {
+                var (working, lookupResult) = createTestBeatmap();
+                working.BeatmapInfo.Status = BeatmapOnlineStatus.Ranked;
+                (Beatmap.Value, onlineLookupResult.Value) = (working, lookupResult);
+            });
+            checkMaximumScore("Max 2,411,028 (No Mods)");
+            AddAssert("one attributes request sent", () => attributesRequests, () => Is.EqualTo(1));
+            AddAssert("one best request sent", () => bestRequests, () => Is.EqualTo(1));
+
+            // Switching rulesets while a non-osu! beatmap is still selected must not ask the server for incompatible attributes.
+            AddStep("switch to osu! without changing beatmap", () => Ruleset.Value = new OsuRuleset().RulesetInfo);
+            AddUntilStep("maximum score hidden", () => maximumScore.Alpha, () => Is.Zero);
+            AddAssert("no extra attributes request sent", () => attributesRequests, () => Is.EqualTo(1));
+            AddAssert("no extra best request sent", () => bestRequests, () => Is.EqualTo(1));
 
             AddStep("reset server kind", () => ((DummyAPIAccess)API).Endpoints.RanksByStableScore = false);
         }
