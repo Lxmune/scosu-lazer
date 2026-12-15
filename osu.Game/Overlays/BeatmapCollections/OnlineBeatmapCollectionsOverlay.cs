@@ -110,6 +110,9 @@ namespace osu.Game.Overlays.BeatmapCollections
         private IDialogOverlay? dialogOverlay { get; set; }
 
         [Resolved]
+        private LoginOverlay? loginOverlay { get; set; }
+
+        [Resolved]
         private Clipboard? clipboard { get; set; }
 
         [Resolved]
@@ -117,6 +120,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+        private bool wasLoggedIn;
         private int lastUserId = -1;
 
         private readonly List<APIBeatmapCollection> collections = new List<APIBeatmapCollection>();
@@ -134,6 +138,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         private Container statusContainer = null!;
         private OsuSpriteText statusText = null!;
         private RoundedButton retryButton = null!;
+        private RoundedButton signInButton = null!;
         private Container detailContainer = null!;
         private Container modalSubViewContainer = null!;
 
@@ -447,6 +452,17 @@ namespace osu.Game.Overlays.BeatmapCollections
                                 Alpha = 0,
                                 Action = () => Refresh(),
                             },
+                            signInButton = new RoundedButton
+                            {
+                                Anchor = Anchor.TopCentre,
+                                Origin = Anchor.TopCentre,
+                                Width = 120,
+                                Height = 32,
+                                Text = OnlineBeatmapCollectionStrings.SignIn,
+                                BackgroundColour = colours.PurpleDark,
+                                Alpha = 0,
+                                Action = () => loginOverlay?.Show(),
+                            },
                         },
                     },
                 },
@@ -487,7 +503,8 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             localUser.BindTo(api.LocalUser);
             apiState.BindTo(api.State);
-            lastUserId = localUser.Value.OnlineID;
+            wasLoggedIn = api.IsLoggedIn;
+            lastUserId = wasLoggedIn ? localUser.Value.OnlineID : -1;
 
             localUser.BindValueChanged(_ => handleAccountOrStateChange());
             apiState.BindValueChanged(_ => handleAccountOrStateChange());
@@ -497,21 +514,29 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private void handleAccountOrStateChange()
         {
-            int newUserId = api.IsLoggedIn ? localUser.Value.OnlineID : -1;
-            bool accountChanged = newUserId != lastUserId;
+            bool isLoggedIn = api.IsLoggedIn;
+            int newUserId = isLoggedIn ? localUser.Value.OnlineID : -1;
+            bool accountChanged = isLoggedIn != wasLoggedIn || newUserId != lastUserId;
+            wasLoggedIn = isLoggedIn;
             lastUserId = newUserId;
 
             if (accountChanged)
             {
                 // Immediately purge private/account-scoped state on logout or account switch.
                 activeListRequest?.Cancel();
+                searchDebounce?.Cancel();
                 requestGeneration++;
                 collections.Clear();
                 cards.Clear();
                 cardsFlow.Clear();
+                selectedIndex = -1;
                 HasMore = false;
+                CurrentPage = 1;
                 loadMoreButton.Alpha = 0;
                 closeAllSubViews();
+
+                if (!isLoggedIn && State.Value != Visibility.Visible)
+                    Status = ListStatus.LoggedOut;
             }
 
             updateTopActions();
@@ -712,6 +737,22 @@ namespace osu.Game.Overlays.BeatmapCollections
             loadMoreButton.Alpha = 0;
             statusContainer.Alpha = 0;
             retryButton.Alpha = 0;
+            signInButton.Alpha = 0;
+
+            if (!api.IsLoggedIn)
+            {
+                spinner.Hide();
+
+                LocalisableString loggedOutMessage = Mode.Value switch
+                {
+                    ListMode.Mine => OnlineBeatmapCollectionStrings.LoggedOutMine,
+                    ListMode.Difficulty => OnlineBeatmapCollectionStrings.LoggedOutDifficulty,
+                    _ => OnlineBeatmapCollectionStrings.LoggedOutBrowse,
+                };
+
+                showStatus(ListStatus.LoggedOut, loggedOutMessage, allowSignIn: true);
+                return;
+            }
 
             GetBeatmapCollectionListRequest? request = null;
 
@@ -722,13 +763,6 @@ namespace osu.Game.Overlays.BeatmapCollections
                     break;
 
                 case ListMode.Mine:
-                    if (!api.IsLoggedIn)
-                    {
-                        spinner.Hide();
-                        showStatus(ListStatus.LoggedOut, OnlineBeatmapCollectionStrings.LoggedOutMine);
-                        return;
-                    }
-
                     request = new GetMyBeatmapCollectionsRequest(page);
                     break;
 
@@ -846,11 +880,12 @@ namespace osu.Game.Overlays.BeatmapCollections
             selectIndex(0, scroll: false);
         }
 
-        private void showStatus(ListStatus status, LocalisableString message, bool allowRetry = false)
+        private void showStatus(ListStatus status, LocalisableString message, bool allowRetry = false, bool allowSignIn = false)
         {
             Status = status;
             statusText.Text = message;
             retryButton.Alpha = allowRetry ? 1 : 0;
+            signInButton.Alpha = allowSignIn && loginOverlay != null ? 1 : 0;
             statusContainer.Alpha = 1;
         }
 
@@ -860,6 +895,9 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         public void OpenCollection(long collectionId, APIBeatmapCollectionDetail? initialDetail = null)
         {
+            if (!api.IsLoggedIn && initialDetail == null)
+                return;
+
             closeModalSubView();
             closeDetailView();
 
@@ -1025,15 +1063,35 @@ namespace osu.Game.Overlays.BeatmapCollections
         private void closeModalSubView()
         {
             activeModalSubView = null;
-            modalSubViewContainer.Clear();
+            var removed = modalSubViewContainer.Children.ToArray();
+            modalSubViewContainer.Clear(false);
             modalSubViewContainer.Alpha = 0;
+
+            if (removed.Length > 0)
+            {
+                Schedule(() =>
+                {
+                    foreach (var d in removed)
+                        d.Dispose();
+                });
+            }
         }
 
         private void closeDetailView()
         {
             activeDetailView = null;
-            detailContainer.Clear();
+            var removed = detailContainer.Children.ToArray();
+            detailContainer.Clear(false);
             detailContainer.Alpha = 0;
+
+            if (removed.Length > 0)
+            {
+                Schedule(() =>
+                {
+                    foreach (var d in removed)
+                        d.Dispose();
+                });
+            }
         }
 
         private void closeAllSubViews()

@@ -42,6 +42,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         public static LocalisableString Save => @"Save";
         public static LocalisableString Create => @"Create";
         public static LocalisableString Retry => @"Retry";
+        public static LocalisableString SignIn => @"Sign in";
         public static LocalisableString LoadMore => @"Load more";
         public static LocalisableString Open => @"Open";
         public static LocalisableString Download => @"Download";
@@ -66,7 +67,9 @@ namespace osu.Game.Overlays.BeatmapCollections
         public static LocalisableString EmptyMine => @"You haven't created any online collections yet.";
         public static LocalisableString EmptyDifficulty => @"No online collections contain this difficulty yet.";
         public static LocalisableString EmptyCollectionBeatmaps => @"This collection has no beatmaps yet.";
+        public static LocalisableString LoggedOutBrowse => @"Sign in to browse online collections.";
         public static LocalisableString LoggedOutMine => @"Sign in to view and manage your online collections.";
+        public static LocalisableString LoggedOutDifficulty => @"Sign in to view online collections for this difficulty.";
         public static LocalisableString NoDifficultySelected => @"Select a beatmap in song select to see online collections containing it.";
         public static LocalisableString LocalOnlyDifficulty => @"This difficulty does not have an online ID, so it cannot be in online collections.";
         public static LocalisableString LoadFailed => @"Could not load online collections.";
@@ -85,6 +88,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         public static LocalisableString VisibilityHint => @"Private by default. Public collections can be searched by anyone and shared by link.";
         public static LocalisableString IncludeCurrentDifficulty(string description) => LocalisableString.Interpolate($@"Include selected difficulty: {description}");
         public static LocalisableString NameRequiredError => LocalisableString.Interpolate($@"Name must be 1–{APIBeatmapCollection.MAX_NAME_LENGTH} characters.");
+        public static LocalisableString DescriptionTooLongError => LocalisableString.Interpolate($@"Description must be at most {APIBeatmapCollection.MAX_DESCRIPTION_LENGTH} characters.");
 
         // Quick add
         public static LocalisableString QuickAddTitle => @"Add to online collection";

@@ -511,6 +511,170 @@ namespace osu.Game.Tests.Visual.Online
             AddUntilStep("logged out status shown", () => overlay.Status, () => Is.EqualTo(OnlineBeatmapCollectionsOverlay.ListStatus.LoggedOut));
         }
 
+        [Test]
+        public void TestLoggedOutBrowseAndDifficultyAndRefreshOnSignIn()
+        {
+            AddStep("configure handlers and log out", () =>
+            {
+                customHandler = req =>
+                {
+                    switch (req)
+                    {
+                        case SearchBeatmapCollectionsRequest search:
+                            search.TriggerSuccess(new APIBeatmapCollectionList
+                            {
+                                Collections = new List<APIBeatmapCollection>
+                                {
+                                    makeSummary(11, 2, "alice", "Public Browse Pack", "", true, 3, 1001),
+                                },
+                                HasMore = false,
+                            });
+                            return true;
+
+                        case GetBeatmapCollectionsForBeatmapRequest forMap:
+                            forMap.TriggerSuccess(new APIBeatmapCollectionList
+                            {
+                                Collections = new List<APIBeatmapCollection>
+                                {
+                                    makeSummary(12, 3, "bob", "Difficulty Pack", "", true, 5, 1002),
+                                },
+                                HasMore = false,
+                            });
+                            return true;
+                    }
+
+                    return false;
+                };
+
+                dummyAPI.Logout();
+                receivedRequests.Clear();
+            });
+
+            AddStep("open browse while logged out", () => overlay.ShowBrowse());
+            AddUntilStep("logged out status shown in browse", () => overlay.Status, () => Is.EqualTo(OnlineBeatmapCollectionsOverlay.ListStatus.LoggedOut));
+            AddAssert("no browse request queued while logged out", () => receivedRequests, () => Is.Empty);
+            AddAssert("retry button hidden in browse logged-out state", () => overlay.ChildrenOfType<osu.Game.Graphics.UserInterfaceV2.RoundedButton>()
+                                                                                     .Where(b => b.Text == OnlineBeatmapCollectionStrings.Retry)
+                                                                                     .All(b => b.Alpha == 0));
+
+            AddStep("open this difficulty while logged out", () => overlay.ShowFor(makeBeatmapInfo(100, 10, "Song", "Artist", "Insane", 5.2)));
+            AddAssert("in difficulty mode", () => overlay.Mode.Value, () => Is.EqualTo(OnlineBeatmapCollectionsOverlay.ListMode.Difficulty));
+            AddUntilStep("logged out status shown in difficulty mode", () => overlay.Status, () => Is.EqualTo(OnlineBeatmapCollectionsOverlay.ListStatus.LoggedOut));
+            AddAssert("no difficulty request queued while logged out", () => receivedRequests, () => Is.Empty);
+            AddAssert("retry button hidden in difficulty logged-out state", () => overlay.ChildrenOfType<osu.Game.Graphics.UserInterfaceV2.RoundedButton>()
+                                                                                         .Where(b => b.Text == OnlineBeatmapCollectionStrings.Retry)
+                                                                                         .All(b => b.Alpha == 0));
+
+            AddStep("sign in while overlay is open", () => dummyAPI.Login("player", "password"));
+            AddUntilStep("difficulty collections loaded after sign-in", () => overlay.Collections.Select(c => c.Name).ToArray(),
+                () => Is.EqualTo(new[] { "Difficulty Pack" }));
+            AddAssert("loaded status", () => overlay.Status, () => Is.EqualTo(OnlineBeatmapCollectionsOverlay.ListStatus.Loaded));
+
+            AddStep("switch to browse after sign-in", () => overlay.Mode.Value = OnlineBeatmapCollectionsOverlay.ListMode.Browse);
+            AddUntilStep("browse collections loaded", () => overlay.Collections.Select(c => c.Name).ToArray(),
+                () => Is.EqualTo(new[] { "Public Browse Pack" }));
+
+            AddStep("log out again", () =>
+            {
+                receivedRequests.Clear();
+                dummyAPI.Logout();
+            });
+            AddUntilStep("returned to logged out state", () => overlay.Status, () => Is.EqualTo(OnlineBeatmapCollectionsOverlay.ListStatus.LoggedOut));
+            AddAssert("collections cleared on logout", () => overlay.Collections, () => Is.Empty);
+            AddAssert("no request queued after logout", () => receivedRequests, () => Is.Empty);
+        }
+
+        [Test]
+        public void TestEditorUnicodeScalarValidationAndEditPreservation()
+        {
+            string maxEmojiName = string.Concat(Enumerable.Repeat("\U0001F3B5", APIBeatmapCollection.MAX_NAME_LENGTH));
+            string maxEmojiDesc = string.Concat(Enumerable.Repeat("\U0001F3B5", APIBeatmapCollection.MAX_DESCRIPTION_LENGTH));
+            UpdateBeatmapCollectionRequest? capturedUpdate = null;
+            long myId = 0;
+
+            AddStep("configure update handler", () =>
+            {
+                myId = dummyAPI.LocalUser.Value.OnlineID;
+                customHandler = req =>
+                {
+                    switch (req)
+                    {
+                        case GetMyBeatmapCollectionsRequest mine:
+                            mine.TriggerSuccess(new APIBeatmapCollectionList());
+                            return true;
+
+                        case UpdateBeatmapCollectionRequest update:
+                            capturedUpdate = update;
+                            update.TriggerSuccess(new APIBeatmapCollectionDetail
+                            {
+                                Id = update.CollectionId,
+                                OwnerId = myId,
+                                OwnerName = "player",
+                                Name = update.Name,
+                                Description = update.Description,
+                                IsPublic = update.IsPublic,
+                                BeatmapCount = 0,
+                                CoverBeatmapSetId = 0,
+                                Beatmaps = new List<APIBeatmapCollectionBeatmap>(),
+                            });
+                            return true;
+                    }
+
+                    return false;
+                };
+            });
+
+            AddStep("open edit editor with max-length emoji name and description", () =>
+            {
+                overlay.ShowMine();
+                overlay.OpenEditEditor(new APIBeatmapCollectionDetail
+                {
+                    Id = 91,
+                    OwnerId = myId,
+                    OwnerName = "player",
+                    Name = maxEmojiName,
+                    Description = maxEmojiDesc,
+                    IsPublic = false,
+                });
+            });
+
+            AddUntilStep("editor open", () => overlay.ActiveSubView is OnlineCollectionEditor);
+            AddAssert("emoji name preserved without truncation", () => ((OnlineCollectionEditor)overlay.ActiveSubView!).NameTextBox.Text, () => Is.EqualTo(maxEmojiName));
+            AddAssert("emoji description preserved without truncation", () => ((OnlineCollectionEditor)overlay.ActiveSubView!).DescriptionTextBox.Text, () => Is.EqualTo(maxEmojiDesc));
+            AddAssert("name counter shows 80 / 80", () => ((OnlineCollectionEditor)overlay.ActiveSubView!).NameCounter.Text.ToString(), () => Is.EqualTo("80 / 80"));
+            AddAssert("description counter shows 500 / 500", () => ((OnlineCollectionEditor)overlay.ActiveSubView!).DescriptionCounter.Text.ToString(), () => Is.EqualTo("500 / 500"));
+            AddAssert("submit enabled for valid max-length emoji content", () => ((OnlineCollectionEditor)overlay.ActiveSubView!).SubmitButton.Enabled.Value, () => Is.True);
+
+            AddStep("exceed name by 1 emoji", () =>
+            {
+                var editor = (OnlineCollectionEditor)overlay.ActiveSubView!;
+                editor.NameTextBox.Text = maxEmojiName + "\U0001F3B5";
+            });
+            AddAssert("name counter shows 81 / 80", () => ((OnlineCollectionEditor)overlay.ActiveSubView!).NameCounter.Text.ToString(), () => Is.EqualTo("81 / 80"));
+            AddAssert("submit disabled when name exceeds 80 scalars", () => ((OnlineCollectionEditor)overlay.ActiveSubView!).SubmitButton.Enabled.Value, () => Is.False);
+
+            AddStep("restore name and exceed description by 1 emoji", () =>
+            {
+                var editor = (OnlineCollectionEditor)overlay.ActiveSubView!;
+                editor.NameTextBox.Text = maxEmojiName;
+                editor.DescriptionTextBox.Text = maxEmojiDesc + "\U0001F3B5";
+            });
+            AddAssert("description counter shows 501 / 500", () => ((OnlineCollectionEditor)overlay.ActiveSubView!).DescriptionCounter.Text.ToString(), () => Is.EqualTo("501 / 500"));
+            AddAssert("submit disabled when description exceeds 500 scalars", () => ((OnlineCollectionEditor)overlay.ActiveSubView!).SubmitButton.Enabled.Value, () => Is.False);
+
+            AddStep("restore description, toggle public, and save", () =>
+            {
+                var editor = (OnlineCollectionEditor)overlay.ActiveSubView!;
+                editor.DescriptionTextBox.Text = maxEmojiDesc;
+                editor.PublicCheckbox.Current.Value = true;
+                editor.Submit();
+            });
+            AddUntilStep("update request sent", () => capturedUpdate != null);
+            AddAssert("updated name preserves all 80 emoji", () => capturedUpdate!.Name, () => Is.EqualTo(maxEmojiName));
+            AddAssert("updated description preserves all 500 emoji", () => capturedUpdate!.Description, () => Is.EqualTo(maxEmojiDesc));
+            AddAssert("updated visibility applied", () => capturedUpdate!.IsPublic, () => Is.True);
+        }
+
         private static APIBeatmapCollection makeSummary(long id, long ownerId, string ownerName, string name, string description, bool isPublic, int count, long coverSetId)
             => new APIBeatmapCollection
             {

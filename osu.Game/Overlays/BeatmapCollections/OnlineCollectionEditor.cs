@@ -47,8 +47,8 @@ namespace osu.Game.Overlays.BeatmapCollections
         public OsuCheckbox? IncludeCurrentCheckbox { get; private set; }
         public RoundedButton SubmitButton { get; private set; } = null!;
 
-        private OsuSpriteText nameCounter = null!;
-        private OsuSpriteText descriptionCounter = null!;
+        public OsuSpriteText NameCounter { get; private set; } = null!;
+        public OsuSpriteText DescriptionCounter { get; private set; } = null!;
         private OsuSpriteText errorText = null!;
         private LoadingSpinner spinner = null!;
 
@@ -97,7 +97,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                 Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                                 Colour = colourProvider.Content1,
                             },
-                            nameCounter = new OsuSpriteText
+                            NameCounter = new OsuSpriteText
                             {
                                 Anchor = Anchor.CentreRight,
                                 Origin = Anchor.CentreRight,
@@ -111,7 +111,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         RelativeSizeAxes = Axes.X,
                         Height = 40,
                         PlaceholderText = OnlineBeatmapCollectionStrings.NamePlaceholder,
-                        LengthLimit = APIBeatmapCollection.MAX_NAME_LENGTH,
+                        LengthLimit = null,
                         Text = existing?.Name ?? string.Empty,
                     },
                     new Container
@@ -128,7 +128,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                 Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                                 Colour = colourProvider.Content1,
                             },
-                            descriptionCounter = new OsuSpriteText
+                            DescriptionCounter = new OsuSpriteText
                             {
                                 Anchor = Anchor.CentreRight,
                                 Origin = Anchor.CentreRight,
@@ -142,7 +142,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         RelativeSizeAxes = Axes.X,
                         Height = 40,
                         PlaceholderText = OnlineBeatmapCollectionStrings.DescriptionPlaceholder,
-                        LengthLimit = APIBeatmapCollection.MAX_DESCRIPTION_LENGTH,
+                        LengthLimit = null,
                         Text = existing?.Description ?? string.Empty,
                     },
                     new Container
@@ -288,13 +288,17 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private void updateValidation()
         {
-            string trimmedName = NameTextBox.Current.Value.Trim();
-            string trimmedDesc = DescriptionTextBox.Current.Value.Trim();
+            int nameLength = APIBeatmapCollection.CountUnicodeScalars(NameTextBox.Current.Value.Trim());
+            int descriptionLength = APIBeatmapCollection.CountUnicodeScalars(DescriptionTextBox.Current.Value.Trim());
 
-            nameCounter.Text = OnlineBeatmapCollectionStrings.CharacterCount(trimmedName.Length, APIBeatmapCollection.MAX_NAME_LENGTH);
-            descriptionCounter.Text = OnlineBeatmapCollectionStrings.CharacterCount(trimmedDesc.Length, APIBeatmapCollection.MAX_DESCRIPTION_LENGTH);
+            NameCounter.Text = OnlineBeatmapCollectionStrings.CharacterCount(nameLength, APIBeatmapCollection.MAX_NAME_LENGTH);
+            NameCounter.Colour = nameLength > APIBeatmapCollection.MAX_NAME_LENGTH ? colours.Red1 : colourProvider.Content2;
 
-            bool valid = APIBeatmapCollection.IsValidName(NameTextBox.Current.Value);
+            DescriptionCounter.Text = OnlineBeatmapCollectionStrings.CharacterCount(descriptionLength, APIBeatmapCollection.MAX_DESCRIPTION_LENGTH);
+            DescriptionCounter.Colour = descriptionLength > APIBeatmapCollection.MAX_DESCRIPTION_LENGTH ? colours.Red1 : colourProvider.Content2;
+
+            bool valid = APIBeatmapCollection.IsValidName(NameTextBox.Current.Value)
+                         && APIBeatmapCollection.IsValidDescription(DescriptionTextBox.Current.Value);
             SubmitButton.Enabled.Value = valid && !submitting;
         }
 
@@ -306,6 +310,13 @@ namespace osu.Game.Overlays.BeatmapCollections
             if (!APIBeatmapCollection.IsValidName(NameTextBox.Current.Value))
             {
                 errorText.Text = OnlineBeatmapCollectionStrings.NameRequiredError;
+                errorText.Alpha = 1;
+                return;
+            }
+
+            if (!APIBeatmapCollection.IsValidDescription(DescriptionTextBox.Current.Value))
+            {
+                errorText.Text = OnlineBeatmapCollectionStrings.DescriptionTooLongError;
                 errorText.Alpha = 1;
                 return;
             }

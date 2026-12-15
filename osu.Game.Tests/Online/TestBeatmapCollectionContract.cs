@@ -109,23 +109,47 @@ namespace osu.Game.Tests.Online
         {
             Assert.That(APIBeatmapCollection.IsValidName(""), Is.False);
             Assert.That(APIBeatmapCollection.IsValidName("   "), Is.False);
+            Assert.That(APIBeatmapCollection.IsValidName("\uD83C"), Is.False);
             Assert.That(APIBeatmapCollection.IsValidName("  Valid  "), Is.True);
             Assert.That(APIBeatmapCollection.IsValidName(new string('a', APIBeatmapCollection.MAX_NAME_LENGTH)), Is.True);
             Assert.That(APIBeatmapCollection.IsValidName(new string('a', APIBeatmapCollection.MAX_NAME_LENGTH + 1)), Is.False);
 
+            // Emoji count as 1 Unicode scalar each (matching Rust str::chars().count() and web), not 2 UTF-16 code units.
+            string maxEmojiName = string.Concat(Enumerable.Repeat("\U0001F3B5", APIBeatmapCollection.MAX_NAME_LENGTH));
+            Assert.That(maxEmojiName.Length, Is.EqualTo(APIBeatmapCollection.MAX_NAME_LENGTH * 2));
+            Assert.That(APIBeatmapCollection.CountUnicodeScalars(maxEmojiName), Is.EqualTo(APIBeatmapCollection.MAX_NAME_LENGTH));
+            Assert.That(APIBeatmapCollection.IsValidName(maxEmojiName), Is.True);
+            Assert.That(APIBeatmapCollection.NormaliseName(maxEmojiName), Is.EqualTo(maxEmojiName));
+            Assert.That(APIBeatmapCollection.IsValidName(maxEmojiName + "\U0001F3B5"), Is.False);
+            Assert.That(APIBeatmapCollection.NormaliseName(maxEmojiName + "\U0001F3B5"), Is.EqualTo(maxEmojiName));
+
             const int max = APIBeatmapCollection.MAX_DESCRIPTION_LENGTH;
+            string maxEmojiDesc = string.Concat(Enumerable.Repeat("\U0001F3B5", max));
+            Assert.That(APIBeatmapCollection.IsValidDescription(""), Is.True);
+            Assert.That(APIBeatmapCollection.IsValidDescription(maxEmojiDesc), Is.True);
+            Assert.That(APIBeatmapCollection.IsValidDescription(maxEmojiDesc + "\U0001F3B5"), Is.False);
+            Assert.That(APIBeatmapCollection.NormaliseDescription(maxEmojiDesc), Is.EqualTo(maxEmojiDesc));
+            Assert.That(APIBeatmapCollection.NormaliseDescription(maxEmojiDesc + "\U0001F3B5"), Is.EqualTo(maxEmojiDesc));
+
             Assert.That(APIBeatmapCollection.Truncate("short", max), Is.EqualTo("short"));
             Assert.That(APIBeatmapCollection.Truncate(new string('a', max + 5), max), Has.Length.EqualTo(max));
 
-            // An emoji (two UTF-16 code units) straddling the limit is dropped whole rather than split.
-            string straddling = new string('a', max - 1) + "\U0001F3B5" + "b";
-            string truncated = APIBeatmapCollection.Truncate(straddling, max);
-            Assert.That(truncated, Is.EqualTo(new string('a', max - 1)));
-            Assert.That(char.IsHighSurrogate(truncated[^1]), Is.False);
+            // An emoji at the exact scalar boundary is preserved whole.
+            string fittingEmoji = new string('a', max - 1) + "\U0001F3B5" + "b";
+            string truncatedFitting = APIBeatmapCollection.Truncate(fittingEmoji, max);
+            Assert.That(truncatedFitting, Is.EqualTo(new string('a', max - 1) + "\U0001F3B5"));
+            Assert.That(APIBeatmapCollection.CountUnicodeScalars(truncatedFitting), Is.EqualTo(max));
 
-            // One ending exactly at the limit is kept.
-            string fitting = new string('a', max - 2) + "\U0001F3B5" + "b";
-            Assert.That(APIBeatmapCollection.Truncate(fitting, max), Is.EqualTo(new string('a', max - 2) + "\U0001F3B5"));
+            // An emoji past the scalar limit is dropped whole without leaving an unpaired surrogate.
+            string pastLimitEmoji = new string('a', max) + "\U0001F3B5";
+            string truncatedPast = APIBeatmapCollection.Truncate(pastLimitEmoji, max);
+            Assert.That(truncatedPast, Is.EqualTo(new string('a', max)));
+            Assert.That(char.IsHighSurrogate(truncatedPast[^1]), Is.False);
+
+            // Unpaired surrogates in malformed input are stripped cleanly.
+            Assert.That(APIBeatmapCollection.Truncate("a\uD83Cb", 10), Is.EqualTo("ab"));
+            Assert.That(APIBeatmapCollection.Truncate("abc\uD83C", 10), Is.EqualTo("abc"));
+            Assert.That(APIBeatmapCollection.NormaliseName("  \uD83CValid\uDFB5  "), Is.EqualTo("Valid"));
 
             Assert.That(new APIBeatmapCollection { BeatmapCount = APIBeatmapCollection.MAX_BEATMAPS }.IsFull, Is.True);
         }

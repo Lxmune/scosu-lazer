@@ -1,7 +1,10 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Buffers;
 using System.Collections.Generic;
+using System.Text;
 using Newtonsoft.Json;
 
 namespace osu.Game.Online.API.Requests.Responses
@@ -83,37 +86,87 @@ namespace osu.Game.Online.API.Requests.Responses
         };
 
         /// <summary>
-        /// <paramref name="name"/> as the server keeps it: trimmed, at most <see cref="MAX_NAME_LENGTH"/> characters.
+        /// <paramref name="name"/> as the server keeps it: trimmed, at most <see cref="MAX_NAME_LENGTH"/> Unicode scalar values.
         /// </summary>
         public static string NormaliseName(string name) => Truncate(name.Trim(), MAX_NAME_LENGTH).Trim();
 
         /// <summary>
-        /// <paramref name="description"/> as the server keeps it: trimmed, at most <see cref="MAX_DESCRIPTION_LENGTH"/> characters.
+        /// <paramref name="description"/> as the server keeps it: trimmed, at most <see cref="MAX_DESCRIPTION_LENGTH"/> Unicode scalar values.
         /// </summary>
         public static string NormaliseDescription(string description) => Truncate(description.Trim(), MAX_DESCRIPTION_LENGTH).Trim();
 
         /// <summary>
-        /// Whether <paramref name="name"/> is one the server accepts: 1–<see cref="MAX_NAME_LENGTH"/> characters once trimmed.
+        /// Whether <paramref name="name"/> is one the server accepts: 1–<see cref="MAX_NAME_LENGTH"/> Unicode scalar values once trimmed.
         /// </summary>
         public static bool IsValidName(string name)
         {
-            string trimmed = name.Trim();
-            return trimmed.Length > 0 && trimmed.Length <= MAX_NAME_LENGTH;
+            int count = CountUnicodeScalars(name.Trim());
+            return count > 0 && count <= MAX_NAME_LENGTH;
         }
 
         /// <summary>
-        /// <paramref name="text"/> cut to at most <paramref name="max"/> UTF-16 code units, never between the halves of a surrogate pair.
+        /// Whether <paramref name="description"/> is one the server accepts: at most <see cref="MAX_DESCRIPTION_LENGTH"/> Unicode scalar values once trimmed.
+        /// </summary>
+        public static bool IsValidDescription(string description)
+            => CountUnicodeScalars(description.Trim()) <= MAX_DESCRIPTION_LENGTH;
+
+        /// <summary>
+        /// Counts valid Unicode scalar values in <paramref name="text"/>, matching Rust <c>str::chars().count()</c> and web code-point counting.
+        /// </summary>
+        public static int CountUnicodeScalars(string text)
+        {
+            int count = 0;
+            ReadOnlySpan<char> span = text.AsSpan();
+            int index = 0;
+
+            while (index < span.Length)
+            {
+                var status = Rune.DecodeFromUtf16(span[index..], out _, out int charsConsumed);
+                if (status == OperationStatus.Done)
+                    count++;
+
+                index += Math.Max(1, charsConsumed);
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// <paramref name="text"/> cut to at most <paramref name="max"/> Unicode scalar values, preserving surrogate pairs and dropping any invalid surrogates.
         /// </summary>
         public static string Truncate(string text, int max)
         {
-            if (text.Length <= max)
-                return text;
+            if (max <= 0 || text.Length == 0)
+                return string.Empty;
 
-            int length = max;
-            if (length > 0 && char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]))
-                length--;
+            ReadOnlySpan<char> span = text.AsSpan();
+            int scalarCount = 0;
+            int index = 0;
+            StringBuilder? builder = null;
 
-            return text[..length];
+            while (index < span.Length)
+            {
+                if (scalarCount >= max)
+                    return builder != null ? builder.ToString() : text[..index];
+
+                var status = Rune.DecodeFromUtf16(span[index..], out _, out int charsConsumed);
+
+                if (status == OperationStatus.Done)
+                {
+                    if (builder != null)
+                        builder.Append(span.Slice(index, charsConsumed));
+
+                    scalarCount++;
+                    index += charsConsumed;
+                }
+                else
+                {
+                    builder ??= new StringBuilder(text.Length).Append(span[..index]);
+                    index += Math.Max(1, charsConsumed);
+                }
+            }
+
+            return builder != null ? builder.ToString() : text;
         }
     }
 
