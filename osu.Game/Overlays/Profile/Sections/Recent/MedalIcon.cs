@@ -6,6 +6,8 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
+using osu.Game.Online.API;
+using osu.Game.Users;
 
 namespace osu.Game.Overlays.Profile.Sections.Recent
 {
@@ -15,7 +17,6 @@ namespace osu.Game.Overlays.Profile.Sections.Recent
         private readonly string slug;
         private readonly Sprite sprite;
 
-        private string url => $@"https://s.ppy.sh/images/medals-client/{slug}@2x.png";
 
         public MedalIcon(string slug)
         {
@@ -30,9 +31,10 @@ namespace osu.Game.Overlays.Profile.Sections.Recent
         }
 
         [BackgroundDependencyLoader]
-        private void load(LargeTextureStore textures)
+        private void load(LargeTextureStore textures, IAPIProvider api)
         {
-            sprite.Texture = textures.Get(url);
+            // scosu medals' art comes from the connected server, osu!'s from osu!.
+            sprite.Texture = textures.Get(ScosuMedals.GetImageUrl(slug, api.Endpoints.APIUrl));
         }
     }
 }

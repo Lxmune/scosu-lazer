@@ -15,8 +15,10 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Overlays;
+using osu.Game.Overlays.BeatmapCollections;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Screens.Footer;
 using osu.Game.Screens.Edit;
 using osu.Game.Screens.Play;
 using osu.Game.Users;
@@ -50,6 +52,9 @@ namespace osu.Game.Screens.Select
         [Resolved]
         private OsuGame? game { get; set; }
 
+        [Resolved]
+        private OnlineBeatmapCollectionsOverlay? onlineCollectionsOverlay { get; set; }
+
         private Sample? sampleConfirmSelection { get; set; }
 
         [BackgroundDependencyLoader]
@@ -74,6 +79,9 @@ namespace osu.Game.Screens.Select
                 if (beatmap.GetOnlineURL(api, Ruleset.Value) is string url)
                     yield return new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(url));
 
+                foreach (var item in createOnlineCollectionMenuItems(beatmap))
+                    yield return item;
+
                 yield return new OsuMenuItemSpacer();
             }
 
@@ -92,6 +100,40 @@ namespace osu.Game.Screens.Select
 
             if (beatmaps.CanHide(beatmap))
                 yield return new OsuMenuItem(WebCommonStrings.ButtonsHide.ToSentence(), MenuItemType.Standard, () => beatmaps.Hide(beatmap));
+        }
+
+        /// <summary>
+        /// scosu: online beatmap collections containing a difficulty, and adding it to an existing or new online collection (on scosu servers).
+        /// Distinct from local <see cref="SongSelect.CreateCollectionMenuActions"/>.
+        /// </summary>
+        private IEnumerable<OsuMenuItem> createOnlineCollectionMenuItems(BeatmapInfo beatmap)
+        {
+            if (onlineCollectionsOverlay == null || !api.Endpoints.RanksByStableScore)
+                yield break;
+
+            yield return new OsuMenuItem(OnlineBeatmapCollectionStrings.MenuViewForDifficulty, MenuItemType.Standard, () => onlineCollectionsOverlay.ShowFor(beatmap))
+            {
+                Icon = FontAwesome.Solid.LayerGroup,
+            };
+
+            if (!api.IsLoggedIn)
+                yield break;
+
+            yield return new OsuMenuItem(OnlineBeatmapCollectionStrings.MenuAddToCollection, MenuItemType.Standard, () => onlineCollectionsOverlay.ShowQuickAdd(beatmap))
+            {
+                Icon = FontAwesome.Solid.FolderPlus,
+            };
+        }
+
+        public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons()
+        {
+            var buttons = base.CreateFooterButtons();
+
+            // scosu: online beatmap collections only exist on scosu servers.
+            if (!api.Endpoints.RanksByStableScore)
+                return buttons;
+
+            return buttons.Append(new FooterButtonOnlineCollections()).ToArray();
         }
 
         protected override void OnStart()
