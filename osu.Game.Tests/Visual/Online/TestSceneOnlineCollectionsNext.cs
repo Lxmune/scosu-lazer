@@ -180,6 +180,7 @@ namespace osu.Game.Tests.Visual.Online
             overlay.SetSearchQuery(string.Empty, immediate: false);
             overlay.ClearFilters(immediate: false);
             overlay.Sort.Value = BeatmapCollectionSort.Updated;
+            overlay.ClearDynamicFilters();
             overlay.Hide();
         });
 
@@ -603,12 +604,16 @@ namespace osu.Game.Tests.Visual.Online
         public void TestSmartPicksModsStayLegalGroupedAndColoured()
         {
             OnlineCollectionSmartPicksPanel panel() => overlay.ActiveDetailView!.ChildrenOfType<OnlineCollectionSmartPicksPanel>().Single();
-            CollectionPillButton pill(string label) => pillIn(panel(), label);
+            OsuClickableContainer chip(string label) => chipIn(panel(), label);
             bool selected(params string[] mods) => panel().SelectedMods.SequenceEqual(mods);
 
             openOwnDetail(6);
             AddStep("open smart picks", () => overlay.ActiveDetailView!.SetActiveTab(OnlineCollectionDetailTab.SmartPicks));
             AddStep("park mouse", () => InputManager.MoveMouseTo(Vector2.Zero));
+            AddAssert("no mods to start with", () => selected() && panel().ModSelection.Mode == CollectionModSelection.FilterMode.NoMods);
+            AddAssert("no any-mods choice", () => !chipIn(panel(), "Any mods").IsPresent);
+            AddStep("open the mod picker", () => panel().ToggleModPicker());
+            AddUntilStep("picker open", () => panel().ModPickerOpen);
 
             AddAssert("difficulty reduction group", () => modGroup(panel(), "DifficultyReduction"), () => Is.EqualTo(new[] { "EZ", "HT" }));
             AddAssert("difficulty increase group", () => modGroup(panel(), "DifficultyIncrease"), () => Is.EqualTo(new[] { "HD", "HR", "DT", "FL" }));
@@ -616,28 +621,44 @@ namespace osu.Game.Tests.Visual.Online
 
             AddStep("EZ then HR", () =>
             {
-                pill("EZ").TriggerClick();
-                pill("HR").TriggerClick();
+                chip("EZ").TriggerClick();
+                chip("HR").TriggerClick();
             });
-            AddAssert("only HR", () => selected("HR") && pill("HR").Active && !pill("EZ").Active);
+            AddAssert("only HR", () => selected("HR"));
+            AddAssert("button names it", () => buttonLabel(panel()) == "Mods: HR");
 
             AddStep("HT then DT", () =>
             {
-                pill("HT").TriggerClick();
+                chip("HT").TriggerClick();
                 receivedRequests.Clear();
-                pill("DT").TriggerClick();
+                chip("DT").TriggerClick();
             });
-            AddAssert("DT replaced HT", () => selected("DT", "HR") && !pill("HT").Active);
+            AddAssert("DT replaced HT", () => selected("DT", "HR"));
             AddUntilStep("estimate asked for the legal set", () => receivedRequests.OfType<GetBeatmapCollectionPotentialRequest>().Any(r => r.Mods == "DT,HR"));
 
-            AddUntilStep("harder mod filled with its category colour", () => isFilled(pill("HR"), colours.ForModType(ModType.DifficultyIncrease)));
-            AddAssert("unselected mod not filled", () => !isFilled(pill("EZ"), colours.ForModType(ModType.DifficultyReduction)));
-            AddStep("EZ", () => pill("EZ").TriggerClick());
+            AddUntilStep("harder mod filled with its category colour", () => isFilled(chip("HR"), colours.ForModType(ModType.DifficultyIncrease)));
+            AddAssert("unselected mod not filled", () => !isFilled(chip("EZ"), colours.ForModType(ModType.DifficultyReduction)));
+            AddStep("EZ", () => chip("EZ").TriggerClick());
             AddAssert("EZ replaced HR", () => selected("DT", "EZ"));
-            AddUntilStep("easier mod filled with its category colour", () => isFilled(pill("EZ"), colours.ForModType(ModType.DifficultyReduction)));
+            AddUntilStep("easier mod filled with its category colour", () => isFilled(chip("EZ"), colours.ForModType(ModType.DifficultyReduction)));
 
-            AddStep("no mod", () => pill("No mod").TriggerClick());
-            AddAssert("selection cleared", () => selected() && pill("No mod").Active);
+            AddStep("DT and EZ off", () =>
+            {
+                chip("DT").TriggerClick();
+                receivedRequests.Clear();
+                chip("EZ").TriggerClick();
+            });
+            AddAssert("last mod off: no mods", () => selected() && panel().ModSelection.Mode == CollectionModSelection.FilterMode.NoMods);
+            AddUntilStep("estimate asked without mods", () => receivedRequests.OfType<GetBeatmapCollectionPotentialRequest>().Any(r => r.Mods == null));
+
+            AddStep("HD, then no mods", () =>
+            {
+                chip("HD").TriggerClick();
+                chip("No mods").TriggerClick();
+            });
+            AddAssert("selection cleared", () => selected() && buttonLabel(panel()) == "Mods: No mods");
+            AddStep("close the picker", () => panel().ToggleModPicker());
+            AddUntilStep("picker closed", () => !panel().ModPickerOpen);
         }
 
         [Test]
@@ -645,6 +666,7 @@ namespace osu.Game.Tests.Visual.Online
         {
             OnlineCollectionSmartPicksPanel panel() => overlay.ActiveDetailView!.ChildrenOfType<OnlineCollectionSmartPicksPanel>().Single();
             CollectionPillButton pill(string label) => pillIn(panel(), label);
+            OsuClickableContainer chip(string label) => chipIn(panel(), label);
 
             AddStep("open mixed ruleset collection", () =>
             {
@@ -669,8 +691,8 @@ namespace osu.Game.Tests.Visual.Online
             AddStep("open smart picks", () => overlay.ActiveDetailView!.SetActiveTab(OnlineCollectionDetailTab.SmartPicks));
             AddStep("select HD and DT", () =>
             {
-                pill("HD").TriggerClick();
-                pill("DT").TriggerClick();
+                chip("HD").TriggerClick();
+                chip("DT").TriggerClick();
             });
             AddStep("switch to taiko", () => pill("taiko").TriggerClick());
             AddAssert("shared mods kept", () => panel().SelectedRuleset == "taiko" && panel().SelectedMods.SequenceEqual(new[] { "DT", "HD" }));
@@ -1030,9 +1052,9 @@ namespace osu.Game.Tests.Visual.Online
             AddStep("three quick clicks", () =>
             {
                 receivedRequests.Clear();
-                pillIn(picks(), "HD").TriggerClick();
-                pillIn(picks(), "HR").TriggerClick();
-                pillIn(picks(), "FL").TriggerClick();
+                chipIn(picks(), "HD").TriggerClick();
+                chipIn(picks(), "HR").TriggerClick();
+                chipIn(picks(), "FL").TriggerClick();
             });
             AddAssert("nothing asked yet", () => !receivedRequests.OfType<GetBeatmapCollectionPotentialRequest>().Any());
             AddUntilStep("loaded again", () => rowIds().Count() == 3);
@@ -1217,6 +1239,93 @@ namespace osu.Game.Tests.Visual.Online
         }
 
         [Test]
+        public void TestDynamicTabFiltersSortsAndShowsRules()
+        {
+            var now = DateTimeOffset.UtcNow;
+
+            AddStep("three dynamic collections", () =>
+            {
+                long myId = dummyAPI.LocalUser.Value.OnlineID;
+                customHandler = req =>
+                {
+                    if (req is GetDynamicCollectionsRequest list)
+                    {
+                        list.TriggerSuccess(new APIDynamicCollectionList
+                        {
+                            DynamicCollections = new List<APIDynamicCollection>
+                            {
+                                new APIDynamicCollection
+                                {
+                                    Id = 601, Name = "Chokes", UpdatedAt = now.AddHours(-2),
+                                    Rules = new APIDynamicCollectionRules { Ruleset = "osu", State = "passed", MinMisses = 1, MaxMisses = 1 },
+                                },
+                                new APIDynamicCollection
+                                {
+                                    Id = 602, Name = "Farm 6 stars", UpdatedAt = now.AddDays(-3),
+                                    Rules = new APIDynamicCollectionRules { Ruleset = "osu", MinStars = 6, MaxStars = 7, MinBpm = 180 },
+                                },
+                                new APIDynamicCollection
+                                {
+                                    Id = 603, Name = "Mania backlog", UpdatedAt = now.AddMinutes(-5),
+                                    Rules = new APIDynamicCollectionRules { Ruleset = "mania", State = "unplayed", NewDays = 30 },
+                                },
+                            },
+                        });
+                        return true;
+                    }
+
+                    return handleOffline(req, myId, mapCount: 3);
+                };
+                overlay.ShowBrowse();
+                overlay.Mode.Value = OnlineBeatmapCollectionsOverlay.ListMode.Dynamic;
+            });
+            AddUntilStep("all shown, most recently updated first", () => shown(), () => Is.EqualTo(new[] { "Mania backlog", "Chokes", "Farm 6 stars" }));
+            AddAssert("dynamic toolbar shown", () => overlay.ChildrenOfType<OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionSort>>().Single().IsPresent);
+            AddAssert("slots used", () => toolbarShows("3 / 30 saved"));
+
+            AddAssert("rules as chips", () => card("Farm 6 stars").ChildrenOfType<Container>().Single(c => c.Name == "rule chips")
+                                                                  .ChildrenOfType<SpriteText>().Select(t => t.Text.ToString()),
+                () => Is.EqualTo(new[] { "osu!", "6–7★", "180+ BPM" }));
+            AddAssert("when it was updated", () => card("Farm 6 stars").ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == "Updated 3d ago"));
+
+            AddStep("search a rule", () => overlay.SetDynamicSearch("unplayed"));
+            AddAssert("found by its rule", () => shown(), () => Is.EqualTo(new[] { "Mania backlog" }));
+            AddAssert("count of shown", () => toolbarShows("1 of 3 shown"));
+
+            AddStep("osu! only", () =>
+            {
+                overlay.SetDynamicSearch(string.Empty);
+                overlay.SetDynamicRuleset("osu");
+            });
+            AddAssert("mania hidden", () => shown(), () => Is.EqualTo(new[] { "Chokes", "Farm 6 stars" }));
+
+            AddStep("star rules", () => overlay.ChildrenOfType<OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionCriteriaFilter>>().Single()
+                                               .Current.Value = DynamicCollectionCriteriaFilter.Stars);
+            AddAssert("only the star range", () => shown(), () => Is.EqualTo(new[] { "Farm 6 stars" }));
+
+            AddStep("mania with star rules", () => overlay.SetDynamicRuleset("mania"));
+            AddUntilStep("nothing matches, offer to clear", () => overlay.Status == OnlineBeatmapCollectionsOverlay.ListStatus.Empty
+                                                                  && overlay.ChildrenOfType<RoundedButton>().Any(b => b.IsPresent && b.Text.ToString() == "Clear filters"));
+            AddStep("clear", () => overlay.ChildrenOfType<RoundedButton>().First(b => b.IsPresent && b.Text.ToString() == "Clear filters").TriggerClick());
+            AddAssert("all back", () => shown().Length == 3 && overlay.Status == OnlineBeatmapCollectionsOverlay.ListStatus.Loaded);
+
+            AddStep("sort by name", () => overlay.ChildrenOfType<OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionSort>>().Single()
+                                                 .Current.Value = DynamicCollectionSort.Name);
+            AddAssert("by name", () => shown(), () => Is.EqualTo(new[] { "Chokes", "Farm 6 stars", "Mania backlog" }));
+            AddStep("sort back", () => overlay.ChildrenOfType<OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionSort>>().Single()
+                                              .Current.Value = DynamicCollectionSort.Updated);
+
+            AddStep("edit rules from the card", () => card("Chokes").ChildrenOfType<IconButton>().Single(b => b.TooltipText.ToString() == "Edit rules").TriggerClick());
+            AddUntilStep("rules editor open", () => overlay.ChildrenOfType<OnlineDynamicCollectionView>().SingleOrDefault()?.IsLoaded == true);
+
+            string[] shown() => overlay.VisibleDynamicCollections.Select(c => c.Name).ToArray();
+
+            DrawableOnlineCollectionCard card(string name) => overlay.ChildrenOfType<DrawableOnlineCollectionCard>().Single(c => c.Collection.Name == name);
+
+            bool toolbarShows(string text) => overlay.ChildrenOfType<SpriteText>().Any(t => t.IsPresent && t.Text.ToString() == text);
+        }
+
+        [Test]
         public void TestDynamicDeleteAsksFirst()
         {
             AddStep("configure handlers", () =>
@@ -1253,13 +1362,24 @@ namespace osu.Game.Tests.Visual.Online
         private static CollectionPillButton pillIn(Drawable parent, string label) => parent.ChildrenOfType<CollectionPillButton>().Single(p => labelOf(p) == label);
 
         private static string[] modGroup(Drawable panel, string type)
-            => panel.ChildrenOfType<FillFlowContainer>()
+            => panel.ChildrenOfType<CollectionModPicker>().Single()
+                    .ChildrenOfType<FillFlowContainer>()
                     .Where(f => f.Name == $"{type} mods")
-                    .SelectMany(f => f.ChildrenOfType<CollectionPillButton>())
-                    .Select(labelOf)
+                    .SelectMany(f => f.ChildrenOfType<OsuClickableContainer>())
+                    .Select(c => c.ChildrenOfType<SpriteText>().First().Text.ToString())
                     .ToArray();
 
-        private static bool isFilled(CollectionPillButton pill, Color4 colour) => pill.ChildrenOfType<Box>().First().Colour.Equals((ColourInfo)colour);
+        /// <summary>
+        /// A mod or mode chip in a panel's mod picker, by its text.
+        /// </summary>
+        private static OsuClickableContainer chipIn(Drawable panel, string label)
+            => panel.ChildrenOfType<CollectionModPicker>().Single()
+                    .ChildrenOfType<OsuClickableContainer>()
+                    .Single(c => c.ChildrenOfType<SpriteText>().FirstOrDefault()?.Text.ToString() == label);
+
+        private static string buttonLabel(Drawable panel) => panel.ChildrenOfType<CollectionModButton>().Single().ChildrenOfType<SpriteText>().First().Text.ToString();
+
+        private static bool isFilled(Drawable button, Color4 colour) => button.ChildrenOfType<Box>().First().Colour.Equals((ColourInfo)colour);
 
         private RectangleF panelBounds() => overlay.ChildrenOfType<Container>().First(c => c.CornerRadius == 12).ScreenSpaceDrawQuad.AABBFloat;
 

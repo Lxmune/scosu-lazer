@@ -34,6 +34,7 @@ using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays.BeatmapCollections.Library;
 using osu.Game.Rulesets;
+using osu.Game.Screens.Footer;
 using osu.Game.Users;
 using osuTK;
 using osuTK.Graphics;
@@ -151,6 +152,14 @@ namespace osu.Game.Overlays.BeatmapCollections
         [Resolved]
         private OsuColour colours { get; set; } = null!;
 
+        [Resolved]
+        private ScreenFooter? footer { get; set; }
+
+        /// <summary>
+        /// The height the footer's buttons cover at the bottom of the screen (they stand above the footer bar itself).
+        /// </summary>
+        private const float footer_clearance = ScreenFooter.HEIGHT + 12;
+
         private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
         private bool wasLoggedIn;
@@ -197,6 +206,28 @@ namespace osu.Game.Overlays.BeatmapCollections
         private readonly List<(BeatmapCollectionSort sort, FilterChipButton button)> sortButtons = new List<(BeatmapCollectionSort, FilterChipButton)>();
         private readonly List<(string? ruleset, FilterChipButton button)> rulesetButtons = new List<(string?, FilterChipButton)>();
         private Container listArea = null!;
+
+        private Container dynamicToolbarContainer = null!;
+        private BasicSearchTextBox dynamicSearchBox = null!;
+        private OsuSpriteText dynamicCountText = null!;
+        private FilterChipButton dynamicClearButton = null!;
+        private OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionSort> dynamicSortDropdown = null!;
+        private OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionCriteriaFilter> dynamicRulesDropdown = null!;
+        private readonly List<(string? ruleset, FilterChipButton button)> dynamicRulesetButtons = new List<(string?, FilterChipButton)>();
+        private ScheduledDelegate? dynamicSearchDebounce;
+        private List<APIDynamicCollection> visibleDynamicCollections = new List<APIDynamicCollection>();
+        private bool dynamicListLoaded;
+
+        /// <summary>
+        /// The Dynamic tab's search, ruleset, kind of rule and order. Applied on the client: the list is at most
+        /// <see cref="APIDynamicCollection.MAX_COUNT"/> long.
+        /// </summary>
+        public readonly DynamicCollectionFilterCriteria DynamicFilter = new DynamicCollectionFilterCriteria();
+
+        /// <summary>
+        /// The dynamic collections shown, after <see cref="DynamicFilter"/>.
+        /// </summary>
+        public IReadOnlyList<APIDynamicCollection> VisibleDynamicCollections => visibleDynamicCollections;
         private OsuScrollContainer listScroll = null!;
         private FillFlowContainer cardsFlow = null!;
         private RoundedButton loadMoreButton = null!;
@@ -205,6 +236,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         private OsuSpriteText statusText = null!;
         private RoundedButton retryButton = null!;
         private RoundedButton signInButton = null!;
+        private RoundedButton statusActionButton = null!;
         private Container detailContainer = null!;
         private Container modalSubViewContainer = null!;
 
@@ -215,6 +247,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         private ScheduledDelegate? starRangeDebounce;
         private int requestGeneration;
         private int selectedIndex = -1;
+        private bool canSearch => Mode.Value is ListMode.Browse or ListMode.Mine;
         private bool suppressSearchFetch;
         private bool suppressStarRefresh;
         private bool detailMutated;
@@ -337,13 +370,18 @@ namespace osu.Game.Overlays.BeatmapCollections
             navigation.Alpha = listBody.Alpha = expanded ? 0 : 1;
             difficultyContextText.MaxWidth = Math.Max(0, mainPanel.DrawWidth - 140);
 
-            // The toolbar grows with the tag chips. It's hidden on the Dynamic tab.
-            float toolbarHeight = filterToolbarContainer.Alpha > 0 ? filterToolbarContainer.DrawHeight : 0;
-            if (toolbarHeight > 0 || filterToolbarContainer.Alpha <= 0)
-                listArea.Padding = new MarginPadding { Top = toolbarHeight };
+            // The toolbar grows with the tag chips. The Dynamic tab has its own.
+            var toolbar = Mode.Value == ListMode.Dynamic ? dynamicToolbarContainer : filterToolbarContainer;
+            if (toolbar.DrawHeight > 0)
+                listArea.Padding = new MarginPadding { Top = toolbar.DrawHeight };
 
-            // Only viewport changes should move the window or its close button.
-            mainPanel.Size = new Vector2(Math.Min(DrawWidth * 0.94f, 840), Math.Min(DrawHeight * 0.88f, 540));
+            // Centre the window in the space the footer leaves, when song select's footer is shown. Only viewport changes and
+            // the footer appearing or leaving move the window or its close button (not the footer's own animation).
+            float bottom = footer?.State.Value == Visibility.Visible ? footer_clearance : 0;
+            float available = Math.Max(0, DrawHeight - bottom);
+
+            mainPanel.Size = new Vector2(Math.Min(DrawWidth * 0.94f, 840), Math.Min(available * 0.88f, 540));
+            mainPanel.Y = -bottom / 2;
         }
 
         private Drawable createHeader() => new Container
@@ -787,13 +825,185 @@ namespace osu.Game.Overlays.BeatmapCollections
                                             Alpha = 0,
                                             Action = () => loginOverlay?.Show(),
                                         },
+                                        statusActionButton = new RoundedButton
+                                        {
+                                            Anchor = Anchor.TopCentre,
+                                            Origin = Anchor.TopCentre,
+                                            Width = 200,
+                                            Height = 32,
+                                            Alpha = 0,
+                                        },
                                     },
+                                },
+                            },
+                        },
+                    },
+                    // After the list, so the dropdowns' menus open over it.
+                    createDynamicToolbar(),
+                },
+            };
+        }
+
+        /// <summary>
+        /// The Dynamic tab's own toolbar: search, order, ruleset and kind of rule, all applied on the client.
+        /// </summary>
+        private Drawable createDynamicToolbar()
+        {
+            dynamicRulesetButtons.Clear();
+
+            var rulesetFlow = new FillFlowContainer
+            {
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(4, 0),
+            };
+
+            var allButton = new FilterChipButton(colourProvider, label: @"All", tooltip: OnlineBeatmapCollectionStrings.FilterAllRulesets)
+            {
+                Action = () => SetDynamicRuleset(null),
+            };
+            dynamicRulesetButtons.Add((null, allButton));
+            rulesetFlow.Add(allButton);
+
+            foreach (var (shortName, fallbackLabel, displayName) in new[]
+            {
+                (@"osu", @"O", @"osu!"),
+                (@"taiko", @"T", @"osu!taiko"),
+                (@"fruits", @"C", @"osu!catch"),
+                (@"mania", @"M", @"osu!mania"),
+            })
+            {
+                Drawable? icon = null;
+
+                if (rulesets?.GetRuleset(shortName) is RulesetInfo info)
+                {
+                    icon = info.CreateInstance().CreateIcon();
+                    icon.Size = new Vector2(13);
+                }
+
+                string target = shortName;
+                var button = new FilterChipButton(colourProvider, label: icon == null ? (LocalisableString)fallbackLabel : default, icon: icon, tooltip: displayName)
+                {
+                    Action = () => SetDynamicRuleset(DynamicFilter.Ruleset == target ? null : target),
+                };
+                dynamicRulesetButtons.Add((shortName, button));
+                rulesetFlow.Add(button);
+            }
+
+            return dynamicToolbarContainer = new Container
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Alpha = 0,
+                Padding = new MarginPadding { Top = 8, Bottom = 2, Horizontal = 16 },
+                Child = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 6),
+                    Children = new Drawable[]
+                    {
+                        new Container
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Height = star_row_height,
+                            Children = new Drawable[]
+                            {
+                                new Container
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Padding = new MarginPadding { Right = 120 },
+                                    Child = dynamicSearchBox = new BasicSearchTextBox
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        Height = star_row_height,
+                                    },
+                                },
+                                dynamicCountText = new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreRight,
+                                    Origin = Anchor.CentreRight,
+                                    Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+                                    Colour = colourProvider.Content2,
+                                },
+                            },
+                        },
+                        new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Height = 28,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(8, 0),
+                            Children = new Drawable[]
+                            {
+                                dynamicSortDropdown = new OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionSort>(@"Sort: ") { Width = 140 },
+                                createToolbarDivider(),
+                                rulesetFlow,
+                                createToolbarDivider(),
+                                dynamicRulesDropdown = new OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionCriteriaFilter>(@"Rules: ") { Width = 160 },
+                                dynamicClearButton = new FilterChipButton(colourProvider, label: OnlineBeatmapCollectionStrings.ClearFilters)
+                                {
+                                    Alpha = 0,
+                                    Action = ClearDynamicFilters,
                                 },
                             },
                         },
                     },
                 },
             };
+        }
+
+        /// <summary>
+        /// Shows dynamic collections whose name or rules contain every word typed.
+        /// </summary>
+        public void SetDynamicSearch(string query)
+        {
+            dynamicSearchDebounce?.Cancel();
+            dynamicSearchBox.Current.Value = query;
+            DynamicFilter.Query = query;
+            applyDynamicFilters();
+        }
+
+        /// <summary>
+        /// Shows only dynamic collections for a ruleset, or for all with null.
+        /// </summary>
+        public void SetDynamicRuleset(string? ruleset)
+        {
+            DynamicFilter.Ruleset = ruleset;
+            applyDynamicFilters();
+        }
+
+        public void ClearDynamicFilters()
+        {
+            dynamicSearchDebounce?.Cancel();
+            DynamicFilter.Reset();
+            dynamicSearchBox.Current.Value = string.Empty;
+            dynamicRulesDropdown.Current.Value = DynamicCollectionCriteriaFilter.All;
+            applyDynamicFilters();
+        }
+
+        private void applyDynamicFilters()
+        {
+            if (Mode.Value == ListMode.Dynamic && dynamicListLoaded)
+                rebuildDynamicCards();
+            else
+                updateDynamicToolbar();
+        }
+
+        private void updateDynamicToolbar()
+        {
+            foreach (var (ruleset, button) in dynamicRulesetButtons)
+                button.Active = ruleset == DynamicFilter.Ruleset;
+
+            dynamicClearButton.Alpha = DynamicFilter.HasActiveFilters ? 1 : 0;
+            dynamicCountText.Text = !dynamicListLoaded
+                ? string.Empty
+                : DynamicFilter.HasActiveFilters
+                    ? $@"{visibleDynamicCollections.Count} of {dynamicCollections.Count} shown"
+                    : $@"{dynamicCollections.Count} / {APIDynamicCollection.MAX_COUNT} saved";
         }
 
         private Drawable createToolbarDivider() => new Box
@@ -811,6 +1021,8 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             Mode.BindValueChanged(e =>
             {
+                searchDebounce?.Cancel();
+                SetSearchQuery(string.Empty, false);
                 closeAllSubViews();
                 updateSearchBarVisibility();
                 updateTopActions();
@@ -882,9 +1094,31 @@ namespace osu.Game.Overlays.BeatmapCollections
                 };
             }
 
+            dynamicSearchBox.PlaceholderText = @"Search by name or rule (6★, FC, mania...)";
+            dynamicSearchBox.Current.BindValueChanged(e =>
+            {
+                dynamicSearchDebounce?.Cancel();
+                dynamicSearchDebounce = Scheduler.AddDelayed(() =>
+                {
+                    DynamicFilter.Query = e.NewValue ?? string.Empty;
+                    applyDynamicFilters();
+                }, 150);
+            });
+            dynamicSortDropdown.Current.BindValueChanged(e =>
+            {
+                DynamicFilter.Sort = e.NewValue;
+                applyDynamicFilters();
+            });
+            dynamicRulesDropdown.Current.BindValueChanged(e =>
+            {
+                DynamicFilter.Criteria = e.NewValue;
+                applyDynamicFilters();
+            });
+            updateDynamicToolbar();
+
             searchBox.Current.BindValueChanged(_ =>
             {
-                if (suppressSearchFetch || Mode.Value != ListMode.Browse || State.Value != Visibility.Visible)
+                if (suppressSearchFetch || !canSearch || State.Value != Visibility.Visible)
                     return;
 
                 searchDebounce?.Cancel();
@@ -893,7 +1127,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             searchBox.OnCommit += (_, _) =>
             {
-                if (Mode.Value == ListMode.Browse && State.Value == Visibility.Visible)
+                if (canSearch && State.Value == Visibility.Visible)
                 {
                     searchDebounce?.Cancel();
                     Refresh();
@@ -944,6 +1178,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 collections.Clear();
                 dynamicCollections.Clear();
                 dynamicCardResults.Clear();
+                dynamicListLoaded = false;
                 activeDynamicRequest?.Cancel();
                 cards.Clear();
                 cardsFlow.Clear();
@@ -1066,7 +1301,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             searchBox.Current.Value = query;
             suppressSearchFetch = false;
 
-            if (immediate && Mode.Value == ListMode.Browse && State.Value == Visibility.Visible)
+            if (immediate && canSearch && State.Value == Visibility.Visible)
             {
                 searchDebounce?.Cancel();
                 Refresh();
@@ -1227,14 +1462,16 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             bool isDynamic = Mode.Value == ListMode.Dynamic;
             filterToolbarContainer.Alpha = isDynamic ? 0 : 1;
+            dynamicToolbarContainer.Alpha = isDynamic ? 1 : 0;
 
-            bool showSearch = Mode.Value == ListMode.Browse;
+            bool showSearch = canSearch;
+            searchBox.PlaceholderText = Mode.Value == ListMode.Mine ? @"Search my collections..." : OnlineBeatmapCollectionStrings.SearchPlaceholder;
             searchRowContainer.Alpha = showSearch ? 1 : 0;
 
             // Beside the search box, or alone at the start of the row.
             starFilterContainer.Anchor = starFilterContainer.Origin = showSearch ? Anchor.TopRight : Anchor.TopLeft;
 
-            float toolbarHeight = isDynamic ? 0 : 74;
+            float toolbarHeight = 74;
             listArea.Padding = new MarginPadding { Top = toolbarHeight };
         }
 
@@ -1434,7 +1671,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     break;
 
                 case ListMode.Mine:
-                    request = new GetMyBeatmapCollectionsRequest(page, sort, ruleset, minStars, maxStars, tags);
+                    request = new GetMyBeatmapCollectionsRequest(page, sort, ruleset, minStars, maxStars, tags, searchBox.Current.Value);
                     break;
 
                 case ListMode.Favourites:
@@ -1583,7 +1820,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         : HasActiveFilters
                             ? OnlineBeatmapCollectionStrings.EmptyBrowseFiltered
                             : OnlineBeatmapCollectionStrings.EmptyBrowse,
-                    ListMode.Mine => HasActiveFilters
+                    ListMode.Mine => HasActiveFilters || !string.IsNullOrWhiteSpace(searchBox.Current.Value)
                         ? OnlineBeatmapCollectionStrings.EmptyFiltered
                         : OnlineBeatmapCollectionStrings.EmptyMine,
                     ListMode.Favourites => HasActiveFilters
@@ -1702,12 +1939,21 @@ namespace osu.Game.Overlays.BeatmapCollections
             }
         }
 
-        private void showStatus(ListStatus status, LocalisableString message, bool allowRetry = false, bool allowSignIn = false)
+        private void showStatus(ListStatus status, LocalisableString message, bool allowRetry = false, bool allowSignIn = false,
+                                (LocalisableString text, Action action)? statusAction = null)
         {
             Status = status;
             statusText.Text = message;
             retryButton.Alpha = allowRetry ? 1 : 0;
             signInButton.Alpha = allowSignIn && loginOverlay != null ? 1 : 0;
+            statusActionButton.Alpha = statusAction != null ? 1 : 0;
+
+            if (statusAction is var (actionText, action))
+            {
+                statusActionButton.Text = actionText;
+                statusActionButton.Action = action;
+            }
+
             statusContainer.Alpha = 1;
         }
 
@@ -1940,6 +2186,8 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             var req = new GetDynamicCollectionsRequest();
             activeDynamicRequest = req;
+            dynamicListLoaded = false;
+            updateDynamicToolbar();
 
             req.Success += res => Schedule(() =>
             {
@@ -1949,6 +2197,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 spinner.Hide();
                 dynamicCollections.Clear();
                 dynamicCollections.AddRange(res.DynamicCollections);
+                dynamicListLoaded = true;
                 foreach (long id in dynamicCardResults.Keys.Where(id => dynamicCollections.All(c => c.Id != id)).ToArray())
                     dynamicCardResults.Remove(id);
 
@@ -1974,16 +2223,32 @@ namespace osu.Game.Overlays.BeatmapCollections
             cardsFlow.Clear();
             selectedIndex = -1;
 
+            // Counts only for collections whose rules haven't changed since they were opened.
+            var evaluatedCounts = dynamicCardResults.Where(r => dynamicCollections.Any(c => c.Id == r.Key && c.UpdatedAt == r.Value.updatedAt))
+                                                    .ToDictionary(r => r.Key, r => r.Value.count);
+
+            visibleDynamicCollections = DynamicCollectionListFilter.Apply(dynamicCollections, DynamicFilter, evaluatedCounts);
+            updateDynamicToolbar();
+
             if (dynamicCollections.Count == 0)
             {
-                showStatus(ListStatus.Empty, OnlineBeatmapCollectionStrings.EmptyDynamic);
+                showStatus(ListStatus.Empty, OnlineBeatmapCollectionStrings.EmptyDynamic,
+                    statusAction: api.IsLoggedIn ? (@"New dynamic collection", () => OpenDynamicCollection(null)) : null);
+                return;
+            }
+
+            if (visibleDynamicCollections.Count == 0)
+            {
+                showStatus(ListStatus.Empty, @"No dynamic collections match these filters.", statusAction: (@"Clear filters", ClearDynamicFilters));
                 return;
             }
 
             Status = ListStatus.Loaded;
             statusContainer.Alpha = 0;
 
-            foreach (var dynamicCollection in dynamicCollections)
+            var now = clock();
+
+            foreach (var dynamicCollection in visibleDynamicCollections)
             {
                 bool hasEvaluation = dynamicCardResults.TryGetValue(dynamicCollection.Id, out var result)
                                      && result.updatedAt == dynamicCollection.UpdatedAt;
@@ -1999,6 +2264,9 @@ namespace osu.Game.Overlays.BeatmapCollections
                 {
                     IsDynamic = true,
                     HasEvaluatedCount = hasEvaluation,
+                    RuleChips = DynamicCollectionListFilter.ExtractRuleChips(dynamicCollection.Rules),
+                    UpdatedText = DynamicCollectionListFilter.FormatRelativeUpdatedTime(dynamicCollection.UpdatedAt ?? dynamicCollection.CreatedAt, now),
+                    EditRules = _ => openDynamicEditor(dynamicCollection, null),
                     Open = _ => OpenDynamicCollection(dynamicCollection),
                     RequestSelect = selectCard,
                 };

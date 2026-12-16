@@ -23,11 +23,16 @@ using osuTK.Graphics;
 namespace osu.Game.Screens.Select.SmartPicks
 {
     /// <summary>
-    /// One pick in the list: the kind's colour on the left edge, the map, and the gain with its short reason.
+    /// One pick as a compact table row: the cover thumbnail and song, then stars, length, best score,
+    /// estimated gain and gain per minute in columns that line up with <see cref="SmartPickTableHeader"/>.
     /// </summary>
     public partial class SmartPickRow : OsuClickableContainer
     {
-        public const float ROW_HEIGHT = 74;
+        public const float ROW_HEIGHT = 60;
+
+        private const float thumb_width = 80;
+        private const float narrow_thumb_width = 58;
+        private const float thumb_gap = 12;
 
         private static readonly Color4 row_bg = Color4Extensions.FromHex(@"221e31");
         private static readonly Color4 row_selected_bg = Color4Extensions.FromHex(@"3a2f5c");
@@ -62,8 +67,12 @@ namespace osu.Game.Screens.Select.SmartPicks
         private Container cardContainer = null!;
         private Container selectionBorder = null!;
         private Box backgroundBox = null!;
-        private Box coverFade = null!;
-        private Box coverFadeTail = null!;
+        private Container thumbnail = null!;
+        private Container songText = null!;
+        private OsuSpriteText gainPerMinuteText = null!;
+        private GridContainer columns = null!;
+        private Drawable[] cells = null!;
+        private SmartPickTableHeader.ColumnTier? appliedTier;
         private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
         public SmartPickRow(APISmartPick pick)
@@ -71,19 +80,21 @@ namespace osu.Game.Screens.Select.SmartPicks
             Pick = pick;
             RelativeSizeAxes = Axes.X;
             Height = ROW_HEIGHT;
+            TooltipText = pick.Reason;
         }
 
         [BackgroundDependencyLoader]
         private void load()
         {
             string kind = SmartPicksFormatting.GetKind(Pick);
+            Color4 kindColour = SmartPicksFormatting.GetKindColour(kind);
             StarPill starPill;
 
             Child = cardContainer = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
-                CornerRadius = 12,
+                CornerRadius = 10,
                 Children = new Drawable[]
                 {
                     backgroundBox = new Box
@@ -91,153 +102,112 @@ namespace osu.Game.Screens.Select.SmartPicks
                         RelativeSizeAxes = Axes.Both,
                         Colour = row_bg,
                     },
-                    // The cover is clipped to the left slot; the fade sits outside its masking container
-                    // so the right edge reaches 100% opaque targetBg over the clipped edge with zero seam.
-                    new Container
-                    {
-                        RelativeSizeAxes = Axes.Y,
-                        Width = 190,
-                        Masking = true,
-                        CornerRadius = 12,
-                        Children = new Drawable[]
-                        {
-                            // Seen while the cover loads, and for sets without one.
-                            new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = ColourInfo.GradientHorizontal(SmartPicksFormatting.GetKindColour(kind).Opacity(0.22f), Color4.Transparent),
-                            },
-                            new UpdateableOnlineBeatmapSetCover(BeatmapSetCoverType.Card, timeBeforeLoad: 0, timeBeforeUnload: 60_000)
-                            {
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                                RelativeSizeAxes = Axes.Both,
-                                Size = new Vector2(1.02f),
-                                OnlineInfo = SmartPicksFormatting.CreateCoverInfo(Pick.BeatmapSetId),
-                            },
-                        }
-                    },
-                    coverFade = new Box
-                    {
-                        RelativeSizeAxes = Axes.Y,
-                        Width = 186,
-                    },
-                    coverFadeTail = new Box
-                    {
-                        RelativeSizeAxes = Axes.Y,
-                        X = 184,
-                        Width = 12,
-                        Colour = row_bg,
-                    },
+                    // The pick's kind, as a thin strip on the left edge.
                     new Circle
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        X = 7,
-                        Width = 4,
-                        Height = ROW_HEIGHT - 20,
-                        Colour = SmartPicksFormatting.GetKindColour(kind),
+                        X = 3,
+                        Width = 3,
+                        Height = ROW_HEIGHT - 26,
+                        Colour = kindColour,
                     },
-                    new GridContainer
+                    columns = new GridContainer
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Left = 22, Right = 18 },
-                        ColumnDimensions = new[]
+                        Padding = new MarginPadding
                         {
-                            new Dimension(),
-                            new Dimension(GridSizeMode.AutoSize),
+                            Left = SmartPickTableHeader.ROW_PADDING_LEFT,
+                            Right = SmartPickTableHeader.ROW_PADDING_RIGHT,
                         },
+                        RowDimensions = new[] { new Dimension() },
+                        ColumnDimensions = SmartPickTableHeader.CreateColumnDimensions(SmartPickTableHeader.ColumnTier.Full),
                         Content = new[]
                         {
-                            new Drawable[]
+                            cells = new Drawable[]
                             {
-                                new FillFlowContainer
+                                new Container
                                 {
-                                    Anchor = Anchor.CentreLeft,
-                                    Origin = Anchor.CentreLeft,
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Direction = FillDirection.Vertical,
-                                    Padding = new MarginPadding { Right = 12 },
-                                    Spacing = new Vector2(0, 5),
+                                    RelativeSizeAxes = Axes.Both,
                                     Children = new Drawable[]
                                     {
-                                        new TruncatingSpriteText
+                                        thumbnail = new Container
                                         {
-                                            RelativeSizeAxes = Axes.X,
-                                            Text = Pick.Title,
-                                            Font = OsuFont.GetFont(size: 18, weight: FontWeight.Bold),
-                                            Colour = Color4.White,
-                                            Shadow = true,
-                                        },
-                                        new GridContainer
-                                        {
-                                            RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                            ColumnDimensions = new[]
+                                            Anchor = Anchor.CentreLeft,
+                                            Origin = Anchor.CentreLeft,
+                                            Width = thumb_width,
+                                            Height = ROW_HEIGHT - 14,
+                                            Masking = true,
+                                            CornerRadius = 7,
+                                            Children = new Drawable[]
                                             {
-                                                new Dimension(GridSizeMode.AutoSize),
-                                                new Dimension(GridSizeMode.Absolute, 7),
-                                                new Dimension(),
-                                            },
-                                            Content = new[]
-                                            {
-                                                new Drawable[]
+                                                // Seen while the cover loads, and for sets without one.
+                                                new Box
                                                 {
-                                                    starPill = new StarPill(12),
-                                                    Empty(),
+                                                    RelativeSizeAxes = Axes.Both,
+                                                    Colour = ColourInfo.GradientHorizontal(kindColour.Opacity(0.35f), kindColour.Opacity(0.08f)),
+                                                },
+                                                new UpdateableOnlineBeatmapSetCover(BeatmapSetCoverType.Card, timeBeforeLoad: 0, timeBeforeUnload: 60_000)
+                                                {
+                                                    Anchor = Anchor.Centre,
+                                                    Origin = Anchor.Centre,
+                                                    RelativeSizeAxes = Axes.Both,
+                                                    Size = new Vector2(1.02f),
+                                                    OnlineInfo = SmartPicksFormatting.CreateCoverInfo(Pick.BeatmapSetId),
+                                                },
+                                            }
+                                        },
+                                        songText = new Container
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Padding = new MarginPadding { Left = thumb_width + thumb_gap, Right = 10 },
+                                            Child = new FillFlowContainer
+                                            {
+                                                Anchor = Anchor.CentreLeft,
+                                                Origin = Anchor.CentreLeft,
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Direction = FillDirection.Vertical,
+                                                Spacing = new Vector2(0, 3),
+                                                Children = new Drawable[]
+                                                {
                                                     new TruncatingSpriteText
                                                     {
-                                                        Anchor = Anchor.CentreLeft,
-                                                        Origin = Anchor.CentreLeft,
+                                                        RelativeSizeAxes = Axes.X,
+                                                        Text = Pick.Title,
+                                                        Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                                                        Colour = Color4.White,
+                                                    },
+                                                    new TruncatingSpriteText
+                                                    {
                                                         RelativeSizeAxes = Axes.X,
                                                         Text = $@"{Pick.Difficulty}  ·  {Pick.Artist}",
                                                         Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                                                         Colour = sub_colour,
-                                                        Shadow = true,
-                                                    }
+                                                    },
                                                 }
                                             }
-                                        }
+                                        },
                                     }
                                 },
-                                new FillFlowContainer
+                                starPill = new StarPill(12)
                                 {
                                     Anchor = Anchor.CentreRight,
                                     Origin = Anchor.CentreRight,
-                                    AutoSizeAxes = Axes.Both,
-                                    Direction = FillDirection.Vertical,
-                                    Spacing = new Vector2(0, 3),
-                                    Children = new Drawable[]
-                                    {
-                                        new OsuSpriteText
-                                        {
-                                            Anchor = Anchor.TopRight,
-                                            Origin = Anchor.TopRight,
-                                            Text = SmartPicksFormatting.FormatGain(Pick.EstimatedGain),
-                                            Font = OsuFont.GetFont(size: 21, weight: FontWeight.Bold),
-                                            Colour = mint_colour,
-                                        },
-                                        new OsuSpriteText
-                                        {
-                                            Anchor = Anchor.TopRight,
-                                            Origin = Anchor.TopRight,
-                                            Text = Pick.Reason,
-                                            Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
-                                            Colour = sub_colour,
-                                        }
-                                    }
-                                }
+                                },
+                                createValueText(SmartPicksFormatting.FormatLength(Pick.LengthSeconds), sub_colour),
+                                createValueText(Pick.BestScore > 0 ? SmartPicksFormatting.FormatGain(Pick.BestScore).TrimStart('+') : @"—", sub_colour),
+                                createValueText(SmartPicksFormatting.FormatGain(Pick.EstimatedGain), mint_colour, size: 18),
+                                gainPerMinuteText = createValueText(formatGainPerMinute(Pick), sub_colour),
                             }
                         }
                     },
-                    // Drawn on top so nested cover masking cannot break or seam the selection border.
+                    // Drawn on top so the cover's masking cannot break or seam the selection border.
                     selectionBorder = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
                         Masking = true,
-                        CornerRadius = 12,
+                        CornerRadius = 10,
                         BorderThickness = 2,
                         BorderColour = Color4.Transparent,
                         Alpha = 0,
@@ -252,6 +222,44 @@ namespace osu.Game.Screens.Select.SmartPicks
             };
 
             starPill.SetStars(Pick.Stars, colours);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            var tier = SmartPickTableHeader.GetTier(DrawWidth);
+
+            if (tier == appliedTier)
+                return;
+
+            appliedTier = tier;
+            columns.ColumnDimensions = SmartPickTableHeader.CreateColumnDimensions(tier);
+            SmartPickTableHeader.ApplyColumnVisibility(cells, tier);
+
+            float thumbWidth = tier == SmartPickTableHeader.ColumnTier.Narrow ? narrow_thumb_width : thumb_width;
+            thumbnail.Width = thumbWidth;
+            songText.Padding = new MarginPadding { Left = thumbWidth + thumb_gap, Right = 10 };
+        }
+
+        private static OsuSpriteText createValueText(string text, Color4 colour, float size = 15) => new OsuSpriteText
+        {
+            Anchor = Anchor.CentreRight,
+            Origin = Anchor.CentreRight,
+            Text = text,
+            Font = OsuFont.GetFont(size: size, weight: FontWeight.Bold),
+            Colour = colour,
+        };
+
+        /// <summary>
+        /// The gain per minute of play without the "/ min" suffix the column header already gives, or a dash when unknown.
+        /// </summary>
+        private static string formatGainPerMinute(APISmartPick pick)
+        {
+            if (pick.LengthSeconds <= 0 || pick.EstimatedGain <= 0)
+                return @"—";
+
+            return SmartPicksFormatting.FormatGain((long)Math.Round(pick.EstimatedGain * 60.0 / pick.LengthSeconds));
         }
 
         protected override void LoadComplete()
@@ -290,18 +298,16 @@ namespace osu.Game.Screens.Select.SmartPicks
                     : row_bg;
 
             backgroundBox.FadeColour(targetBg, duration, Easing.OutQuint);
-            coverFadeTail.FadeColour(targetBg, duration, Easing.OutQuint);
-            // A gradient can't be faded: set it, it follows the row's colour closely enough.
-            coverFade.Colour = ColourInfo.GradientHorizontal(targetBg.Opacity(0.68f), targetBg);
-            cardContainer.MoveToX(selected ? -8 : 0, duration, Easing.OutQuint);
+            // Gain per minute follows the accent, as the design's purple column.
+            gainPerMinuteText.Colour = Pick.LengthSeconds > 0 && Pick.EstimatedGain > 0 ? violet : sub_colour;
             selectionBorder.BorderColour = violet;
             selectionBorder.FadeTo(selected ? 1 : 0, duration, Easing.OutQuint);
             cardContainer.EdgeEffect = selected
                 ? new EdgeEffectParameters
                 {
                     Type = EdgeEffectType.Glow,
-                    Colour = violet.Opacity(0.25f),
-                    Radius = 16,
+                    Colour = violet.Opacity(0.2f),
+                    Radius = 10,
                 }
                 : default;
         }

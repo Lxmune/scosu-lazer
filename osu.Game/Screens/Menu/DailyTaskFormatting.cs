@@ -38,10 +38,13 @@ namespace osu.Game.Screens.Menu
                     return ScosuDailyStrings.FailThenPass;
 
                 case @"return_to_map":
-                    return ScosuDailyStrings.ReturnToMap(task.Param);
+                    return task.Param == 0 ? ScosuDailyStrings.ReplayMap : ScosuDailyStrings.ReturnToMap(task.Param);
 
                 case @"one_miss":
                     return ScosuDailyStrings.OneMiss;
+
+                case @"daily_challenge_pass":
+                    return ScosuDailyStrings.DailyChallengePass;
 
                 case @"daily_challenge_top":
                     return ScosuDailyStrings.DailyChallengeTop(task.Param);
@@ -71,7 +74,9 @@ namespace osu.Game.Screens.Menu
                     return ScosuDailyStrings.ComboAbove(task.Param.ToString(@"N0", CultureInfo.InvariantCulture));
 
                 case @"different_maps":
-                    return ScosuDailyStrings.DifferentMaps(task.Target);
+                    return task.Param == 0
+                        ? ScosuDailyStrings.DifferentMaps(task.Target)
+                        : ScosuDailyStrings.Variety(task.Target, (task.Param / 100.0).ToString(@"0.#", CultureInfo.InvariantCulture));
 
                 case @"long_map":
                     return ScosuDailyStrings.LongMap(Math.Round(task.Param / 60.0).ToString(CultureInfo.InvariantCulture));

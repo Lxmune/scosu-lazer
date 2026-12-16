@@ -196,6 +196,8 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.ShowScosuFirstRunSetup, true);
             SetDefault(OsuSetting.ScosuSeenWeeklyReport, string.Empty);
             SetDefault(OsuSetting.ScosuConfirmRetryQuit, true);
+            SetDefault(OsuSetting.CollectionSkipResults, false);
+            SetDefault(OsuSetting.CollectionNextDelay, 5, 0, 30);
             SetDefault(OsuSetting.ShowMobileDisclaimer, RuntimeInfo.IsMobile);
 
             SetDefault(OsuSetting.ScreenshotFormat, ScreenshotFormat.Jpg);
@@ -459,6 +461,8 @@ namespace osu.Game.Configuration
         /// scosu: after a minute of play, retrying or quitting (pause and fail menus, quick retry and quick exit) needs a second press.
         /// </summary>
         ScosuConfirmRetryQuit,
+        CollectionSkipResults,
+        CollectionNextDelay,
 
         ShowConvertedBeatmaps,
         Skin,

@@ -72,6 +72,8 @@ namespace osu.Game.Tests.NonVisual
             };
 
             Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 1, false), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M"));
+            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 1, false, 15), Is.EqualTo(@"2 OF 15 PICKS  ·  UP TO +0.13M"));
+            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 1, false, 2), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M"));
             Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 3, false), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M  ·  SET 3"));
             Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 1, true), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M  ·  FROM THE TOP"));
         }

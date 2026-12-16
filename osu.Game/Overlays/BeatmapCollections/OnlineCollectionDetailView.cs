@@ -1029,10 +1029,18 @@ namespace osu.Game.Overlays.BeatmapCollections
                 }.Select(createMetaCell).ToArray(),
             };
 
+            var tagRow = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Full,
+                Spacing = new Vector2(6, 4),
+            };
+
             if (detail.Tags is { Count: > 0 })
             {
                 foreach (var tag in detail.Tags.Take(5))
-                    metaRow.Add(createMetaCell(new OnlineCollectionTagChip(tag.Value)));
+                    tagRow.Add(new OnlineCollectionTagChip(tag.Value));
             }
 
             // Row 3: primary actions on the left, installed state and filter on the right.
@@ -1405,6 +1413,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     {
                                         titleRow,
                                         metaRow,
+                                        tagRow,
                                         nextPickContainer = new Container
                                         {
                                             RelativeSizeAxes = Axes.X,

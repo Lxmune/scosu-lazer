@@ -16,9 +16,12 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Platform;
 using osu.Framework.Threading;
 using osu.Framework.Utils;
+using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
+using osu.Game.Database;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -37,6 +40,7 @@ using osu.Game.Screens.Menu;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
+using Realms;
 
 namespace osu.Game.Screens.Select.SmartPicks
 {
@@ -86,6 +90,15 @@ namespace osu.Game.Screens.Select.SmartPicks
         public bool RetryAvailable => retryButton.Alpha > 0;
 
         /// <summary>
+        /// Whether saved picks are shown instead of recommendations.
+        /// </summary>
+        public bool ShowingSaved => showingSaved;
+
+        internal SmartPickFilterBar Filters => filters;
+
+        internal SmartPickLibrary Library => library;
+
+        /// <summary>
         /// Which set of picks is shown since the filter last changed: 1 at first, one more after each <see cref="Refresh"/>.
         /// </summary>
         public int RefreshRound { get; private set; } = 1;
@@ -119,6 +132,19 @@ namespace osu.Game.Screens.Select.SmartPicks
         private Container rulesetIconContainer = null!;
         private OsuSpriteText rulesetAndModsText = null!;
         private readonly Dictionary<SmartPicksCategory, CategoryTabButton> categoryButtons = new Dictionary<SmartPicksCategory, CategoryTabButton>();
+
+        private SmartPickLibrary library = null!;
+        private SmartPickFilterBar filters = null!;
+        private CategoryTabButton savedTab = null!;
+        private CategoryTabButton saveButton = null!;
+        private CategoryTabButton hideButton = null!;
+        private CategoryTabButton restoreButton = null!;
+        private bool showingSaved;
+        private IReadOnlyList<APISmartPick>? recommendations;
+        private OsuScrollContainer detailScroll = null!;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
 
         private GridContainer contentGrid = null!;
         private SmartPickDetailCard detailCard = null!;
@@ -162,8 +188,9 @@ namespace osu.Game.Screens.Select.SmartPicks
         }
 
         [BackgroundDependencyLoader]
-        private void load(TextureStore textures)
+        private void load(TextureStore textures, Storage storage)
         {
+            library = new SmartPickLibrary(storage);
             Header.Hide();
             Header.BypassAutoSizeAxes = Axes.Both;
 
@@ -219,7 +246,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                                 new Container
                                 {
                                     RelativeSizeAxes = Axes.Both,
-                                    Padding = new MarginPadding { Horizontal = 34, Bottom = 20 },
+                                    Padding = new MarginPadding { Horizontal = 28, Bottom = 10 },
                                     Children = new Drawable[]
                                     {
                                         contentGrid = new GridContainer
@@ -228,87 +255,14 @@ namespace osu.Game.Screens.Select.SmartPicks
                                             Alpha = 0,
                                             ColumnDimensions = new[]
                                             {
-                                                new Dimension(GridSizeMode.Relative, 0.42f),
-                                                new Dimension(GridSizeMode.Relative, 0.03f),
-                                                new Dimension(GridSizeMode.Relative, 0.55f),
+                                                new Dimension(GridSizeMode.Relative, 0.66f),
+                                                new Dimension(GridSizeMode.Absolute, 14),
+                                                new Dimension(),
                                             },
                                             Content = new[]
                                             {
-                                                new Drawable[]
-                                                {
-                                                    new OsuScrollContainer
-                                                    {
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        ScrollbarVisible = false,
-                                                        // Room for the card's shadow.
-                                                        Padding = new MarginPadding { Top = 2 },
-                                                        Child = new Container
-                                                        {
-                                                            RelativeSizeAxes = Axes.X,
-                                                            AutoSizeAxes = Axes.Y,
-                                                            Padding = new MarginPadding { Bottom = 24 },
-                                                            Child = detailCard = new SmartPickDetailCard(),
-                                                        }
-                                                    },
-                                                    Empty(),
-                                                    new GridContainer
-                                                    {
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        RowDimensions = new[]
-                                                        {
-                                                            new Dimension(GridSizeMode.AutoSize),
-                                                            new Dimension(GridSizeMode.Distributed),
-                                                        },
-                                                        Content = new[]
-                                                        {
-                                                            new Drawable[]
-                                                            {
-                                                                new Container
-                                                                {
-                                                                    RelativeSizeAxes = Axes.X,
-                                                                    AutoSizeAxes = Axes.Y,
-                                                                    Padding = new MarginPadding { Left = 14, Right = 18, Bottom = 4, Top = 2 },
-                                                                    Children = new Drawable[]
-                                                                    {
-                                                                        picksCountLabel = new OsuSpriteText
-                                                                        {
-                                                                            Anchor = Anchor.CentreLeft,
-                                                                            Origin = Anchor.CentreLeft,
-                                                                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
-                                                                            Colour = label_colour,
-                                                                            Spacing = new Vector2(1.4f, 0),
-                                                                        },
-                                                                        new OsuSpriteText
-                                                                        {
-                                                                            Anchor = Anchor.CentreRight,
-                                                                            Origin = Anchor.CentreRight,
-                                                                            Text = @"EST. GAIN",
-                                                                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
-                                                                            Colour = label_colour,
-                                                                            Spacing = new Vector2(1.4f, 0),
-                                                                        }
-                                                                    }
-                                                                }
-                                                            },
-                                                            new Drawable[]
-                                                            {
-                                                                rowsScroll = new OsuScrollContainer
-                                                                {
-                                                                    RelativeSizeAxes = Axes.Both,
-                                                                    Child = rowsFlow = new FillFlowContainer<SmartPickRow>
-                                                                    {
-                                                                        RelativeSizeAxes = Axes.X,
-                                                                        AutoSizeAxes = Axes.Y,
-                                                                        Direction = FillDirection.Vertical,
-                                                                        Padding = new MarginPadding { Left = 20, Right = 18, Top = 10, Bottom = 12 },
-                                                                        Spacing = new Vector2(0, 8),
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                                new[] { createTable(), Empty(), createDetail() },
+                                            },
                                         },
                                         statusContainer = createStatusContainer(),
                                     }
@@ -416,29 +370,130 @@ namespace osu.Game.Screens.Select.SmartPicks
             }
         };
 
+        private Drawable createTable() => new GridContainer
+        {
+            RelativeSizeAxes = Axes.Both,
+            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize), new Dimension() },
+            Content = new[]
+            {
+                new Drawable[]
+                {
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Padding = new MarginPadding { Left = 6, Right = 12 },
+                        Child = new SmartPickTableHeader(),
+                    },
+                },
+                new Drawable[]
+                {
+                    rowsScroll = new OsuScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = rowsFlow = new FillFlowContainer<SmartPickRow>
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Padding = new MarginPadding { Left = 6, Right = 12, Top = 4, Bottom = 8 },
+                            Spacing = new Vector2(0, 5),
+                        },
+                    },
+                },
+            },
+        };
+
+        private Drawable createDetail() => new GridContainer
+        {
+            RelativeSizeAxes = Axes.Both,
+            RowDimensions = new[] { new Dimension(GridSizeMode.Absolute, 34), new Dimension() },
+            Content = new[]
+            {
+                new Drawable[]
+                {
+                    picksCountLabel = new TruncatingSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        RelativeSizeAxes = Axes.X,
+                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
+                        Colour = label_colour,
+                        Spacing = new Vector2(1, 0),
+                    },
+                },
+                new Drawable[]
+                {
+                    detailScroll = new OsuScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = new Container
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Padding = new MarginPadding { Right = 8, Bottom = 12 },
+                            Child = detailCard = new SmartPickDetailCard(),
+                        },
+                    },
+                },
+            },
+        };
+
         private Drawable createFilterBar()
         {
-            var flow = new FillFlowContainer
+            var tabs = new FillFlowContainer
             {
-                RelativeSizeAxes = Axes.X,
-                AutoSizeAxes = Axes.Y,
+                AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Horizontal,
-                Padding = new MarginPadding { Horizontal = 38, Vertical = 12 },
-                Spacing = new Vector2(10, 0),
+                Spacing = new Vector2(8, 0),
             };
 
             foreach (var category in all_categories)
             {
-                var button = new CategoryTabButton(category)
+                var button = new CategoryTabButton(category.ToDisplayLabel())
                 {
                     Action = () => SelectCategory(category),
                 };
-
                 categoryButtons[category] = button;
-                flow.Add(button);
+                tabs.Add(button);
             }
 
-            return flow;
+            tabs.Add(savedTab = new CategoryTabButton(@"Saved") { Action = ShowSaved });
+            return new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Padding = new MarginPadding { Horizontal = 34, Top = 10, Bottom = 4 },
+                Spacing = new Vector2(0, 8),
+                Children = new Drawable[]
+                {
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        Height = 36,
+                        Children = new Drawable[]
+                        {
+                            tabs,
+                            new FillFlowContainer
+                            {
+                                Anchor = Anchor.TopRight,
+                                Origin = Anchor.TopRight,
+                                AutoSizeAxes = Axes.Both,
+                                Direction = FillDirection.Horizontal,
+                                Spacing = new Vector2(8, 0),
+                                Children = new Drawable[]
+                                {
+                                    restoreButton = new CategoryTabButton(@"Restore hidden") { Action = RestoreHidden, Alpha = 0 },
+                                    hideButton = new CategoryTabButton(@"Hide map") { Action = HideSelected, Alpha = 0 },
+                                    saveButton = new CategoryTabButton(@"Save map") { Action = ToggleSavedSelected, Alpha = 0 },
+                                },
+                            },
+                        },
+                    },
+                    filters = new SmartPickFilterBar { Changed = () => applyFilters() },
+                },
+            };
         }
 
         private Container createStatusContainer() => new Container
@@ -564,9 +619,10 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         public void SelectCategory(SmartPicksCategory category)
         {
-            if (CurrentCategory == category)
+            if (!showingSaved && CurrentCategory == category)
                 return;
 
+            showingSaved = false;
             CurrentCategory = category;
             updateCategoryButtons();
 
@@ -590,7 +646,9 @@ namespace osu.Game.Screens.Select.SmartPicks
             hasSelection.Value = true;
 
             var pick = currentPicks[selectedIndex];
+            detailScroll.ScrollToStart(false);
             detailCard.SetPick(pick);
+            updateActions();
             ambientCover.OnlineInfo = SmartPicksFormatting.CreateCoverInfo(pick.BeatmapSetId);
 
             for (int i = 0; i < rowsFlow.Count; i++)
@@ -730,7 +788,9 @@ namespace osu.Game.Screens.Select.SmartPicks
         private void updateCategoryButtons()
         {
             foreach (var (category, button) in categoryButtons)
-                button.Active = category == CurrentCategory;
+                button.Active = !showingSaved && category == CurrentCategory;
+
+            savedTab.Active = showingSaved;
         }
 
         private void onApiStateChanged()
@@ -774,11 +834,23 @@ namespace osu.Game.Screens.Select.SmartPicks
             // Settings that differ from their defaults are sent too, so a custom speed or Difficulty Adjust is estimated
             // as set (and a different setting is a different request).
             var request = new GetSmartPicksRequest(rulesetShortName, CurrentCategory, SmartPicksFormatting.ExtractApiMods(Mods.Value));
-            var key = new RequestKey(rulesetShortName, CurrentCategory, request.ModsQueryParameter ?? string.Empty);
+            var key = new RequestKey(api.SessionIdentifier, api.LocalUser.Value.Id, rulesetShortName, CurrentCategory, request.ModsQueryParameter ?? string.Empty);
+            library.SetScope(key.UserId, key.Ruleset, key.Mods);
+
+            if (showingSaved)
+            {
+                applyFilters();
+                return;
+            }
+
             string cooldownKey = $@"{api.SessionIdentifier}:{api.LocalUser.Value.Id}:{rulesetShortName}:{CurrentCategory}:{request.ModsQueryParameter ?? string.Empty}";
 
             if (!force && (lastCompletedKey == key || inFlightKey == key))
+            {
+                if (recommendations != null)
+                    applyFilters();
                 return;
+            }
 
             if (!force && (api.State.Value == APIState.Failing || cooldownTracker.IsInCooldown(cooldownKey, out _)))
             {
@@ -849,7 +921,9 @@ namespace osu.Game.Screens.Select.SmartPicks
                     return;
                 }
 
-                applyPicks(picks);
+                recommendations = picks;
+                library.Update(picks);
+                applyFilters();
             });
 
             request.Failure += e => Schedule(() =>
@@ -894,6 +968,14 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         private void clearPicks()
         {
+            recommendations = null;
+            lastCompletedKey = null;
+            resetRows();
+            updateActions();
+        }
+
+        private void resetRows()
+        {
             currentPicks = Array.Empty<APISmartPick>();
             selectedIndex = -1;
             hasSelection.Value = false;
@@ -904,11 +986,106 @@ namespace osu.Game.Screens.Select.SmartPicks
             contentGrid.FadeOut(120, Easing.OutQuint);
         }
 
-        private void applyPicks(IReadOnlyList<APISmartPick> picks)
+        /// <summary>
+        /// Shows the picks saved for the current account, ruleset and mods instead of recommendations.
+        /// </summary>
+        public void ShowSaved()
         {
+            if (showingSaved)
+                return;
+
+            cancelActiveRequest();
+            showingSaved = true;
+            updateCategoryButtons();
+            fetchIfNeeded(force: false);
+        }
+
+        /// <summary>
+        /// Saves the selected pick, or removes it from the saved picks.
+        /// </summary>
+        public void ToggleSavedSelected()
+        {
+            if (SelectedPick == null)
+                return;
+
+            library.ToggleSaved(SelectedPick);
+            if (showingSaved)
+                applyFilters();
+            else
+                updateActions();
+        }
+
+        /// <summary>
+        /// Leaves the selected pick out of recommendations until hidden picks are restored.
+        /// </summary>
+        public void HideSelected()
+        {
+            if (SelectedPick == null || showingSaved)
+                return;
+
+            library.Hide(SelectedPick.BeatmapId);
+            applyFilters();
+        }
+
+        public void RestoreHidden()
+        {
+            library.ClearHidden();
+            applyFilters();
+        }
+
+        private void updateActions()
+        {
+            bool available = api.IsLoggedIn && api.Endpoints.RanksByStableScore && (recommendations != null || showingSaved);
+            int hidden = available ? library.HiddenCount : 0;
+            restoreButton.Alpha = !showingSaved && hidden > 0 ? 1 : 0;
+            restoreButton.Title = $@"Restore hidden ({hidden})";
+            hideButton.Alpha = !showingSaved && SelectedPick != null ? 1 : 0;
+            saveButton.Alpha = SelectedPick != null ? 1 : 0;
+            saveButton.Active = SelectedPick != null && library.IsSaved(SelectedPick.BeatmapId);
+            saveButton.Title = saveButton.Active ? @"Unsave" : @"Save map";
+            savedTab.Title = available ? $@"Saved ({library.Saved.Count})" : @"Saved";
+        }
+
+        private void applyFilters()
+        {
+            if ((!showingSaved && recommendations == null) || !api.IsLoggedIn || !api.Endpoints.RanksByStableScore)
+                return;
+
+            var source = showingSaved ? library.Saved : recommendations!.Where(p => !library.IsHidden(p.BeatmapId)).ToArray();
+            HashSet<int>? installed = null;
+            bool isInstalled(int id)
+            {
+                installed ??= realm.Run(r => r.All<BeatmapInfo>()
+                    .Filter(string.Join(@" OR ", source.Select(p => $@"(OnlineID == {p.BeatmapId})")))
+                    .AsEnumerable()
+                    .Where(b => !b.Hidden && b.BeatmapSet?.DeletePending == false)
+                    .Select(b => b.OnlineID)
+                    .ToHashSet());
+                return installed.Contains(id);
+            }
+
+            var picks = filters.Apply(source, isInstalled);
+            int previousId = SelectedPick?.BeatmapId ?? -1;
+            int previousIndex = selectedIndex;
+            if (picks.Count == 0)
+            {
+                resetRows();
+                canRefresh.Value = !showingSaved;
+                updateActions();
+                if (showingSaved && source.Count == 0)
+                    showStatus(FontAwesome.Solid.Star, @"No saved picks yet", @"Save a map to keep it here for this ruleset and mod combination.", false);
+                else if (source.Count == 0)
+                    showStatus(FontAwesome.Solid.Search, @"All picks hidden", @"Restore hidden maps or refresh for a new set.", false);
+                else
+                    showStatus(FontAwesome.Solid.Search, @"No matches in this set", showingSaved ? @"Reset the filters to see all saved maps." : @"Reset filters or refresh for a new set.", false);
+                return;
+            }
+
             currentPicks = picks;
-            canRefresh.Value = true;
-            picksCountLabel.Text = SmartPicksFormatting.FormatPicksHeader(picks, RefreshRound, StartedOver);
+            canRefresh.Value = !showingSaved;
+            picksCountLabel.Text = showingSaved
+                ? $@"{(source.Count > picks.Count ? $@"{picks.Count} OF " : string.Empty)}{SmartPicksFormatting.FormatPicksCount(source.Count)}  ·  SAVED ESTIMATES"
+                : SmartPicksFormatting.FormatPicksHeader(picks, RefreshRound, StartedOver, source.Count);
 
             rowsFlow.Clear();
 
@@ -933,7 +1110,8 @@ namespace osu.Game.Screens.Select.SmartPicks
             contentGrid.FadeIn(180, Easing.OutQuint);
             rowsScroll.ScrollToStart(false);
 
-            SelectIndex(0);
+            int retained = rowsFlow.ToList().FindIndex(row => row.Pick.BeatmapId == previousId);
+            SelectIndex(retained >= 0 ? retained : Math.Clamp(previousIndex, 0, picks.Count - 1));
         }
 
         private void showLoading()
@@ -965,11 +1143,21 @@ namespace osu.Game.Screens.Select.SmartPicks
             base.Dispose(isDisposing);
         }
 
-        private readonly record struct RequestKey(string Ruleset, SmartPicksCategory Category, string Mods);
+        private readonly record struct RequestKey(Guid Session, int UserId, string Ruleset, SmartPicksCategory Category, string Mods);
 
         private partial class CategoryTabButton : OsuClickableContainer
         {
-            public SmartPicksCategory Category { get; }
+            private string title;
+
+            public string Title
+            {
+                set
+                {
+                    title = value;
+                    if (label != null)
+                        label.Text = value;
+                }
+            }
 
             private bool active;
 
@@ -992,11 +1180,11 @@ namespace osu.Game.Screens.Select.SmartPicks
             private OsuSpriteText label = null!;
             private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
-            public CategoryTabButton(SmartPicksCategory category)
+            public CategoryTabButton(string title)
             {
-                Category = category;
+                this.title = title;
                 AutoSizeAxes = Axes.X;
-                Height = 40;
+                Height = 36;
             }
 
             [BackgroundDependencyLoader]
@@ -1022,12 +1210,12 @@ namespace osu.Game.Screens.Select.SmartPicks
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
                             Shear = -OsuGame.SHEAR,
-                            Padding = new MarginPadding { Horizontal = 20 },
+                            Padding = new MarginPadding { Horizontal = 15 },
                             Child = label = new OsuSpriteText
                             {
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
-                                Text = Category.ToDisplayLabel(),
+                                Text = title,
                                 Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
                             }
                         }

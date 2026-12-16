@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
@@ -39,6 +40,21 @@ namespace osu.Game.Overlays.BeatmapCollections
         internal bool IsDynamic { get; init; }
         internal bool HasEvaluatedCount { get; init; }
 
+        /// <summary>
+        /// A dynamic collection's rules, shown as chips in place of the description.
+        /// </summary>
+        internal IReadOnlyList<DynamicRuleChip>? RuleChips { get; init; }
+
+        /// <summary>
+        /// When a dynamic collection's rules last changed ("Updated 2h ago").
+        /// </summary>
+        internal string? UpdatedText { get; init; }
+
+        /// <summary>
+        /// Opens a dynamic collection's rules straight away, from a button on the card.
+        /// </summary>
+        internal Action<APIBeatmapCollection>? EditRules { get; init; }
+
         public readonly BindableBool Selected = new BindableBool();
 
         public Action<APIBeatmapCollection>? Open { get; init; }
@@ -61,7 +77,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             InstalledCount = installedCount;
 
             RelativeSizeAxes = Axes.X;
-            Height = HEIGHT;
+            Height = HEIGHT + (Collection.Tags is { Count: > 0 } ? 16 : 0);
         }
 
         public void UpdateFavourite(bool isFavourite, int favouriteCount, bool pending = false)
@@ -121,6 +137,18 @@ namespace osu.Game.Overlays.BeatmapCollections
                 });
             }
 
+            if (EditRules != null)
+            {
+                rightActions.Add(new IconButton
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Icon = FontAwesome.Solid.SlidersH,
+                    TooltipText = @"Edit rules",
+                    Action = () => EditRules(Collection),
+                });
+            }
+
             rightActions.Add(IsDynamic
                 ? CreateAutoUpdatingBadge(colourProvider)
                 : CreatePrivacyBadge(Collection.IsPublic, colourProvider));
@@ -159,8 +187,32 @@ namespace osu.Game.Overlays.BeatmapCollections
                 statsFlow.Add(createSeparator());
                 statsFlow.Add(createBeatmapCountText());
             }
-            else if (HasEvaluatedCount)
-                statsFlow.Add(createBeatmapCountText());
+            else
+            {
+                statsFlow.Add(HasEvaluatedCount
+                    ? createBeatmapCountText()
+                    : new OsuSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Text = @"Open to see matches",
+                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                        Colour = colourProvider.Content2,
+                    });
+
+                if (!string.IsNullOrEmpty(UpdatedText))
+                {
+                    statsFlow.Add(createSeparator());
+                    statsFlow.Add(new OsuSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Text = UpdatedText,
+                        Font = OsuFont.GetFont(size: 13),
+                        Colour = colourProvider.Content2,
+                    });
+                }
+            }
 
             if (Collection.BeatmapCount > 0)
             {
@@ -226,13 +278,20 @@ namespace osu.Game.Overlays.BeatmapCollections
                 }
             }
 
+            var tags = new FillFlowContainer
+            {
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(5, 0),
+            };
+
             if (Collection.Tags is { Count: > 0 })
             {
                 int added = 0;
                 foreach (var tag in Collection.Tags)
                 {
                     if (added++ >= 2) break;
-                    statsFlow.Add(new Container
+                    tags.Add(new Container
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
@@ -281,7 +340,25 @@ namespace osu.Game.Overlays.BeatmapCollections
                 },
             };
 
-            if (!string.IsNullOrWhiteSpace(Collection.Description))
+            if (tags.Count > 0)
+                metadataFlow.Add(new Container { RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y, Masking = true, Child = tags });
+
+            if (RuleChips is { Count: > 0 })
+            {
+                var chipsFlow = new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(4, 0),
+                    Margin = new MarginPadding { Top = 2 },
+                };
+
+                foreach (var chip in RuleChips)
+                    chipsFlow.Add(createRuleChip(chip));
+
+                metadataFlow.Add(new Container { Name = @"rule chips", RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y, Masking = true, Child = chipsFlow });
+            }
+            else if (!string.IsNullOrWhiteSpace(Collection.Description))
             {
                 metadataFlow.Add(new TruncatingSpriteText
                 {
@@ -397,6 +474,38 @@ namespace osu.Game.Overlays.BeatmapCollections
                 },
             };
         }
+
+        /// <summary>
+        /// The colour of a kind of rule, so rules of a kind read alike across cards.
+        /// </summary>
+        public static Color4 RuleChipColour(DynamicRuleChipKind kind, OverlayColourProvider colourProvider) => kind switch
+        {
+            DynamicRuleChipKind.Ruleset => colourProvider.Highlight1,
+            DynamicRuleChipKind.Stars => Color4Extensions.FromHex(@"ffd966"),
+            DynamicRuleChipKind.Score => OnlineCollectionFilterEngine.MINT_GAIN_COLOUR,
+            DynamicRuleChipKind.Timing => Color4Extensions.FromHex(@"7dd3fc"),
+            _ => colourProvider.Content1,
+        };
+
+        private Drawable createRuleChip(DynamicRuleChip chip) => new Container
+        {
+            Anchor = Anchor.CentreLeft,
+            Origin = Anchor.CentreLeft,
+            AutoSizeAxes = Axes.Both,
+            Masking = true,
+            CornerRadius = 4,
+            Children = new Drawable[]
+            {
+                new Box { RelativeSizeAxes = Axes.Both, Colour = colourProvider.Background3 },
+                new OsuSpriteText
+                {
+                    Margin = new MarginPadding { Horizontal = 6, Vertical = 1.5f },
+                    Text = chip.Label,
+                    Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                    Colour = RuleChipColour(chip.Kind, colourProvider),
+                },
+            },
+        };
 
         private Drawable createSeparator() => new OsuSpriteText
         {

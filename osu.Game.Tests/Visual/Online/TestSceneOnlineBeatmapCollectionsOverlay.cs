@@ -207,6 +207,24 @@ namespace osu.Game.Tests.Visual.Online
         }
 
         [Test]
+        public void TestSearchMyCollections()
+        {
+            string query = string.Empty;
+            AddStep("configure search", () => customHandler = request =>
+            {
+                if (request is not GetMyBeatmapCollectionsRequest mine)
+                    return false;
+
+                query = mine.Query;
+                mine.TriggerSuccess(new APIBeatmapCollectionList());
+                return true;
+            });
+            AddStep("open mine", () => overlay.ShowMine());
+            AddStep("search", () => overlay.SetSearchQuery("secret"));
+            AddUntilStep("owner query sent", () => query, () => Is.EqualTo("secret"));
+        }
+
+        [Test]
         public void TestCreatePrivateByDefaultEditShareAndDelete()
         {
             long myId = 0;

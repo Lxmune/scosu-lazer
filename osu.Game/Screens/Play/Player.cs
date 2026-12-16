@@ -61,6 +61,10 @@ namespace osu.Game.Screens.Play
         /// </summary>
         public event Action OnShowingResults;
 
+        // Collection sessions may continue directly, but only after score import and submission.
+        internal Action<ScoreInfo> ScoreReady { get; set; }
+        internal bool SkipResultsScreen { get; set; }
+
         protected override bool PlayExitSound => !isRestarting;
 
         protected override UserActivity InitialActivity => new UserActivity.InSoloGame(Beatmap.Value.BeatmapInfo, Ruleset.Value);
@@ -877,7 +881,7 @@ namespace osu.Game.Screens.Play
 
             // If the current beatmap has a storyboard, this method will be called again on storyboard completion.
             // Alternatively, the user may press the outro skip button, forcing immediate display of the results screen.
-            if (storyboardStillRunning)
+            if (storyboardStillRunning && !SkipResultsScreen)
             {
                 skipOutroOverlay.Show();
                 return;
@@ -902,7 +906,7 @@ namespace osu.Game.Screens.Play
             // is no chance that a user could return to the (already completed) Player instance from a child screen.
             ValidForResume = false;
 
-            double delay = withDelay ? RESULTS_DISPLAY_DELAY : 0;
+            double delay = withDelay && !SkipResultsScreen ? RESULTS_DISPLAY_DELAY : 0;
 
             resultsDisplayDelegate?.Cancel();
             resultsDisplayDelegate = new ScheduledDelegate(() =>
@@ -931,7 +935,12 @@ namespace osu.Game.Screens.Play
                     return;
 
                 OnShowingResults?.Invoke();
-                this.Push(CreateResults(prepareScoreForDisplayTask.GetResultSafely()));
+                var result = prepareScoreForDisplayTask.GetResultSafely();
+                ScoreReady?.Invoke(result);
+                if (SkipResultsScreen)
+                    this.Exit();
+                else
+                    this.Push(CreateResults(result));
             }, Time.Current + delay, 50);
 
             Scheduler.Add(resultsDisplayDelegate);

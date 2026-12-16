@@ -86,11 +86,12 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         /// <summary>
         /// The list's header: "15 PICKS  ·  UP TO +1.2M", then "SET 2" after a refresh, or "FROM THE TOP" once a refresh
-        /// has run out of new picks and started again.
+        /// has run out of new picks and started again. When filters leave picks out, the count reads "4 OF 15 PICKS".
         /// </summary>
-        public static string FormatPicksHeader(IReadOnlyList<APISmartPick> picks, int round, bool startedOver)
+        public static string FormatPicksHeader(IReadOnlyList<APISmartPick> picks, int round, bool startedOver, int? total = null)
         {
-            string header = $@"{FormatPicksCount(picks.Count)}  ·  {FormatTotalGain(picks).ToUpperInvariant()}";
+            string count = total > picks.Count ? $@"{picks.Count} OF {FormatPicksCount(total.Value)}" : FormatPicksCount(picks.Count);
+            string header = $@"{count}  ·  {FormatTotalGain(picks).ToUpperInvariant()}";
 
             if (startedOver)
                 return $@"{header}  ·  FROM THE TOP";

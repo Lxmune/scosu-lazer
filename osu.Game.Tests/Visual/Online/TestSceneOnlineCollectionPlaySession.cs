@@ -17,6 +17,7 @@ using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Taiko;
 using osu.Game.Rulesets.Taiko.Mods;
+using osu.Game.Scoring;
 using osu.Game.Screens;
 using osu.Game.Screens.Play;
 using osu.Game.Tests.Resources;
@@ -100,11 +101,11 @@ namespace osu.Game.Tests.Visual.Online
             Ruleset = "osu",
         };
 
-        private void startSession(IEnumerable<long> ids, OnlineCollectionPlayOrder order = OnlineCollectionPlayOrder.Sequential, bool realGameplay = false)
+        private void startSession(IEnumerable<long> ids, OnlineCollectionPlayOrder order = OnlineCollectionPlayOrder.Sequential, bool realGameplay = false, double delay = 300)
         {
             AddStep("start session", () =>
             {
-                session = new TestSession(new OnlineCollectionPlayQueue("Warmups", ids.Select(map), order), realGameplay) { AutoContinueDelay = 300 };
+                session = new TestSession(new OnlineCollectionPlayQueue("Warmups", ids.Select(map), order), realGameplay) { AutoContinueDelay = delay };
                 baseScreen.Push(session);
             });
         }
@@ -145,6 +146,54 @@ namespace osu.Game.Tests.Visual.Online
             AddAssert("three played, one skipped", () => (session.Queue.PlayedCount, session.Queue.Skipped.Count), () => Is.EqualTo((3, 1)));
 
             AddStep("press enter (done)", () => InputManager.Key(Key.Enter));
+            AddUntilStep("back where it started", () => baseScreen.IsCurrentScreen());
+        }
+
+        [Test]
+        public void TestImmediateAdvanceAndCollectionResults()
+        {
+            startSession(new[] { L0, L1 }, delay: 0);
+            waitForFake(L0);
+            AddStep("clear first", () => currentFake!.Finish(true));
+            waitForFake(L1);
+            AddStep("clear second", () => currentFake!.Finish(true));
+            AddUntilStep("collection results", () => session.IsCurrentScreen() && session.Queue.IsFinished);
+            AddAssert("both scores included", () => session.Results.Total, () => Is.EqualTo(2000));
+            AddUntilStep("results shown", () => session.ShowingResults && session.ResultsView?.IsLoaded == true);
+            AddAssert("both maps cleared in the list", () => session.ResultsView!.Entries.Select(e => e.Outcome),
+                () => Is.EqualTo(new[] { CollectionMapOutcome.Cleared, CollectionMapOutcome.Cleared }));
+            AddAssert("a row per map", () => session.ResultsView!.ChildrenOfType<CollectionResultsView.ResultRow>().Count(), () => Is.EqualTo(2));
+            AddStep("done", () => session.Stop());
+            AddUntilStep("returned", () => baseScreen.IsCurrentScreen());
+        }
+
+        [Test]
+        public void TestStoppingEarlyShowsResultsThenRetriesUncleared()
+        {
+            startSession(new[] { L0, 99999, L1, L2 });
+            waitForFake(L0);
+            AddStep("clear first", () => currentFake!.Finish(true));
+            waitForFake(L1);
+            AddStep("fail second", () => currentFake!.Finish(false));
+            AddUntilStep("interstitial", () => session.IsCurrentScreen() && session.AwaitingNext);
+
+            AddStep("press escape (stop)", () => InputManager.Key(Key.Escape));
+            AddUntilStep("results instead of leaving", () => session.IsCurrentScreen() && session.ShowingResults);
+            AddAssert("every map has its outcome", () => session.ResultsView!.Entries.Select(e => e.Outcome), () => Is.EqualTo(new[]
+            {
+                CollectionMapOutcome.Cleared, CollectionMapOutcome.Skipped, CollectionMapOutcome.NotCleared, CollectionMapOutcome.NotReached,
+            }));
+            AddAssert("nothing more plays", () =>
+            {
+                session.PlayNext();
+                return session.IsCurrentScreen();
+            });
+
+            AddStep("retry uncleared", () => session.Restart(new[] { session.Queue.Items[2] }, OnlineCollectionPlayOrder.Sequential));
+            AddUntilStep("new session plays the failed map", () => currentFake?.PlayedOnlineId == L1 && currentFake.Session != session);
+            AddStep("clear it", () => currentFake!.Finish(true));
+            AddUntilStep("new session's results", () => Stack.CurrentScreen is TestSession s && s != session && s.ShowingResults);
+            AddStep("done", () => InputManager.Key(Key.Escape));
             AddUntilStep("back where it started", () => baseScreen.IsCurrentScreen());
         }
 
@@ -260,6 +309,9 @@ namespace osu.Game.Tests.Visual.Online
 
             protected override Player CreatePlayer() => new TestPlayer(allowPause: false, showResults: false);
 
+            protected override OnlineCollectionPlaySessionScreen CreateSession(OnlineCollectionPlayQueue queue)
+                => new TestSession(queue, realGameplay) { AutoContinueDelay = AutoContinueDelay };
+
             protected override void StartGameplay(BeatmapInfo beatmapInfo)
             {
                 GameplayStarts++;
@@ -273,7 +325,11 @@ namespace osu.Game.Tests.Visual.Online
                 this.Push(new FakeGameplay(this));
             }
 
-            public void Completed() => MarkLastPlayCompleted();
+            public void Completed()
+            {
+                Results.Record(Queue.Current!, new ScoreInfo { TotalScore = 1000, Accuracy = 0.95 });
+                MarkLastPlayCompleted();
+            }
         }
 
         /// <summary>
@@ -282,6 +338,8 @@ namespace osu.Game.Tests.Visual.Online
         private partial class FakeGameplay : OsuScreen
         {
             private readonly TestSession session;
+
+            public TestSession Session => session;
 
             public long PlayedOnlineId { get; private set; }
 

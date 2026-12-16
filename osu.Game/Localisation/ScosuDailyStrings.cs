@@ -63,6 +63,21 @@ namespace osu.Game.Localisation
         public static LocalisableString FailThenPass => new TranslatableString(getKey(@"fail_then_pass"), @"Fail a map, then pass it");
 
         /// <summary>
+        /// "Pass a map you've played before"
+        /// </summary>
+        public static LocalisableString ReplayMap => new TranslatableString(getKey(@"replay_map"), @"Pass a map you've played before");
+
+        /// <summary>
+        /// "Pass today's Daily Challenge"
+        /// </summary>
+        public static LocalisableString DailyChallengePass => new TranslatableString(getKey(@"daily_challenge_pass"), @"Pass today's Daily Challenge");
+
+        /// <summary>
+        /// "Pass {0} different maps ({1}★+, 1:20+ after mods)"
+        /// </summary>
+        public static LocalisableString Variety(long count, string stars) => new TranslatableString(getKey(@"variety"), @"Pass {0} different maps ({1}★+, 1:20+ after mods)", count, stars);
+
+        /// <summary>
         /// "Pass a map unplayed for {0}+ days"
         /// </summary>
         public static LocalisableString ReturnToMap(long days) => new TranslatableString(getKey(@"return_to_map"), @"Pass a map unplayed for {0}+ days", days);

@@ -21,6 +21,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Online.API;
@@ -639,7 +640,7 @@ namespace osu.Game.Tests.Visual.Online
             {
                 dropdown<OnlineCollectionLeaderboardPanel.ToolbarDropdown<OnlineCollectionLeaderboardPanel.LeaderboardMetric>>(),
                 dropdown<OnlineCollectionSegmentedToggle>(),
-                dropdown<OnlineCollectionLeaderboardPanel.ToolbarDropdown<OnlineCollectionLeaderboardPanel.LeaderboardMods>>(),
+                dropdown<CollectionModButton>(),
             }.Select(d => (int)d.ScreenSpaceDrawQuad.TopLeft.Y).Distinct().Count() == 1);
 
             AddStep("rank by accuracy", () => dropdown<OnlineCollectionLeaderboardPanel.ToolbarDropdown<OnlineCollectionLeaderboardPanel.LeaderboardMetric>>()
@@ -649,12 +650,30 @@ namespace osu.Game.Tests.Visual.Online
             click(() => leaderboard.ChildrenOfType<CollectionPillButton>().Single(p => p.ChildrenOfType<SpriteText>().First().Text.ToString() == "Friends"));
             AddUntilStep("asked for friends", () => asked("scope", "friends"));
 
-            // A real click through the menu: it has to draw over the list and take the input.
-            click(() => dropdown<OnlineCollectionLeaderboardPanel.ToolbarDropdown<OnlineCollectionLeaderboardPanel.LeaderboardMods>>().ChildrenOfType<DropdownHeader>().Single());
-            AddWaitStep("menu opens", 3);
-            AddUntilStep("last item inside the view", () => view.ScreenSpaceDrawQuad.AABBFloat.Contains(modItem("HDDT").ScreenSpaceDrawQuad.Centre));
-            click(() => modItem("HDDT"));
-            AddUntilStep("asked for HDDT", () => asked("mods", "HD,DT"));
+            // Real clicks through the picker: it has to draw over the list and take the input.
+            click(() => dropdown<CollectionModButton>());
+            AddUntilStep("picker open", () => leaderboard.ModPickerOpen);
+            AddUntilStep("picker inside the view", () => view.ScreenSpaceDrawQuad.AABBFloat.Contains(modChip("DT").ScreenSpaceDrawQuad.Centre));
+            click(() => modChip("HD"));
+            AddUntilStep("asked for HD", () => asked("mods", "HD"));
+            click(() => modChip("DT"));
+            AddUntilStep("asked for HD,DT", () => asked("mods", "HD,DT"));
+            AddAssert("button names the combination", () => dropdown<CollectionModButton>().ChildrenOfType<SpriteText>().First().Text.ToString() == "Mods: HDDT");
+
+            click(() => modChip("HT"));
+            AddUntilStep("half time replaced double time", () => asked("mods", "HD,HT"));
+            click(() => modChip("HD"));
+            click(() => modChip("HT"));
+            AddUntilStep("nothing picked: any mods", () => !leaderboardQuery.ContainsKey("mods"));
+            click(() => modeChip("No mods"));
+            AddUntilStep("asked for no mods", () => asked("mods", "NM"));
+
+            AddStep("click the list's corner", () =>
+            {
+                InputManager.MoveMouseTo(leaderboard.ScreenSpaceDrawQuad.BottomLeft + new Vector2(30, -12));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("clicking elsewhere closes it", () => !leaderboard.ModPickerOpen);
 
             AddAssert("no week arrows for all time", () => leaderboard.ChildrenOfType<IconButton>().All(b => !b.Parent!.IsPresent));
             AddStep("weekly", () => dropdown<OnlineCollectionLeaderboardPanel.ToolbarDropdown<OnlineCollectionLeaderboardPanel.LeaderboardPeriod>>()
@@ -666,8 +685,13 @@ namespace osu.Game.Tests.Visual.Online
             AddStep("next week", () => weekButton("Next week").TriggerClick());
             AddUntilStep("back to this week", () => !leaderboardQuery.ContainsKey("week"));
 
-            Menu.DrawableMenuItem modItem(string text) => dropdown<OnlineCollectionLeaderboardPanel.ToolbarDropdown<OnlineCollectionLeaderboardPanel.LeaderboardMods>>()
-                                                          .ChildrenOfType<Menu.DrawableMenuItem>().Single(i => i.Item.Text.Value.ToString() == text);
+            Drawable modChip(string acronym) => leaderboard.ChildrenOfType<CollectionModPicker>().Single()
+                                                           .ChildrenOfType<OsuClickableContainer>()
+                                                           .Single(c => c.Width == 44 && c.ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == acronym));
+
+            Drawable modeChip(string text) => leaderboard.ChildrenOfType<CollectionModPicker>().Single()
+                                                         .ChildrenOfType<OsuClickableContainer>()
+                                                         .Single(c => c.Width == 96 && c.ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == text));
 
             IconButton weekButton(string tooltip) => leaderboard.ChildrenOfType<IconButton>().Single(b => b.TooltipText.ToString() == tooltip);
         }
@@ -711,6 +735,21 @@ namespace osu.Game.Tests.Visual.Online
                 Me = me,
                 Entries = entries.ToList(),
             }));
+        }
+
+        [Test]
+        public void TestLeaderboardBreakdown()
+        {
+            loadView();
+            AddStep("open leaderboard", () => view.SetActiveTab(OnlineCollectionDetailTab.Leaderboard));
+            var user = entry(1, 5, "other");
+            user.BeatmapScores.Add(new APICollectionMapScore { BeatmapId = 1, Score = 1000, Accuracy = 0.95, CountsRanked = true });
+            respondLeaderboard(false, null, user);
+            AddUntilStep("player visible", () => leaderboardRows.Any());
+            click(() => leaderboardRows.Single());
+            AddUntilStep("map visible", () => leaderboard.ChildrenOfType<CollectionScoreLine>().Any());
+            click(() => leaderboardRows.Single());
+            AddUntilStep("collapsed", () => !leaderboard.ChildrenOfType<CollectionScoreLine>().Any());
         }
 
         [Test]

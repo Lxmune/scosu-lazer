@@ -17,9 +17,24 @@ namespace osu.Game.Online.API.Requests
             string? ruleset = null,
             double? minStars = null,
             double? maxStars = null,
-            IEnumerable<APIBeatmapCollectionTag>? tags = null)
+            IEnumerable<APIBeatmapCollectionTag>? tags = null,
+            string query = "")
             : base(page, sort, ruleset, minStars, maxStars, tags)
         {
+            Query = query.Trim();
+        }
+
+        public readonly string Query;
+
+        public override IReadOnlyDictionary<string, string> QueryParameters
+        {
+            get
+            {
+                var parameters = BuildBaseQueryParameters();
+                if (Query.Length > 0)
+                    parameters[@"q"] = Query;
+                return parameters;
+            }
         }
 
         protected override string Target => @"me/beatmap-collections";

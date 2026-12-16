@@ -432,6 +432,87 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddUntilStep("a new filter leaves nothing out", () => requests.Count == 5 && requests[4].ExcludeQueryParameter == null && !overlay.StartedOver);
         }
 
+        [Test]
+        public void TestFilterSortHideAndSaveWithoutRefetching()
+        {
+            AddStep("configure API handler", () =>
+            {
+                ((DummyAPIAccess)API).HandleRequest = req =>
+                {
+                    if (req is not GetSmartPicksRequest smartReq)
+                        return false;
+
+                    requests.Add(smartReq);
+                    smartReq.TriggerSuccess(createSampleResponse());
+                    return true;
+                };
+            });
+
+            AddStep("show overlay", () => overlay.Show());
+            AddUntilStep("picks loaded", () => overlay.CurrentPicks.Count == 5);
+            AddStep("forget earlier saved and hidden picks", () =>
+            {
+                overlay.Filters.Reset();
+                overlay.RestoreHidden();
+
+                foreach (var pick in overlay.CurrentPicks.Where(p => overlay.Library.IsSaved(p.BeatmapId)).ToArray())
+                    overlay.Library.ToggleSaved(pick);
+            });
+
+            AddStep("only unplayed", () => overlay.Filters.Set(c => c.Played = SmartPickPlayedFilter.Unplayed));
+            AddAssert("unplayed picks in server order", () => overlay.CurrentPicks.Select(p => p.BeatmapId).SequenceEqual(new[] { 102, 105 }));
+            AddAssert("first remaining pick selected", () => overlay.SelectedPick?.BeatmapId == 102);
+
+            AddStep("sort by easiest", () => overlay.Filters.Set(c => c.Sort = SmartPickSortMode.Easiest));
+            AddAssert("easiest first", () => overlay.CurrentPicks.Select(p => p.BeatmapId).SequenceEqual(new[] { 105, 102 }));
+            AddAssert("selection follows the map", () => overlay.SelectedPick?.BeatmapId == 102);
+
+            AddStep("reset filters", () => overlay.Filters.Reset());
+            AddAssert("every pick back in server order", () => overlay.CurrentPicks.Select(p => p.BeatmapId).SequenceEqual(new[] { 101, 102, 103, 104, 105 }));
+            AddAssert("selection kept", () => overlay.SelectedPick?.BeatmapId == 102);
+
+            AddStep("type a search", () => overlay.Filters.SearchBox.Current.Value = @"moon");
+            AddUntilStep("search applied after typing pauses", () => overlay.CurrentPicks.Count == 1 && overlay.SelectedPick?.BeatmapId == 104);
+
+            AddStep("search for nothing", () => overlay.Filters.SearchBox.Current.Value = @"zzzz");
+            AddUntilStep("says nothing matches", () => overlay.CurrentPicks.Count == 0 && overlay.StatusTitle == @"No matches in this set");
+            AddStep("reset filters", () => overlay.Filters.Reset());
+            AddUntilStep("picks back", () => overlay.CurrentPicks.Count == 5 && overlay.Filters.SearchBox.Current.Value == string.Empty);
+
+            AddStep("hide first pick", () =>
+            {
+                overlay.SelectIndex(0);
+                overlay.HideSelected();
+            });
+            AddAssert("hidden pick left out", () => overlay.CurrentPicks.Count == 4 && overlay.CurrentPicks.All(p => p.BeatmapId != 101));
+            AddAssert("library remembers it", () => overlay.Library.IsHidden(101) && overlay.Library.HiddenCount == 1);
+
+            AddStep("save Snow Drive", () =>
+            {
+                overlay.SelectIndex(overlay.CurrentPicks.ToList().FindIndex(p => p.BeatmapId == 102));
+                overlay.ToggleSavedSelected();
+            });
+            AddAssert("saved", () => overlay.Library.IsSaved(102));
+
+            AddStep("show saved picks", () => overlay.ShowSaved());
+            AddAssert("only the saved pick", () => overlay.ShowingSaved && overlay.CurrentPicks.Select(p => p.BeatmapId).SequenceEqual(new[] { 102 }));
+
+            AddStep("back to recommendations", () => overlay.SelectCategory(SmartPicksCategory.ForYou));
+            AddAssert("recommendations shown without hidden pick", () => !overlay.ShowingSaved && overlay.CurrentPicks.Count == 4);
+
+            AddStep("restore hidden", () => overlay.RestoreHidden());
+            AddAssert("every pick back", () => overlay.CurrentPicks.Count == 5 && overlay.Library.HiddenCount == 0);
+
+            AddAssert("nothing refetched", () => requests.Count == 1);
+
+            AddStep("unsave", () =>
+            {
+                overlay.SelectIndex(overlay.CurrentPicks.ToList().FindIndex(p => p.BeatmapId == 102));
+                overlay.ToggleSavedSelected();
+            });
+            AddAssert("no longer saved", () => !overlay.Library.IsSaved(102));
+        }
+
         private static APISmartPicksResponse createSampleResponse() => new APISmartPicksResponse
         {
             Picks = new List<APISmartPick>
@@ -440,11 +521,11 @@ namespace osu.Game.Tests.Visual.SongSelect
                 createPick(102, 1002, @"Snow Drive", @"Unplayed", 0, 5_240_000),
                 createPick(103, 1003, @"The Big Black", @"Push limit", 3_450_000, 4_250_000),
                 createPick(104, 1004, @"Moonlight", @"One miss", 2_170_000, 3_860_000),
-                createPick(105, 1005, @"Crimson Sky", @"Unplayed", 0, 3_120_000),
+                createPick(105, 1005, @"Crimson Sky", @"Unplayed", 0, 3_120_000, stars: 4.2),
             }
         };
 
-        private static APISmartPick createPick(int beatmapId, int beatmapSetId, string title, string reason, long bestScore, long targetScore) => new APISmartPick
+        private static APISmartPick createPick(int beatmapId, int beatmapSetId, string title, string reason, long bestScore, long targetScore, double stars = 5.64) => new APISmartPick
         {
             BeatmapId = beatmapId,
             BeatmapSetId = beatmapSetId,
@@ -453,7 +534,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             Creator = @"Mapper",
             Difficulty = @"Extra",
             Status = @"ranked",
-            Stars = 5.64,
+            Stars = stars,
             LengthSeconds = 89,
             BPM = 180.0,
             AR = 9.3,

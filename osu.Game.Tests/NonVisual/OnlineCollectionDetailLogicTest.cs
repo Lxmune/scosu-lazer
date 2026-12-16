@@ -8,6 +8,8 @@ using System.Net;
 using System.Net.Http;
 using NUnit.Framework;
 using osu.Game.Online.API;
+using osu.Game.Online.API.Requests;
+using osu.Game.Scoring;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays.BeatmapCollections;
 
@@ -19,6 +21,26 @@ namespace osu.Game.Tests.NonVisual
     [TestFixture]
     public class OnlineCollectionDetailLogicTest
     {
+        [Test]
+        public void TestSearchOwnCollections()
+        {
+            Assert.That(new GetMyBeatmapCollectionsRequest(query: "  my maps  ").QueryParameters["q"], Is.EqualTo("my maps"));
+            Assert.That(new GetMyBeatmapCollectionsRequest(query: "  ").QueryParameters.ContainsKey("q"), Is.False);
+        }
+
+        [Test]
+        public void TestCollectionResults()
+        {
+            var results = new CollectionPlayResults();
+            results.Record(map(1), new ScoreInfo { TotalScore = 10, MaxCombo = 900 });
+            results.Record(map(1), new ScoreInfo { LegacyTotalScore = 2000000000, Accuracy = 0.9, MaxCombo = 300 });
+            results.Record(map(2), new ScoreInfo { TotalScore = 1000000000, Accuracy = 1, MaxCombo = 400 });
+            Assert.That(results.Plays.Count, Is.EqualTo(2));
+            Assert.That(results.Total, Is.EqualTo(3000000000L));
+            Assert.That(results.Accuracy, Is.EqualTo(0.95).Within(0.000001));
+            Assert.That(results.BestCombo, Is.EqualTo(400));
+        }
+
         private static APIBeatmapCollectionBeatmap map(long id, long set = 0, double stars = 5, double bpm = 0, int length = 0) => new APIBeatmapCollectionBeatmap
         {
             Id = id,

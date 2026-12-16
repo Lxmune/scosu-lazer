@@ -57,21 +57,20 @@ namespace osu.Game.Online.API.Requests.Responses
             public int Slot { get; set; }
 
             /// <summary>
-            /// <c>gain_ranked_score</c>, <c>improve_best</c>, <c>fail_then_pass</c>, <c>return_to_map</c>, <c>one_miss</c>,
-            /// <c>daily_challenge_top</c>, <c>take_first</c>, <c>rising_stars</c> or <c>full_combo_above</c>.
+            /// Objective identifier supplied by the daily board.
             /// </summary>
             [JsonProperty("kind")]
             public string Kind { get; set; } = string.Empty;
 
             /// <summary>
-            /// A percentage (<c>improve_best</c>, <c>daily_challenge_top</c>), days (<c>return_to_map</c>) or stars in hundredths
-            /// (<c>full_combo_above</c>); 0 for the others.
+            /// Days away, accuracy percent, combo, seconds or stars in hundredths
+            /// (<c>full_combo_above</c> and <c>different_maps</c>).
             /// </summary>
             [JsonProperty("param")]
             public long Param { get; set; }
 
             /// <summary>
-            /// Ranked score for <c>gain_ranked_score</c>, maps in a row for <c>rising_stars</c>, 1 for the others.
+            /// Ranked score for <c>gain_ranked_score</c>, map count for <c>rising_stars</c> and <c>different_maps</c>, 1 for the others.
             /// </summary>
             [JsonProperty("target")]
             public long Target { get; set; }

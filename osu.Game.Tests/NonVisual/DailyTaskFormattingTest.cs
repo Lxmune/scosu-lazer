@@ -21,6 +21,10 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(DailyTaskFormatting.Describe(task("gain_ranked_score", target: 3_000_000)).ToString(), Does.Contain("3M"));
             Assert.That(DailyTaskFormatting.Describe(task("full_combo_above", param: 400)).ToString(), Does.Contain("4★"));
             Assert.That(DailyTaskFormatting.Describe(task("rising_stars", target: 3)).ToString(), Does.Contain("3 maps"));
+            Assert.That(DailyTaskFormatting.Describe(task("daily_challenge_pass")).ToString(), Is.EqualTo("Pass today's Daily Challenge"));
+            Assert.That(DailyTaskFormatting.Describe(task("return_to_map")).ToString(), Does.Contain("played before"));
+            Assert.That(DailyTaskFormatting.Describe(task("different_maps", param: 450, target: 5)).ToString(), Does.Contain("4.5★").And.Contain("1:20"));
+            Assert.That(DailyTaskFormatting.Describe(task("full_combo_above", param: 340)).ToString(), Does.Contain("3.4★"));
             Assert.That(DailyTaskFormatting.Describe(task("something_new")).ToString(), Is.EqualTo("something_new"));
         }
 

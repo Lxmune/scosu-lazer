@@ -662,12 +662,33 @@ namespace osu.Game.Online.API.Requests.Responses
 
     #region K. Collection leaderboard
 
+    public class APICollectionMapScore
+    {
+        [JsonProperty("beatmap_id")]
+        public long BeatmapId { get; set; }
+
+        [JsonProperty("score")]
+        public long Score { get; set; }
+
+        [JsonProperty("accuracy")]
+        public double Accuracy { get; set; }
+
+        [JsonProperty("full_combo")]
+        public bool FullCombo { get; set; }
+
+        [JsonProperty("counts_ranked")]
+        public bool CountsRanked { get; set; }
+    }
+
     /// <summary>
     /// One player's standing on a collection.
     /// </summary>
     [JsonObject(ItemNullValueHandling = NullValueHandling.Ignore)]
     public class APIBeatmapCollectionLeaderboardEntry
     {
+        [JsonProperty("beatmap_scores")]
+        public List<APICollectionMapScore> BeatmapScores { get; set; } = new List<APICollectionMapScore>();
+
         [JsonProperty("rank")]
         public int Rank { get; set; }
 

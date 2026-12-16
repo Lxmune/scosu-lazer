@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using DescriptionAttribute = System.ComponentModel.DescriptionAttribute;
 using System.Globalization;
 using System.Linq;
@@ -22,6 +23,7 @@ using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Rulesets;
 using osu.Game.Users;
 using osu.Game.Users.Drawables;
 using osuTK;
@@ -43,6 +45,9 @@ namespace osu.Game.Overlays.BeatmapCollections
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
+        [Resolved]
+        private RulesetStore rulesets { get; set; } = null!;
+
         private int page = 1;
         private int generation;
         private ScheduledDelegate? pendingFetch;
@@ -56,7 +61,13 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private ToolbarDropdown<LeaderboardMetric> metricDropdown = null!;
         private ToolbarDropdown<LeaderboardPeriod> periodDropdown = null!;
-        private ToolbarDropdown<LeaderboardMods> modsDropdown = null!;
+        /// <summary>
+        /// The mods the leaderboard counts: any, none, or an exact combination picked mod by mod.
+        /// </summary>
+        public readonly CollectionModSelection ModSelection = new CollectionModSelection();
+
+        private CollectionModButton modsButton = null!;
+        private CollectionModPicker modsPicker = null!;
         private OnlineCollectionSegmentedToggle scopeToggle = null!;
         private FillFlowContainer weekNavigation = null!;
         private OsuSpriteText weekText = null!;
@@ -79,7 +90,8 @@ namespace osu.Game.Overlays.BeatmapCollections
         {
             metricDropdown = new ToolbarDropdown<LeaderboardMetric>(@"Rank by: ") { Width = 140 };
             periodDropdown = new ToolbarDropdown<LeaderboardPeriod> { Width = 94 };
-            modsDropdown = new ToolbarDropdown<LeaderboardMods>(@"Mods: ") { Width = 108 };
+            modsButton = new CollectionModButton(ModSelection, toolbar_height) { Action = ToggleModPicker };
+            modsPicker = new CollectionModPicker(ModSelection, CollectionModSelection.AvailableMods(collectionRulesets())) { Target = modsButton };
             scopeToggle = new OnlineCollectionSegmentedToggle(@"Global", @"Friends");
 
             weekNavigation = new FillFlowContainer
@@ -165,7 +177,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         },
                     },
                 },
-                // Added last and left unmasked, so an open dropdown menu draws (and takes clicks) over the list.
+                // Added after the list and left unmasked, so an open dropdown menu draws (and takes clicks) over the list.
                 new Container
                 {
                     RelativeSizeAxes = Axes.X,
@@ -177,9 +189,11 @@ namespace osu.Game.Overlays.BeatmapCollections
                         AutoSizeAxes = Axes.Both,
                         Direction = FillDirection.Horizontal,
                         Spacing = new Vector2(6, 0),
-                        Children = new Drawable[] { metricDropdown, scopeToggle, periodDropdown, weekNavigation, modsDropdown },
+                        Children = new Drawable[] { metricDropdown, scopeToggle, periodDropdown, weekNavigation, modsButton },
                     },
                 },
+                // Over everything, closing when clicking anywhere else.
+                modsPicker,
             };
         }
 
@@ -188,7 +202,9 @@ namespace osu.Game.Overlays.BeatmapCollections
             base.LoadComplete();
 
             metricDropdown.Current.BindValueChanged(_ => queueFetch());
-            modsDropdown.Current.BindValueChanged(_ => queueFetch());
+            ModSelection.Changed += queueFetch;
+
+            modsPicker.State.BindValueChanged(e => modsButton.Open = e.NewValue == Visibility.Visible, true);
             scopeToggle.Current.BindValueChanged(_ => queueFetch());
             periodDropdown.Current.BindValueChanged(e =>
             {
@@ -252,12 +268,30 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private string scope => scopeToggle.Current.Value ? @"friends" : @"global";
 
-        private string? mods => modsDropdown.Current.Value switch
+        private string? mods => ModSelection.Query;
+
+        public void ToggleModPicker() => modsPicker.ToggleVisibility();
+
+        public bool ModPickerOpen => modsPicker.State.Value == Visibility.Visible;
+
+        /// <summary>
+        /// The rulesets of the collection's maps, most common first.
+        /// </summary>
+        private IEnumerable<Ruleset> collectionRulesets()
         {
-            LeaderboardMods.Any => null,
-            LeaderboardMods.HDDT => @"HD,DT",
-            var m => m.ToString(),
-        };
+            var names = detail.Beatmaps.GroupBy(b => string.IsNullOrEmpty(b.Ruleset) ? @"osu" : b.Ruleset)
+                              .OrderByDescending(g => g.Count())
+                              .Select(g => g.Key)
+                              .DefaultIfEmpty(@"osu");
+
+            foreach (string name in names)
+            {
+                var ruleset = rulesets.GetRuleset(name);
+
+                if (ruleset?.Available == true)
+                    yield return ruleset.CreateInstance();
+            }
+        }
 
         public void EnsureFetched()
         {
@@ -384,7 +418,22 @@ namespace osu.Game.Overlays.BeatmapCollections
                 _ => OnlineCollectionFilterEngine.FormatCompactScore(entry.RankedScore),
             };
 
-            return new LeaderboardRow(entry.UserId, highlight)
+            var breakdown = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+            };
+            var indicator = new SpriteIcon
+            {
+                Icon = FontAwesome.Solid.ChevronDown,
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                Size = new Vector2(10),
+                Alpha = entry.BeatmapScores.Count > 0 ? 1 : 0,
+            };
+
+            var row = new LeaderboardRow(entry.UserId, highlight)
             {
                 RelativeSizeAxes = Axes.X,
                 Height = 36,
@@ -428,6 +477,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     Spacing = new Vector2(8, 0),
                                     Children = new Drawable[]
                                     {
+                                        indicator,
                                         new UpdateableAvatar(new APIUser { Id = (int)entry.UserId, Username = entry.Username }, isInteractive: false)
                                         {
                                             Anchor = Anchor.CentreLeft,
@@ -479,6 +529,36 @@ namespace osu.Game.Overlays.BeatmapCollections
                     },
                 },
             };
+
+            if (entry.BeatmapScores.Count == 0)
+                return row;
+
+            row.Action = () =>
+            {
+                if (breakdown.Count > 0)
+                {
+                    indicator.Icon = FontAwesome.Solid.ChevronDown;
+                    breakdown.Clear();
+                    return;
+                }
+
+                indicator.Icon = FontAwesome.Solid.ChevronUp;
+                var scores = entry.BeatmapScores.ToDictionary(s => s.BeatmapId);
+                foreach (var map in detail.Beatmaps)
+                {
+                    if (!scores.TryGetValue(map.Id, out var score))
+                        continue;
+
+                    breakdown.Add(new CollectionScoreLine(map, score));
+                }
+            };
+            return new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Children = new Drawable[] { row, breakdown },
+            };
         }
 
         protected override void Dispose(bool isDisposing)
@@ -492,7 +572,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         /// <summary>
         /// One player's line in the list.
         /// </summary>
-        public partial class LeaderboardRow : Container
+        public partial class LeaderboardRow : OsuClickableContainer
         {
             public readonly long UserId;
             public readonly bool IsViewer;
@@ -526,16 +606,6 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             [Description(@"Weekly")]
             Week,
-        }
-
-        public enum LeaderboardMods
-        {
-            Any,
-            NM,
-            HD,
-            HR,
-            DT,
-            HDDT,
         }
 
         /// <summary>

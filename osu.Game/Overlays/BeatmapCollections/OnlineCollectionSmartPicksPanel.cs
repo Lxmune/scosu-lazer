@@ -108,15 +108,12 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private string selectedRuleset;
         private SmartPickKind selectedKind = SmartPickKind.ALL;
-        private readonly HashSet<string> selectedMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Bindable<SmartPickSort> sort = new Bindable<SmartPickSort>();
 
         private readonly List<KindSegment> kindSegments = new List<KindSegment>();
-        private readonly List<(string mod, CollectionPillButton btn)> modPills = new List<(string, CollectionPillButton)>();
         private readonly List<(string ruleset, CollectionPillButton btn)> rulesetPills = new List<(string, CollectionPillButton)>();
-        private List<Mod> availableMods = new List<Mod>();
-        private CollectionPillButton noModPill = null!;
-        private FillFlowContainer modsRow = null!;
+        private CollectionModButton modsButton = null!;
+        private CollectionModPicker modsPicker = null!;
         private ScheduledDelegate? pendingFetch;
         private ScheduledDelegate? retryCooldown;
 
@@ -143,9 +140,18 @@ namespace osu.Game.Overlays.BeatmapCollections
         public string SelectedRuleset => selectedRuleset;
 
         /// <summary>
+        /// The mods to estimate with: none, or a combination picked mod by mod in the same picker as the leaderboard.
+        /// </summary>
+        public readonly CollectionModSelection ModSelection = new CollectionModSelection(allowAny: false);
+
+        /// <summary>
         /// The selected mods' acronyms, sorted as they are sent.
         /// </summary>
-        public IEnumerable<string> SelectedMods => selectedMods.OrderBy(m => m, StringComparer.Ordinal);
+        public IEnumerable<string> SelectedMods => ModSelection.SortedAcronyms;
+
+        public bool ModPickerOpen => modsPicker.State.Value == Visibility.Visible;
+
+        public void ToggleModPicker() => modsPicker.ToggleVisibility();
 
         /// <summary>
         /// The order the rows are listed in. Changing it only reorders what is already loaded.
@@ -229,15 +235,15 @@ namespace osu.Game.Overlays.BeatmapCollections
                 filterRow.Add(rulesetRow);
             }
 
-            filterRow.Add(modsRow = new FillFlowContainer
+            modsButton = new CollectionModButton(ModSelection, 28) { Action = ToggleModPicker };
+            modsPicker = new CollectionModPicker(ModSelection, Array.Empty<(ModType, IReadOnlyList<Mod>)>())
             {
-                AutoSizeAxes = Axes.Both,
-                Direction = FillDirection.Horizontal,
-                Spacing = new Vector2(10, 0),
-                Margin = new MarginPadding { Top = 3 },
-            });
+                Target = modsButton,
+                Describe = describeMods,
+            };
 
-            rebuildModRow();
+            filterRow.Add(modsButton);
+            refreshAvailableMods();
 
             InternalChildren = new Drawable[]
             {
@@ -372,7 +378,12 @@ namespace osu.Game.Overlays.BeatmapCollections
                     Width = sort_width,
                     Current = sort,
                 },
+                // Over everything, closing when clicking anywhere else.
+                modsPicker,
             };
+
+            modsPicker.State.BindValueChanged(e => modsButton.Open = e.NewValue == Visibility.Visible, true);
+            ModSelection.Changed += queueFetch;
 
             sort.BindValueChanged(_ => renderItems());
             updatePillVisuals();
@@ -393,7 +404,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 return;
 
             selectedRuleset = ruleset;
-            rebuildModRow();
+            refreshAvailableMods();
             updatePillVisuals();
             queueFetch();
         }
@@ -405,96 +416,24 @@ namespace osu.Game.Overlays.BeatmapCollections
             renderItems();
         }
 
-        private void toggleMod(string acronym)
-        {
-            if (!selectedMods.Remove(acronym))
-            {
-                var added = findMod(acronym);
-
-                if (added == null)
-                    return;
-
-                selectedMods.RemoveWhere(other => findMod(other) is not Mod existing || !ModUtils.CheckCompatibleSet(new[] { added, existing }));
-                selectedMods.Add(acronym);
-            }
-
-            updatePillVisuals();
-            queueFetch();
-        }
-
-        private void clearMods()
-        {
-            if (selectedMods.Count == 0)
-                return;
-
-            selectedMods.Clear();
-            updatePillVisuals();
-            queueFetch();
-        }
-
-        private Mod? findMod(string acronym) => availableMods.FirstOrDefault(m => string.Equals(m.Acronym, acronym, StringComparison.OrdinalIgnoreCase));
-
-        private void rebuildModRow()
+        /// <summary>
+        /// Offers the estimable mods the selected ruleset has, dropping selected ones it lacks or can no longer combine.
+        /// </summary>
+        private void refreshAvailableMods()
         {
             var all = rulesets?.GetRuleset(selectedRuleset)?.CreateInstance().CreateAllMods().ToList() ?? new List<Mod>();
 
-            availableMods = estimable_mods.Select(acronym => all.FirstOrDefault(m => m.Acronym == acronym))
+            var available = estimable_mods.Select(acronym => all.FirstOrDefault(m => m.Acronym == acronym))
                                           .OfType<Mod>()
                                           .ToList();
 
-            var kept = new List<Mod>();
-
-            foreach (string acronym in SelectedMods.ToList())
-            {
-                var mod = findMod(acronym);
-
-                if (mod == null || !ModUtils.CheckCompatibleSet(kept.Append(mod)))
-                    selectedMods.Remove(acronym);
-                else
-                    kept.Add(mod);
-            }
-
-            modsRow.Clear();
-            modPills.Clear();
-
-            modsRow.Add(noModPill = new CollectionPillButton(@"No mod") { Action = clearMods });
-
-            addModGroup(ModType.DifficultyReduction);
-            addModGroup(ModType.DifficultyIncrease);
+            ModSelection.Restrict(available);
+            modsPicker.SetGroups(CollectionModSelection.Group(available));
         }
 
-        private void addModGroup(ModType type)
-        {
-            var group = availableMods.Where(m => m.Type == type).ToList();
-
-            if (group.Count == 0)
-                return;
-
-            Color4 accent = colours.ForModType(type);
-            var flow = new FillFlowContainer
-            {
-                Name = $@"{type} mods",
-                AutoSizeAxes = Axes.Both,
-                Direction = FillDirection.Horizontal,
-                Spacing = new Vector2(4, 0),
-            };
-
-            foreach (var mod in group)
-            {
-                string acronym = mod.Acronym;
-                // The category fills are light (lazer's mod select colours), so selected text is dark.
-                var btn = new CollectionPillButton(acronym, accent, Color4.Black.Opacity(0.8f), accent)
-                {
-                    TooltipText = mod.Name,
-                    Action = () => toggleMod(acronym),
-                };
-
-                modPills.Add((acronym, btn));
-                flow.Add(btn);
-            }
-
-            modsRow.Add(flow);
-        }
+        private static string describeMods(CollectionModSelection selection) => selection.Mode == CollectionModSelection.FilterMode.Exact
+            ? $@"Estimates for playing with {string.Join(@" + ", selection.Mods.Select(m => m.Acronym))}. Click mods to add or remove them."
+            : @"Estimates for playing without mods. Click mods to estimate a combination.";
 
         /// <summary>
         /// Fetches once the clicks settle: flicking through pills costs one estimate, not one per click.
@@ -576,7 +515,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             actionButton.Enabled.Value = false;
             spinner.Show();
 
-            string? modsParam = selectedMods.Count > 0 ? string.Join(',', SelectedMods) : null;
+            string? modsParam = ModSelection.Mode == CollectionModSelection.FilterMode.Exact ? string.Join(',', SelectedMods) : null;
             string serverSort = sort.Value == SmartPickSort.Gain ? @"gain" : @"gain_per_minute";
             var req = new GetBeatmapCollectionPotentialRequest(detail.Id, selectedRuleset, modsParam, serverSort, offset);
             req.Success += res => Schedule(() =>
@@ -753,9 +692,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         private void updatePillVisuals()
         {
             foreach (var segment in kindSegments) segment.SetActive(segment.Kind == selectedKind);
-            foreach (var (m, b) in modPills) b.SetActive(selectedMods.Contains(m));
             foreach (var (r, b) in rulesetPills) b.SetActive(r == selectedRuleset);
-            noModPill.SetActive(selectedMods.Count == 0);
         }
 
         protected override void Dispose(bool isDisposing)

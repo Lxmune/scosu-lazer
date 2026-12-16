@@ -3,6 +3,7 @@
 
 using System;
 using System.Globalization;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
@@ -22,12 +23,15 @@ using osuTK.Graphics;
 namespace osu.Game.Screens.Select.SmartPicks
 {
     /// <summary>
-    /// The selected pick, read top to bottom: the map, what it would add, how far the best score is from it, the map's
-    /// numbers, and why it was picked.
+    /// The selected pick as a compact side panel, read top to bottom: the map, its numbers, what it would add, how far
+    /// the best score is from the target, and why it was picked. Sized for a column about 395 wide, where it comes to
+    /// roughly 470 to 515 tall; a parent scroll container handles anything taller.
     /// </summary>
     public partial class SmartPickDetailCard : CompositeDrawable
     {
-        public const float COVER_HEIGHT = 168;
+        public const float COVER_HEIGHT = 184;
+
+        private const float side_padding = 21;
 
         private static readonly Color4 card_bg = Color4Extensions.FromHex(@"191626");
         private static readonly Color4 mint_colour = Color4Extensions.FromHex(@"81f5d0");
@@ -35,6 +39,9 @@ namespace osu.Game.Screens.Select.SmartPicks
         private static readonly Color4 body_colour = Color4Extensions.FromHex(@"e5e0f5");
         private static readonly Color4 track_colour = Color4.White.Opacity(0.09f);
         private static readonly Color4 best_colour = Color4Extensions.FromHex(@"a58cff");
+        private static readonly Color4 rule_colour = Color4Extensions.FromHex(@"413c52");
+        private static readonly Color4 why_bg = Color4Extensions.FromHex(@"302b44");
+        private static readonly Color4 why_title_colour = Color4Extensions.FromHex(@"cebaff");
 
         [Resolved]
         private OsuColour colours { get; set; } = null!;
@@ -48,9 +55,13 @@ namespace osu.Game.Screens.Select.SmartPicks
         private StarPill starPill = null!;
         private TruncatingSpriteText difficultyText = null!;
 
+        private Stat lengthStat = null!;
+        private Stat bpmStat = null!;
+        private Stat arStat = null!;
+        private Stat odStat = null!;
+
         private OsuSpriteText gainValueText = null!;
         private OsuSpriteText gainRateText = null!;
-        private OsuSpriteText reasonText = null!;
 
         private ProgressBar scoreBar = null!;
         private OsuSpriteText bestScoreText = null!;
@@ -60,12 +71,8 @@ namespace osu.Game.Screens.Select.SmartPicks
         private ProgressBar comboBar = null!;
         private OsuSpriteText comboText = null!;
 
-        private Stat lengthStat = null!;
-        private Stat bpmStat = null!;
-        private Stat arStat = null!;
-        private Stat odStat = null!;
-
-        private FillFlowContainer tagsFlow = null!;
+        private TruncatingSpriteText reasonText = null!;
+        private TruncatingSpriteText tagsText = null!;
         private OsuTextFlowContainer explanationFlow = null!;
 
         public SmartPickDetailCard()
@@ -107,30 +114,21 @@ namespace osu.Game.Screens.Select.SmartPicks
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
                             Direction = FillDirection.Vertical,
-                            Padding = new MarginPadding { Horizontal = 22, Top = 10, Bottom = 20 },
-                            Spacing = new Vector2(0, 16),
+                            Padding = new MarginPadding { Horizontal = side_padding, Top = 14, Bottom = 16 },
+                            Spacing = new Vector2(0, 12),
                             Children = new Drawable[]
                             {
+                                createStats(),
+                                new Box
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    Height = 1,
+                                    Colour = rule_colour,
+                                },
                                 createGainRow(),
                                 createScoreSection(),
                                 comboSection = createComboSection(),
-                                createStats(),
-                                tagsFlow = new FillFlowContainer
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Direction = FillDirection.Full,
-                                    Spacing = new Vector2(6),
-                                },
-                                explanationFlow = new OsuTextFlowContainer(t =>
-                                {
-                                    t.Font = OsuFont.GetFont(size: 15, weight: FontWeight.Regular);
-                                    t.Colour = fade_colour;
-                                })
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                },
+                                createWhyBox(),
                             }
                         }
                     }
@@ -167,11 +165,11 @@ namespace osu.Game.Screens.Select.SmartPicks
                     Origin = Anchor.Centre,
                     RelativeSizeAxes = Axes.Both,
                     Size = new Vector2(1.02f),
-                    Colour = ColourInfo.GradientVertical(card_bg.Opacity(0.05f), card_bg),
+                    Colour = ColourInfo.GradientVertical(card_bg.Opacity(0.08f), card_bg.Opacity(0.96f)),
                 },
-                kindChip = new KindChip
+                kindChip = new KindChip(11)
                 {
-                    Margin = new MarginPadding { Top = 16, Left = 22 },
+                    Margin = new MarginPadding { Top = 14, Left = side_padding },
                 },
                 new FillFlowContainer
                 {
@@ -180,27 +178,27 @@ namespace osu.Game.Screens.Select.SmartPicks
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Horizontal = 22 },
-                    Spacing = new Vector2(0, 4),
+                    Padding = new MarginPadding { Horizontal = side_padding, Bottom = 14 },
+                    Spacing = new Vector2(0, 3),
                     Children = new Drawable[]
                     {
                         titleText = new TruncatingSpriteText
                         {
                             RelativeSizeAxes = Axes.X,
-                            Font = OsuFont.GetFont(size: 30, weight: FontWeight.Bold, italics: true),
+                            Font = OsuFont.GetFont(size: 28, weight: FontWeight.Bold),
                             Colour = Color4.White,
                         },
                         subtitleText = new TruncatingSpriteText
                         {
                             RelativeSizeAxes = Axes.X,
-                            Font = OsuFont.GetFont(size: 15, weight: FontWeight.Medium),
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.Medium),
                             Colour = body_colour,
                         },
                         new GridContainer
                         {
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
-                            Margin = new MarginPadding { Top = 4 },
+                            Margin = new MarginPadding { Top = 3 },
                             RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
                             ColumnDimensions = new[]
                             {
@@ -212,20 +210,45 @@ namespace osu.Game.Screens.Select.SmartPicks
                             {
                                 new Drawable[]
                                 {
-                                    starPill = new StarPill(),
+                                    starPill = new StarPill(13),
                                     Empty(),
                                     difficultyText = new TruncatingSpriteText
                                     {
                                         Anchor = Anchor.CentreLeft,
                                         Origin = Anchor.CentreLeft,
                                         RelativeSizeAxes = Axes.X,
-                                        Font = OsuFont.GetFont(size: 15, weight: FontWeight.SemiBold),
+                                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
                                         Colour = body_colour,
                                     },
                                 }
                             }
                         }
                     }
+                }
+            }
+        };
+
+        private Drawable createStats() => new GridContainer
+        {
+            RelativeSizeAxes = Axes.X,
+            AutoSizeAxes = Axes.Y,
+            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+            ColumnDimensions = new[]
+            {
+                new Dimension(),
+                new Dimension(),
+                new Dimension(),
+                new Dimension(GridSizeMode.AutoSize),
+            },
+            Content = new[]
+            {
+                new Drawable[]
+                {
+                    lengthStat = new Stat(@"Length"),
+                    bpmStat = new Stat(@"BPM"),
+                    arStat = new Stat(@"AR"),
+                    // The last column hugs the right edge, like the gain-per-minute figure below it.
+                    odStat = new Stat(@"OD", true),
                 }
             }
         };
@@ -242,42 +265,31 @@ namespace osu.Game.Screens.Select.SmartPicks
                     Direction = FillDirection.Vertical,
                     Children = new Drawable[]
                     {
+                        createLabel(@"Estimated gain"),
                         gainValueText = new OsuSpriteText
                         {
-                            Font = OsuFont.GetFont(size: 40, weight: FontWeight.Bold),
+                            Font = OsuFont.GetFont(size: 32, weight: FontWeight.Bold),
                             Colour = mint_colour,
-                        },
-                        new OsuSpriteText
-                        {
-                            Text = @"EST. RANKED SCORE",
-                            Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
-                            Spacing = new Vector2(1.2f, 0),
-                            Colour = fade_colour,
                         },
                     }
                 },
                 new FillFlowContainer
                 {
-                    Anchor = Anchor.CentreRight,
-                    Origin = Anchor.CentreRight,
+                    Anchor = Anchor.BottomRight,
+                    Origin = Anchor.BottomRight,
                     AutoSizeAxes = Axes.Both,
                     Direction = FillDirection.Vertical,
-                    Spacing = new Vector2(0, 3),
+                    Spacing = new Vector2(0, 2),
+                    Margin = new MarginPadding { Bottom = 5 },
                     Children = new Drawable[]
                     {
-                        reasonText = new OsuSpriteText
-                        {
-                            Anchor = Anchor.TopRight,
-                            Origin = Anchor.TopRight,
-                            Font = OsuFont.GetFont(size: 17, weight: FontWeight.Bold),
-                            Colour = Color4.White,
-                        },
+                        createLabel(@"Gain per minute", Anchor.TopRight),
                         gainRateText = new OsuSpriteText
                         {
                             Anchor = Anchor.TopRight,
                             Origin = Anchor.TopRight,
-                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
-                            Colour = fade_colour,
+                            Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                            Colour = Color4.White,
                         },
                     }
                 }
@@ -292,7 +304,6 @@ namespace osu.Game.Screens.Select.SmartPicks
             Spacing = new Vector2(0, 6),
             Children = new Drawable[]
             {
-                scoreBar = new ProgressBar(best_colour, mint_colour),
                 new Container
                 {
                     RelativeSizeAxes = Axes.X,
@@ -301,18 +312,19 @@ namespace osu.Game.Screens.Select.SmartPicks
                     {
                         bestScoreText = new OsuSpriteText
                         {
-                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
-                            Colour = body_colour,
+                            Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                            Colour = fade_colour,
                         },
                         targetScoreText = new OsuSpriteText
                         {
                             Anchor = Anchor.TopRight,
                             Origin = Anchor.TopRight,
-                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
-                            Colour = mint_colour,
+                            Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                            Colour = body_colour,
                         },
                     }
-                }
+                },
+                scoreBar = new ProgressBar(best_colour, mint_colour),
             }
         };
 
@@ -328,7 +340,6 @@ namespace osu.Game.Screens.Select.SmartPicks
                 Spacing = new Vector2(0, 6),
                 Children = new Drawable[]
                 {
-                    comboBar = new ProgressBar(SmartPicksFormatting.GetKindColour(SmartPicksFormatting.KIND_ALMOST_FC), Color4.White.Opacity(0.18f)),
                     new Container
                     {
                         RelativeSizeAxes = Axes.X,
@@ -338,50 +349,79 @@ namespace osu.Game.Screens.Select.SmartPicks
                             new OsuSpriteText
                             {
                                 Text = @"Best combo",
-                                Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
-                                Colour = body_colour,
+                                Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                                Colour = fade_colour,
                             },
                             comboText = new OsuSpriteText
                             {
                                 Anchor = Anchor.TopRight,
                                 Origin = Anchor.TopRight,
-                                Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                                Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                                 Colour = body_colour,
                             },
                         }
+                    },
+                    comboBar = new ProgressBar(SmartPicksFormatting.GetKindColour(SmartPicksFormatting.KIND_ALMOST_FC), Color4.White.Opacity(0.18f), 5),
+                }
+            }
+        };
+
+        private Drawable createWhyBox() => new Container
+        {
+            RelativeSizeAxes = Axes.X,
+            AutoSizeAxes = Axes.Y,
+            Masking = true,
+            CornerRadius = 10,
+            Margin = new MarginPadding { Top = 2 },
+            Children = new Drawable[]
+            {
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = why_bg,
+                },
+                new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Padding = new MarginPadding { Horizontal = 15, Vertical = 12 },
+                    Spacing = new Vector2(0, 5),
+                    Children = new Drawable[]
+                    {
+                        reasonText = new TruncatingSpriteText
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                            Colour = why_title_colour,
+                        },
+                        explanationFlow = new OsuTextFlowContainer(t =>
+                        {
+                            t.Font = OsuFont.GetFont(size: 13, weight: FontWeight.Regular);
+                            t.Colour = fade_colour;
+                        })
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                        },
+                        tagsText = new TruncatingSpriteText
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+                            Colour = body_colour.Opacity(0.7f),
+                        },
                     }
                 }
             }
         };
 
-        private Drawable createStats() => new GridContainer
+        private static OsuSpriteText createLabel(string text, Anchor anchor = Anchor.TopLeft) => new OsuSpriteText
         {
-            RelativeSizeAxes = Axes.X,
-            AutoSizeAxes = Axes.Y,
-            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-            ColumnDimensions = new[]
-            {
-                new Dimension(),
-                new Dimension(GridSizeMode.Absolute, 8),
-                new Dimension(),
-                new Dimension(GridSizeMode.Absolute, 8),
-                new Dimension(),
-                new Dimension(GridSizeMode.Absolute, 8),
-                new Dimension(),
-            },
-            Content = new[]
-            {
-                new Drawable[]
-                {
-                    lengthStat = new Stat(@"LENGTH"),
-                    Empty(),
-                    bpmStat = new Stat(@"BPM"),
-                    Empty(),
-                    arStat = new Stat(@"AR"),
-                    Empty(),
-                    odStat = new Stat(@"OD"),
-                }
-            }
+            Anchor = anchor,
+            Origin = anchor,
+            Text = text,
+            Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+            Colour = fade_colour,
         };
 
         public void SetPick(APISmartPick? pick)
@@ -392,8 +432,12 @@ namespace osu.Game.Screens.Select.SmartPicks
                 titleText.Text = subtitleText.Text = difficultyText.Text = string.Empty;
                 gainValueText.Text = gainRateText.Text = reasonText.Text = string.Empty;
                 bestScoreText.Text = targetScoreText.Text = comboText.Text = string.Empty;
+                lengthStat.Value = bpmStat.Value = arStat.Value = odStat.Value = string.Empty;
                 explanationFlow.Text = string.Empty;
-                tagsFlow.Clear();
+                tagsText.Text = string.Empty;
+                tagsText.Alpha = 0;
+                comboSection.Alpha = 0;
+                scoreBar.SetProgress(0);
                 return;
             }
 
@@ -407,17 +451,22 @@ namespace osu.Game.Screens.Select.SmartPicks
             starPill.SetStars(pick.Stars, colours);
             difficultyText.Text = $@"{pick.Difficulty}  ·  {SmartPicksFormatting.FormatStatus(pick.Status)}";
 
-            gainValueText.Text = SmartPicksFormatting.FormatGain(pick.EstimatedGain);
-            reasonText.Text = pick.Reason;
-            gainRateText.Text = SmartPicksFormatting.FormatGainPerMinute(pick.EstimatedGain, pick.LengthSeconds);
+            lengthStat.Value = SmartPicksFormatting.FormatLength(pick.LengthSeconds);
+            bpmStat.Value = pick.BPM.ToString(@"0.#", CultureInfo.InvariantCulture);
+            arStat.Value = SmartPicksFormatting.FormatDifficultyStat(pick.AR);
+            odStat.Value = SmartPicksFormatting.FormatDifficultyStat(pick.OD);
 
-            string target = Math.Max(0, pick.TargetScore).ToString(@"N0", CultureInfo.InvariantCulture);
+            long gain = Math.Max(0, pick.EstimatedGain);
+            gainValueText.Text = SmartPicksFormatting.FormatGain(gain);
+            gainRateText.Text = pick.LengthSeconds > 0 && gain > 0
+                ? SmartPicksFormatting.FormatGain((long)Math.Round(gain * 60.0 / pick.LengthSeconds))
+                : @"—";
+
             string accuracy = pick.Accuracy.ToString(@"0.##", CultureInfo.InvariantCulture);
+            string target = formatScore(pick.TargetScore);
             scoreBar.SetProgress(pick.TargetScore > 0 ? (float)Math.Clamp((double)pick.BestScore / pick.TargetScore, 0, 1) : 0);
-            bestScoreText.Text = pick.BestScore > 0
-                ? $@"Best {pick.BestScore.ToString(@"N0", CultureInfo.InvariantCulture)}"
-                : @"Not played yet";
-            targetScoreText.Text = $@"FC at {accuracy}%  →  {target}";
+            bestScoreText.Text = pick.BestScore > 0 ? $@"Best · {formatScore(pick.BestScore)}" : @"Unplayed";
+            targetScoreText.Text = pick.Accuracy > 0 ? $@"Target · {target} at {accuracy}% FC" : $@"Target · {target}";
 
             bool hasCombo = pick.MaxCombo > 0 && pick.Combo > 0;
             comboSection.Alpha = hasCombo ? 1 : 0;
@@ -427,16 +476,28 @@ namespace osu.Game.Screens.Select.SmartPicks
                 comboText.Text = SmartPicksFormatting.FormatCombo(pick.Combo, pick.MaxCombo);
             }
 
-            lengthStat.Value = SmartPicksFormatting.FormatLength(pick.LengthSeconds);
-            bpmStat.Value = pick.BPM.ToString(@"0.#", CultureInfo.InvariantCulture);
-            arStat.Value = SmartPicksFormatting.FormatDifficultyStat(pick.AR);
-            odStat.Value = SmartPicksFormatting.FormatDifficultyStat(pick.OD);
+            string reason = string.IsNullOrWhiteSpace(pick.Reason) ? SmartPicksFormatting.FormatKind(kind) : pick.Reason.Trim();
+            reasonText.Text = $@"Why this map?  ·  {reason}";
+            explanationFlow.Text = string.IsNullOrWhiteSpace(pick.Explanation) ? fallbackExplanation(pick, accuracy) : pick.Explanation;
 
-            tagsFlow.Clear();
-            foreach (string tag in pick.Tags)
-                tagsFlow.Add(new TagChip(tag));
+            string tags = string.Join(@"  ·  ", pick.Tags.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()));
+            tagsText.Text = tags;
+            tagsText.Alpha = tags.Length > 0 ? 1 : 0;
+        }
 
-            explanationFlow.Text = pick.Explanation;
+        private static string formatScore(long score) => Math.Max(0, score).ToString(@"N0", CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// For servers that send no explanation: what the numbers above already say, in a sentence.
+        /// </summary>
+        private static string fallbackExplanation(APISmartPick pick, string accuracy)
+        {
+            string gain = SmartPicksFormatting.FormatGain(pick.EstimatedGain).TrimStart('+');
+            string fc = pick.Accuracy > 0 ? $@"a full combo at {accuracy}% accuracy" : @"a full combo";
+
+            return pick.BestScore > 0
+                ? $@"Your best run leaves {gain} on the table. Try {fc}."
+                : $@"Starter estimate based on {fc}. One pass unlocks personal estimates.";
         }
 
         /// <summary>
@@ -446,12 +507,12 @@ namespace osu.Game.Screens.Select.SmartPicks
         {
             private readonly Box fill;
 
-            public ProgressBar(Color4 fillColour, Color4 remainderColour)
+            public ProgressBar(Color4 fillColour, Color4 remainderColour, float height = 7)
             {
                 RelativeSizeAxes = Axes.X;
-                Height = 8;
+                Height = height;
                 Masking = true;
-                CornerRadius = 4;
+                CornerRadius = height / 2;
 
                 InternalChildren = new Drawable[]
                 {
@@ -477,6 +538,9 @@ namespace osu.Game.Screens.Select.SmartPicks
             public void SetProgress(float progress) => fill.ResizeWidthTo(progress, 400, Easing.OutQuint);
         }
 
+        /// <summary>
+        /// A small label over a bold value, without a box, so four fit across a narrow card.
+        /// </summary>
         private partial class Stat : CompositeDrawable
         {
             private readonly OsuSpriteText valueText;
@@ -486,42 +550,35 @@ namespace osu.Game.Screens.Select.SmartPicks
                 set => valueText.Text = value;
             }
 
-            public Stat(string label)
+            public Stat(string label, bool alignRight = false)
             {
-                RelativeSizeAxes = Axes.X;
-                AutoSizeAxes = Axes.Y;
-                Masking = true;
-                CornerRadius = 10;
+                Anchor anchor = alignRight ? Anchor.TopRight : Anchor.TopLeft;
 
-                InternalChildren = new Drawable[]
+                if (alignRight)
+                    AutoSizeAxes = Axes.Both;
+                else
                 {
-                    new Box
+                    RelativeSizeAxes = Axes.X;
+                    AutoSizeAxes = Axes.Y;
+                }
+
+                InternalChild = new FillFlowContainer
+                {
+                    Anchor = anchor,
+                    Origin = anchor,
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 1),
+                    Children = new Drawable[]
                     {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = Color4.White.Opacity(0.05f),
-                    },
-                    new FillFlowContainer
-                    {
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Direction = FillDirection.Vertical,
-                        Padding = new MarginPadding { Horizontal = 12, Vertical = 8 },
-                        Spacing = new Vector2(0, 2),
-                        Children = new Drawable[]
+                        createLabel(label, anchor),
+                        valueText = new OsuSpriteText
                         {
-                            new OsuSpriteText
-                            {
-                                Text = label,
-                                Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
-                                Spacing = new Vector2(1, 0),
-                                Colour = fade_colour,
-                            },
-                            valueText = new OsuSpriteText
-                            {
-                                Font = OsuFont.GetFont(size: 18, weight: FontWeight.Bold),
-                                Colour = Color4.White,
-                            },
-                        }
+                            Anchor = anchor,
+                            Origin = anchor,
+                            Font = OsuFont.GetFont(size: 19, weight: FontWeight.Bold),
+                            Colour = Color4.White,
+                        },
                     }
                 };
             }
