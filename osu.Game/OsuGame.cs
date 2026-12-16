@@ -56,6 +56,7 @@ using osu.Game.Online.Leaderboards;
 using osu.Game.Online.Rooms;
 using osu.Game.Online.Solo;
 using osu.Game.Overlays;
+using osu.Game.Overlays.BeatmapCollections;
 using osu.Game.Overlays.BeatmapListing;
 using osu.Game.Overlays.Mods;
 using osu.Game.Overlays.Music;
@@ -1273,6 +1274,8 @@ namespace osu.Game
             // scosu: tells the player right away when the server no longer accepts plays from this build.
             loadComponentSingleFile(new ScosuClientVersionChecker(), Add);
             loadComponentSingleFile(eventOverlay = new ScosuEventOverlay(), overlayContent.Add, true);
+            // scosu: named shareable online beatmap collections, opened from song select.
+            loadComponentSingleFile(new OnlineBeatmapCollectionsOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(skinEditor = new SkinEditorOverlay(ScreenContainer), overlayContent.Add, true);
 
             loadComponentSingleFile(loginOverlay = new LoginOverlay
