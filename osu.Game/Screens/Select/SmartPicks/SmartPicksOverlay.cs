@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Development;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -487,13 +488,14 @@ namespace osu.Game.Screens.Select.SmartPicks
             base.LoadComplete();
 
             apiState.BindTo(api.State);
+            // The API changes its state from its own thread (as when the game starts): the list can only change
+            // on the update thread, so a change from elsewhere is handled there, once per frame.
             apiState.BindValueChanged(_ =>
             {
-                if (api.State.Value != APIState.Online)
-                    lastCompletedKey = null;
-
-                if (State.Value == Visibility.Visible)
-                    fetchIfNeeded(force: false);
+                if (ThreadSafety.IsUpdateThread)
+                    onApiStateChanged();
+                else
+                    Scheduler.AddOnce(onApiStateChanged);
             });
 
             Ruleset.BindValueChanged(_ =>
@@ -719,6 +721,15 @@ namespace osu.Game.Screens.Select.SmartPicks
         {
             foreach (var (category, button) in categoryButtons)
                 button.Active = category == CurrentCategory;
+        }
+
+        private void onApiStateChanged()
+        {
+            if (api.State.Value != APIState.Online)
+                lastCompletedKey = null;
+
+            if (State.Value == Visibility.Visible)
+                fetchIfNeeded(force: false);
         }
 
         private void fetchIfNeeded(bool force, bool refresh = false)
