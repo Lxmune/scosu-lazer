@@ -1,0 +1,1098 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.Input.Bindings;
+using osu.Framework.Input.Events;
+using osu.Framework.Threading;
+using osu.Framework.Utils;
+using osu.Game.Beatmaps.Drawables;
+using osu.Game.Configuration;
+using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterface;
+using osu.Game.Input.Bindings;
+using osu.Game.Online.API;
+using osu.Game.Online.API.Requests;
+using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Overlays;
+using osu.Game.Overlays.Mods;
+using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
+using osu.Game.Screens.Footer;
+using osu.Game.Screens.Menu;
+using osuTK;
+using osuTK.Graphics;
+using osuTK.Input;
+
+namespace osu.Game.Screens.Select.SmartPicks
+{
+    public partial class SmartPicksOverlay : ShearedOverlayContainer, IKeyBindingHandler<GlobalAction>
+    {
+        /// <summary>
+        /// How many picks one request asks for.
+        /// </summary>
+        public const int PICKS_PER_REQUEST = 15;
+
+        private static readonly Color4 ink_bg = Color4Extensions.FromHex(@"151222");
+        private static readonly Color4 header_bg = Color4Extensions.FromHex(@"161420").Opacity(0.84f);
+        private static readonly Color4 fade_colour = Color4Extensions.FromHex(@"c3bdd5");
+        private static readonly Color4 label_colour = Color4Extensions.FromHex(@"e2d9fd");
+        private static readonly Color4 filter_inactive_bg = Color4.White.Opacity(0.08f);
+        private static readonly Color4 filter_hover_bg = Color4.White.Opacity(0.16f);
+
+        private static readonly SmartPicksCategory[] all_categories =
+        {
+            SmartPicksCategory.ForYou,
+            SmartPicksCategory.BestGains,
+            SmartPicksCategory.AlmostFc,
+            SmartPicksCategory.Unplayed,
+        };
+
+        public readonly Bindable<RulesetInfo?> Ruleset = new Bindable<RulesetInfo?>();
+        public readonly Bindable<IReadOnlyList<Mod>> Mods = new Bindable<IReadOnlyList<Mod>>(Array.Empty<Mod>());
+
+        private readonly BindableBool hasSelection = new BindableBool();
+        public IBindable<bool> HasSelection => hasSelection;
+
+        public Action<APISmartPick>? PickSelected { get; set; }
+
+        public SmartPicksCategory CurrentCategory { get; private set; } = SmartPicksCategory.ForYou;
+
+        private IReadOnlyList<APISmartPick> currentPicks = Array.Empty<APISmartPick>();
+        public IReadOnlyList<APISmartPick> CurrentPicks => currentPicks;
+
+        public APISmartPick? SelectedPick => selectedIndex >= 0 && selectedIndex < currentPicks.Count ? currentPicks[selectedIndex] : null;
+
+        public int SelectedIndex => selectedIndex;
+
+        public string StatusTitle => statusTitleText.Text.ToString();
+
+        public string StatusSubtitle => statusSubtitleText.Text.ToString();
+
+        public bool RetryAvailable => retryButton.Alpha > 0;
+
+        /// <summary>
+        /// Which set of picks is shown since the filter last changed: 1 at first, one more after each <see cref="Refresh"/>.
+        /// </summary>
+        public int RefreshRound { get; private set; } = 1;
+
+        /// <summary>
+        /// Whether the last refresh ran out of new picks and started again from the best ones.
+        /// </summary>
+        public bool StartedOver { get; private set; }
+
+        private readonly BindableBool canRefresh = new BindableBool();
+
+        /// <summary>
+        /// Whether <see cref="Refresh"/> can ask for other picks now (picks are shown and nothing is loading).
+        /// </summary>
+        public IBindable<bool> CanRefresh => canRefresh;
+
+        /// <summary>
+        /// Beatmap IDs shown for the current filter since it last changed, left out of the next refresh.
+        /// </summary>
+        private readonly List<int> shownIds = new List<int>();
+
+        private int selectedIndex = -1;
+
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
+        private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+        private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
+
+        private UpdateableOnlineBeatmapSetCover ambientCover = null!;
+        private Container rulesetIconContainer = null!;
+        private OsuSpriteText rulesetAndModsText = null!;
+        private readonly Dictionary<SmartPicksCategory, CategoryTabButton> categoryButtons = new Dictionary<SmartPicksCategory, CategoryTabButton>();
+
+        private GridContainer contentGrid = null!;
+        private SmartPickDetailCard detailCard = null!;
+        private OsuSpriteText picksCountLabel = null!;
+        private FillFlowContainer<SmartPickRow> rowsFlow = null!;
+        private OsuScrollContainer rowsScroll = null!;
+
+        private Container statusContainer = null!;
+        private LoadingSpinner loadingSpinner = null!;
+        private SpriteIcon statusIcon = null!;
+        private OsuSpriteText statusTitleText = null!;
+        private OsuSpriteText statusSubtitleText = null!;
+        private RetryButton retryButton = null!;
+
+        private GetSmartPicksRequest? currentRequest;
+        private int requestGeneration;
+        private RequestKey? lastCompletedKey;
+        private RequestKey? inFlightKey;
+
+        private ModSettingChangeTracker? modSettingChangeTracker;
+        private ScheduledDelegate? pendingSettingsRefresh;
+
+        /// <summary>
+        /// How long mod settings must stay unchanged (e.g. while dragging a speed slider) before picks are refetched.
+        /// </summary>
+        public const double SETTINGS_REFRESH_DELAY = 300;
+
+        public SmartPicksOverlay()
+            : base(OverlayColourScheme.Purple)
+        {
+        }
+
+        [BackgroundDependencyLoader]
+        private void load(TextureStore textures)
+        {
+            Header.Hide();
+            Header.BypassAutoSizeAxes = Axes.Both;
+
+            MainAreaContent.Padding = new MarginPadding { Bottom = ScreenFooter.HEIGHT };
+
+            MainAreaContent.Add(new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Masking = true,
+                Children = new Drawable[]
+                {
+                    new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = ink_bg,
+                    },
+                    new BufferedContainer(cachedFrameBuffer: true)
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Alpha = 0.23f,
+                        BlurSigma = new Vector2(18),
+                        Child = ambientCover = new UpdateableOnlineBeatmapSetCover(BeatmapSetCoverType.Cover, timeBeforeLoad: 0, timeBeforeUnload: 60_000)
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                        }
+                    },
+                    new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = ink_bg.Opacity(0.45f),
+                    },
+                    new GridContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        RowDimensions = new[]
+                        {
+                            new Dimension(GridSizeMode.Absolute, 58),
+                            new Dimension(GridSizeMode.AutoSize),
+                            new Dimension(GridSizeMode.Distributed),
+                        },
+                        Content = new[]
+                        {
+                            new Drawable[]
+                            {
+                                createHeaderBar(textures)
+                            },
+                            new Drawable[]
+                            {
+                                createFilterBar()
+                            },
+                            new Drawable[]
+                            {
+                                new Container
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Padding = new MarginPadding { Horizontal = 34, Bottom = 20 },
+                                    Children = new Drawable[]
+                                    {
+                                        contentGrid = new GridContainer
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Alpha = 0,
+                                            ColumnDimensions = new[]
+                                            {
+                                                new Dimension(GridSizeMode.Relative, 0.42f),
+                                                new Dimension(GridSizeMode.Relative, 0.03f),
+                                                new Dimension(GridSizeMode.Relative, 0.55f),
+                                            },
+                                            Content = new[]
+                                            {
+                                                new Drawable[]
+                                                {
+                                                    new OsuScrollContainer
+                                                    {
+                                                        RelativeSizeAxes = Axes.Both,
+                                                        ScrollbarVisible = false,
+                                                        // Room for the card's shadow.
+                                                        Padding = new MarginPadding { Top = 2 },
+                                                        Child = new Container
+                                                        {
+                                                            RelativeSizeAxes = Axes.X,
+                                                            AutoSizeAxes = Axes.Y,
+                                                            Padding = new MarginPadding { Bottom = 24 },
+                                                            Child = detailCard = new SmartPickDetailCard(),
+                                                        }
+                                                    },
+                                                    Empty(),
+                                                    new GridContainer
+                                                    {
+                                                        RelativeSizeAxes = Axes.Both,
+                                                        RowDimensions = new[]
+                                                        {
+                                                            new Dimension(GridSizeMode.AutoSize),
+                                                            new Dimension(GridSizeMode.Distributed),
+                                                        },
+                                                        Content = new[]
+                                                        {
+                                                            new Drawable[]
+                                                            {
+                                                                new Container
+                                                                {
+                                                                    RelativeSizeAxes = Axes.X,
+                                                                    AutoSizeAxes = Axes.Y,
+                                                                    Padding = new MarginPadding { Left = 14, Right = 18, Bottom = 4, Top = 2 },
+                                                                    Children = new Drawable[]
+                                                                    {
+                                                                        picksCountLabel = new OsuSpriteText
+                                                                        {
+                                                                            Anchor = Anchor.CentreLeft,
+                                                                            Origin = Anchor.CentreLeft,
+                                                                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                                                                            Colour = label_colour,
+                                                                            Spacing = new Vector2(1.4f, 0),
+                                                                        },
+                                                                        new OsuSpriteText
+                                                                        {
+                                                                            Anchor = Anchor.CentreRight,
+                                                                            Origin = Anchor.CentreRight,
+                                                                            Text = @"EST. GAIN",
+                                                                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                                                                            Colour = label_colour,
+                                                                            Spacing = new Vector2(1.4f, 0),
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                            new Drawable[]
+                                                            {
+                                                                rowsScroll = new OsuScrollContainer
+                                                                {
+                                                                    RelativeSizeAxes = Axes.Both,
+                                                                    Child = rowsFlow = new FillFlowContainer<SmartPickRow>
+                                                                    {
+                                                                        RelativeSizeAxes = Axes.X,
+                                                                        AutoSizeAxes = Axes.Y,
+                                                                        Direction = FillDirection.Vertical,
+                                                                        Padding = new MarginPadding { Left = 14, Right = 18, Top = 6, Bottom = 8 },
+                                                                        Spacing = new Vector2(0, 8),
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        statusContainer = createStatusContainer(),
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        private Drawable createHeaderBar(TextureStore textures) => new Container
+        {
+            RelativeSizeAxes = Axes.Both,
+            Children = new Drawable[]
+            {
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = header_bg,
+                },
+                new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Horizontal = 34 },
+                    Children = new Drawable[]
+                    {
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(12, 0),
+                            Children = new Drawable[]
+                            {
+                                new Sprite
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Size = new Vector2(36),
+                                    Texture = textures.Get(@"Menu/scosu-logo"),
+                                },
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Text = @"Song select",
+                                    Font = OsuFont.GetFont(size: 20, weight: FontWeight.Bold, italics: true),
+                                    Colour = Color4.White,
+                                },
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Text = @"/",
+                                    Font = OsuFont.GetFont(size: 17, weight: FontWeight.Regular),
+                                    Colour = fade_colour,
+                                },
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Text = @"Smart picks",
+                                    Font = OsuFont.GetFont(size: 17, weight: FontWeight.Bold),
+                                    Colour = fade_colour,
+                                },
+                            }
+                        },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.CentreRight,
+                            Origin = Anchor.CentreRight,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(10, 0),
+                            Children = new Drawable[]
+                            {
+                                rulesetIconContainer = new Container
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Size = new Vector2(18),
+                                    Colour = fade_colour,
+                                },
+                                rulesetAndModsText = new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Font = OsuFont.GetFont(size: 16, weight: FontWeight.Medium),
+                                    Colour = fade_colour,
+                                },
+                                new IconButton
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Margin = new MarginPadding { Left = 8 },
+                                    Icon = FontAwesome.Solid.Times,
+                                    Action = Hide,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        private Drawable createFilterBar()
+        {
+            var flow = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Horizontal,
+                Padding = new MarginPadding { Horizontal = 38, Vertical = 12 },
+                Spacing = new Vector2(10, 0),
+            };
+
+            foreach (var category in all_categories)
+            {
+                var button = new CategoryTabButton(category)
+                {
+                    Action = () => SelectCategory(category),
+                };
+
+                categoryButtons[category] = button;
+                flow.Add(button);
+            }
+
+            return flow;
+        }
+
+        private Container createStatusContainer() => new Container
+        {
+            RelativeSizeAxes = Axes.Both,
+            Child = new FillFlowContainer
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 12),
+                Children = new Drawable[]
+                {
+                    loadingSpinner = new LoadingSpinner
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Size = new Vector2(42),
+                    },
+                    statusIcon = new SpriteIcon
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Size = new Vector2(36),
+                        Colour = fade_colour,
+                        Alpha = 0,
+                    },
+                    statusTitleText = new OsuSpriteText
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Font = OsuFont.GetFont(size: 20, weight: FontWeight.Bold),
+                        Colour = Color4.White,
+                    },
+                    statusSubtitleText = new OsuSpriteText
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Font = OsuFont.GetFont(size: 15, weight: FontWeight.Regular),
+                        Colour = fade_colour,
+                    },
+                    retryButton = new RetryButton
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Margin = new MarginPadding { Top = 6 },
+                        Action = Retry,
+                        Alpha = 0,
+                    }
+                }
+            }
+        };
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            apiState.BindTo(api.State);
+            apiState.BindValueChanged(_ =>
+            {
+                if (api.State.Value != APIState.Online)
+                    lastCompletedKey = null;
+
+                if (State.Value == Visibility.Visible)
+                    fetchIfNeeded(force: false);
+            });
+
+            Ruleset.BindValueChanged(_ =>
+            {
+                updateHeaderContext();
+
+                if (State.Value == Visibility.Visible)
+                    fetchIfNeeded(force: false);
+            }, true);
+
+            Mods.BindValueChanged(m =>
+            {
+                // A mod's settings (Double Time's speed, Difficulty Adjust's values, ...) change the estimates as much
+                // as the mods themselves, but don't replace the selection: follow them as well.
+                modSettingChangeTracker?.Dispose();
+                modSettingChangeTracker = new ModSettingChangeTracker(m.NewValue);
+                modSettingChangeTracker.SettingChanged += _ => onModSettingChanged();
+
+                updateHeaderContext();
+
+                if (State.Value == Visibility.Visible)
+                    fetchIfNeeded(force: false);
+            }, true);
+
+            updateCategoryButtons();
+        }
+
+        private void onModSettingChanged()
+        {
+            updateHeaderContext();
+
+            pendingSettingsRefresh?.Cancel();
+            pendingSettingsRefresh = Scheduler.AddDelayed(() =>
+            {
+                if (State.Value == Visibility.Visible)
+                    fetchIfNeeded(force: false);
+            }, SETTINGS_REFRESH_DELAY);
+        }
+
+        public override VisibilityContainer CreateFooterContent() => new SmartPicksFooterContent(this);
+
+        protected override void PopIn()
+        {
+            base.PopIn();
+            updateHeaderContext();
+            fetchIfNeeded(force: false);
+        }
+
+        protected override void PopOut()
+        {
+            cancelActiveRequest();
+            base.PopOut();
+        }
+
+        protected override bool OnClick(ClickEvent e) => true;
+
+        public void SelectCategory(SmartPicksCategory category)
+        {
+            if (CurrentCategory == category)
+                return;
+
+            CurrentCategory = category;
+            updateCategoryButtons();
+
+            if (State.Value == Visibility.Visible)
+                fetchIfNeeded(force: false);
+        }
+
+        public void SelectIndex(int index)
+        {
+            if (currentPicks.Count == 0)
+            {
+                selectedIndex = -1;
+                hasSelection.Value = false;
+                detailCard.SetPick(null);
+                ambientCover.OnlineInfo = null;
+                return;
+            }
+
+            int clamped = ((index % currentPicks.Count) + currentPicks.Count) % currentPicks.Count;
+            selectedIndex = clamped;
+            hasSelection.Value = true;
+
+            var pick = currentPicks[selectedIndex];
+            detailCard.SetPick(pick);
+            ambientCover.OnlineInfo = SmartPicksFormatting.CreateCoverInfo(pick.BeatmapSetId);
+
+            for (int i = 0; i < rowsFlow.Count; i++)
+                rowsFlow[i].Selected = i == selectedIndex;
+
+            // With more picks than fit, keep the selected one in view (browsing with the arrow keys).
+            if (selectedIndex < rowsFlow.Count)
+                rowsScroll.ScrollIntoView(rowsFlow[selectedIndex]);
+        }
+
+        public void SelectNext()
+        {
+            if (currentPicks.Count == 0)
+                return;
+
+            SelectIndex(selectedIndex + 1);
+        }
+
+        public void SelectPrevious()
+        {
+            if (currentPicks.Count == 0)
+                return;
+
+            SelectIndex(selectedIndex - 1);
+        }
+
+        public void SelectRandom()
+        {
+            if (currentPicks.Count <= 1)
+                return;
+
+            int offset = RNG.Next(1, currentPicks.Count);
+            SelectIndex(selectedIndex + offset);
+        }
+
+        public void ConfirmSelected()
+        {
+            if (SelectedPick is APISmartPick pick)
+                PickSelected?.Invoke(pick);
+        }
+
+        public void Retry()
+        {
+            if (State.Value == Visibility.Visible)
+                fetchIfNeeded(force: true);
+        }
+
+        /// <summary>
+        /// Replaces the picks with others for the same filter, leaving out every pick shown since the filter changed.
+        /// Once the server has nothing new, starts again from the best picks.
+        /// </summary>
+        public void Refresh()
+        {
+            if (State.Value == Visibility.Visible && canRefresh.Value)
+                fetchIfNeeded(force: true, refresh: true);
+        }
+
+        protected override bool OnKeyDown(KeyDownEvent e)
+        {
+            if (State.Value != Visibility.Visible)
+                return base.OnKeyDown(e);
+
+            switch (e.Key)
+            {
+                case Key.Down:
+                    SelectNext();
+                    return true;
+
+                case Key.Up:
+                    SelectPrevious();
+                    return true;
+
+                case Key.Enter:
+                case Key.KeypadEnter:
+                    if (!e.Repeat)
+                        ConfirmSelected();
+                    return true;
+
+                case Key.Escape:
+                    if (!e.Repeat)
+                        Hide();
+                    return true;
+
+                case Key.F5:
+                    if (!e.Repeat)
+                        Refresh();
+                    return true;
+            }
+
+            return base.OnKeyDown(e);
+        }
+
+        public override bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
+        {
+            if (State.Value != Visibility.Visible)
+                return false;
+
+            switch (e.Action)
+            {
+                case GlobalAction.Select:
+                    if (!e.Repeat)
+                        ConfirmSelected();
+                    return true;
+
+                case GlobalAction.Back:
+                    if (!e.Repeat)
+                        Hide();
+                    return true;
+            }
+
+            return base.OnPressed(e);
+        }
+
+        private void updateHeaderContext()
+        {
+            rulesetIconContainer.Clear();
+
+            string rulesetName = Ruleset.Value?.Name ?? @"osu!";
+            if (Ruleset.Value != null)
+            {
+                try
+                {
+                    var icon = Ruleset.Value.CreateInstance().CreateIcon();
+                    icon.RelativeSizeAxes = Axes.Both;
+                    rulesetIconContainer.Add(icon);
+                }
+                catch
+                {
+                    // Non-instantiable ruleset info in minimal test setups.
+                }
+            }
+
+            string modsSummary = SmartPicksFormatting.FormatModsSummary(Mods.Value);
+            rulesetAndModsText.Text = $@"{rulesetName}  ·  {modsSummary}";
+        }
+
+        private void updateCategoryButtons()
+        {
+            foreach (var (category, button) in categoryButtons)
+                button.Active = category == CurrentCategory;
+        }
+
+        private void fetchIfNeeded(bool force, bool refresh = false)
+        {
+            if (!api.Endpoints.RanksByStableScore)
+            {
+                cancelActiveRequest();
+                clearPicks();
+                showStatus(FontAwesome.Solid.InfoCircle, @"Smart picks are only available on scosu", @"Switch to a scosu server to get personalised picks.", showRetry: false);
+                return;
+            }
+
+            if (!api.IsLoggedIn)
+            {
+                cancelActiveRequest();
+                clearPicks();
+                showStatus(FontAwesome.Solid.UserLock, @"Log in to see smart picks", @"Sign in to your scosu account to get personalised map recommendations.", showRetry: false);
+                return;
+            }
+
+            string? rulesetShortName = SmartPicksFormatting.GetBaseRulesetShortName(Ruleset.Value);
+            if (rulesetShortName == null)
+            {
+                cancelActiveRequest();
+                clearPicks();
+                showStatus(FontAwesome.Solid.Gamepad, @"Unsupported ruleset", @"Smart picks are available for osu!, taiko, catch, and mania.", showRetry: false);
+                return;
+            }
+
+            // Settings that differ from their defaults are sent too, so a custom speed or Difficulty Adjust is estimated
+            // as set (and a different setting is a different request).
+            var request = new GetSmartPicksRequest(rulesetShortName, CurrentCategory, SmartPicksFormatting.ExtractApiMods(Mods.Value));
+            var key = new RequestKey(rulesetShortName, CurrentCategory, request.ModsQueryParameter ?? string.Empty);
+
+            if (!force && (lastCompletedKey == key || inFlightKey == key))
+                return;
+
+            // A refresh only makes sense for the picks on screen; anything else starts the filter over.
+            refresh &= lastCompletedKey == key && shownIds.Count > 0;
+
+            if (!refresh)
+            {
+                shownIds.Clear();
+                RefreshRound = 1;
+                StartedOver = false;
+            }
+
+            request.Limit = PICKS_PER_REQUEST;
+            request.Exclude = refresh ? shownIds.ToArray() : Array.Empty<int>();
+
+            cancelActiveRequest();
+
+            int generation = ++requestGeneration;
+            inFlightKey = key;
+
+            clearPicks();
+            showLoading();
+
+            currentRequest = request;
+
+            request.Success += response => Schedule(() =>
+            {
+                if (generation != requestGeneration)
+                    return;
+
+                currentRequest = null;
+                inFlightKey = null;
+                lastCompletedKey = key;
+
+                var picks = (response?.Picks ?? Enumerable.Empty<APISmartPick>())
+                            .Take(PICKS_PER_REQUEST)
+                            .ToArray();
+
+                if (picks.Length == 0 && refresh)
+                {
+                    // Everything there is has been shown: start again from the best picks.
+                    fetchIfNeeded(force: true);
+                    StartedOver = true;
+                    return;
+                }
+
+                if (refresh)
+                {
+                    RefreshRound++;
+                    StartedOver = false;
+                }
+
+                shownIds.AddRange(picks.Select(p => p.BeatmapId));
+
+                if (picks.Length == 0)
+                {
+                    clearPicks();
+                    showStatus(FontAwesome.Solid.Search, @"No smart picks for this filter", @"Try switching categories or adjusting your active mods.", showRetry: false);
+                    return;
+                }
+
+                applyPicks(picks);
+            });
+
+            request.Failure += e => Schedule(() =>
+            {
+                if (generation != requestGeneration)
+                    return;
+
+                currentRequest = null;
+                inFlightKey = null;
+                lastCompletedKey = null;
+
+                clearPicks();
+
+                // The server refuses selections it can't pick for (unranked or incompatible mods) with a reason.
+                // Retrying can't help, so say why instead of blaming the connection.
+                if (e is APIException { StatusCode: HttpStatusCode.BadRequest } && !string.IsNullOrWhiteSpace(e.Message))
+                {
+                    lastCompletedKey = key;
+                    showStatus(FontAwesome.Solid.Ban, @"No smart picks for these mods", e.Message, showRetry: false);
+                    return;
+                }
+
+                showStatus(FontAwesome.Solid.ExclamationTriangle, @"Couldn't load smart picks right now", @"Check your connection and try again.", showRetry: true);
+            });
+
+            api.Queue(request);
+        }
+
+        private void cancelActiveRequest()
+        {
+            requestGeneration++;
+            currentRequest?.Cancel();
+            currentRequest = null;
+            inFlightKey = null;
+        }
+
+        private void clearPicks()
+        {
+            currentPicks = Array.Empty<APISmartPick>();
+            selectedIndex = -1;
+            hasSelection.Value = false;
+            canRefresh.Value = false;
+            rowsFlow.Clear();
+            detailCard.SetPick(null);
+            ambientCover.OnlineInfo = null;
+            contentGrid.FadeOut(120, Easing.OutQuint);
+        }
+
+        private void applyPicks(IReadOnlyList<APISmartPick> picks)
+        {
+            currentPicks = picks;
+            canRefresh.Value = true;
+            picksCountLabel.Text = SmartPicksFormatting.FormatPicksHeader(picks, RefreshRound, StartedOver);
+
+            rowsFlow.Clear();
+
+            for (int i = 0; i < picks.Count; i++)
+            {
+                int index = i;
+                var pick = picks[i];
+
+                rowsFlow.Add(new SmartPickRow(pick)
+                {
+                    Action = () => SelectIndex(index),
+                    OnDoubleClicked = p =>
+                    {
+                        SelectIndex(index);
+                        PickSelected?.Invoke(p);
+                    }
+                });
+            }
+
+            loadingSpinner.Hide();
+            statusContainer.FadeOut(120, Easing.OutQuint);
+            contentGrid.FadeIn(180, Easing.OutQuint);
+            rowsScroll.ScrollToStart(false);
+
+            SelectIndex(0);
+        }
+
+        private void showLoading()
+        {
+            statusContainer.FadeIn(120, Easing.OutQuint);
+            loadingSpinner.Show();
+            statusIcon.Alpha = 0;
+            retryButton.Alpha = 0;
+            statusTitleText.Text = @"Loading smart picks...";
+            statusSubtitleText.Text = string.Empty;
+        }
+
+        private void showStatus(IconUsage icon, string title, string subtitle, bool showRetry)
+        {
+            statusContainer.FadeIn(120, Easing.OutQuint);
+            loadingSpinner.Hide();
+            statusIcon.Icon = icon;
+            statusIcon.Alpha = 1;
+            statusTitleText.Text = title;
+            statusSubtitleText.Text = subtitle;
+            retryButton.Alpha = showRetry ? 1 : 0;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            cancelActiveRequest();
+            pendingSettingsRefresh?.Cancel();
+            modSettingChangeTracker?.Dispose();
+            base.Dispose(isDisposing);
+        }
+
+        private readonly record struct RequestKey(string Ruleset, SmartPicksCategory Category, string Mods);
+
+        private partial class CategoryTabButton : OsuClickableContainer
+        {
+            public SmartPicksCategory Category { get; }
+
+            private bool active;
+
+            public bool Active
+            {
+                get => active;
+                set
+                {
+                    if (active == value)
+                        return;
+
+                    active = value;
+
+                    if (IsLoaded)
+                        updateAppearance(animate: true);
+                }
+            }
+
+            private Box background = null!;
+            private OsuSpriteText label = null!;
+            private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
+
+            public CategoryTabButton(SmartPicksCategory category)
+            {
+                Category = category;
+                AutoSizeAxes = Axes.X;
+                Height = 40;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                Child = new Container
+                {
+                    AutoSizeAxes = Axes.X,
+                    RelativeSizeAxes = Axes.Y,
+                    Shear = OsuGame.SHEAR,
+                    Masking = true,
+                    CornerRadius = 9,
+                    Children = new Drawable[]
+                    {
+                        background = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = filter_inactive_bg,
+                        },
+                        new Container
+                        {
+                            AutoSizeAxes = Axes.Both,
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Shear = -OsuGame.SHEAR,
+                            Padding = new MarginPadding { Horizontal = 20 },
+                            Child = label = new OsuSpriteText
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Text = Category.ToDisplayLabel(),
+                                Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                            }
+                        }
+                    }
+                };
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                accentHue.BindValueChanged(_ => updateAppearance(animate: false), true);
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                updateAppearance(animate: true);
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                updateAppearance(animate: true);
+                base.OnHoverLost(e);
+            }
+
+            private void updateAppearance(bool animate)
+            {
+                double duration = animate ? 130 : 0;
+                Color4 violet = ScosuMenuStyle.HueColour(accentHue.Value, 1.0f, 0.79f);
+
+                background.FadeColour(active ? violet : IsHovered ? filter_hover_bg : filter_inactive_bg, duration, Easing.OutQuint);
+                label.FadeColour(active ? ink_bg : Color4.White, duration, Easing.OutQuint);
+            }
+        }
+
+        private partial class RetryButton : OsuClickableContainer
+        {
+            private Box background = null!;
+            private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
+
+            public RetryButton()
+            {
+                AutoSizeAxes = Axes.X;
+                Height = 38;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                Child = new Container
+                {
+                    AutoSizeAxes = Axes.X,
+                    RelativeSizeAxes = Axes.Y,
+                    Shear = OsuGame.SHEAR,
+                    Masking = true,
+                    CornerRadius = 9,
+                    Children = new Drawable[]
+                    {
+                        background = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                        },
+                        new Container
+                        {
+                            AutoSizeAxes = Axes.Both,
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Shear = -OsuGame.SHEAR,
+                            Padding = new MarginPadding { Horizontal = 22 },
+                            Child = new OsuSpriteText
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Text = @"Retry",
+                                Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
+                                Colour = ink_bg,
+                            }
+                        }
+                    }
+                };
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                accentHue.BindValueChanged(_ => updateColour(false), true);
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                updateColour(true);
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                updateColour(true);
+                base.OnHoverLost(e);
+            }
+
+            private void updateColour(bool animate)
+            {
+                Color4 violet = ScosuMenuStyle.HueColour(accentHue.Value, 1.0f, 0.79f);
+                background.FadeColour(IsHovered ? Color4.White : violet, animate ? 120 : 0, Easing.OutQuint);
+            }
+        }
+    }
+}

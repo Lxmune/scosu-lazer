@@ -1,0 +1,220 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using osu.Framework.Extensions.Color4Extensions;
+using osu.Game.Beatmaps;
+using osu.Game.Online.API;
+using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
+using osuTK.Graphics;
+
+namespace osu.Game.Screens.Select.SmartPicks
+{
+    public static class SmartPicksFormatting
+    {
+        public static string FormatGain(long gain)
+        {
+            long clamped = Math.Max(0, gain);
+
+            if (clamped >= 1_000_000_000)
+                return $@"+{(clamped / 1_000_000_000.0).ToString(@"0.00", CultureInfo.InvariantCulture)}B";
+
+            if (clamped >= 100_000)
+                return $@"+{(clamped / 1_000_000.0).ToString(@"0.00", CultureInfo.InvariantCulture)}M";
+
+            if (clamped >= 1_000)
+                return $@"+{(clamped / 1_000.0).ToString(@"0.#", CultureInfo.InvariantCulture)}K";
+
+            return $@"+{clamped.ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        public static string FormatLength(int lengthSeconds)
+        {
+            int clamped = Math.Max(0, lengthSeconds);
+            var span = TimeSpan.FromSeconds(clamped);
+
+            return span.TotalHours >= 1
+                ? $@"{(int)span.TotalHours}:{span.Minutes:00}:{span.Seconds:00}"
+                : $@"{span.Minutes}:{span.Seconds:00}";
+        }
+
+        public static string FormatBPM(double bpm)
+            => $@"{bpm.ToString(@"0.#", CultureInfo.InvariantCulture)} BPM";
+
+        public static string FormatDifficultyStat(double value)
+            => value.ToString(@"0.#", CultureInfo.InvariantCulture);
+
+        public static string FormatStars(double stars)
+            => stars.ToString(@"0.00", CultureInfo.InvariantCulture);
+
+        public static string FormatStatus(string? status)
+        {
+            if (string.IsNullOrWhiteSpace(status))
+                return @"Ranked";
+
+            string trimmed = status.Trim().Replace('_', ' ');
+            return char.ToUpperInvariant(trimmed[0]) + trimmed[1..].ToLowerInvariant();
+        }
+
+        public static string FormatScoreSummary(long bestScore, long targetScore, double accuracy)
+        {
+            string target = Math.Max(0, targetScore).ToString(@"N0", CultureInfo.InvariantCulture);
+            string acc = accuracy.ToString(@"0.#", CultureInfo.InvariantCulture);
+
+            if (bestScore > 0)
+            {
+                string best = bestScore.ToString(@"N0", CultureInfo.InvariantCulture);
+                return $@"Best {best} → {target} at {acc}% FC";
+            }
+
+            return $@"No best → {target} at {acc}% FC";
+        }
+
+        public static string FormatPicksCount(int count)
+            => count == 1 ? @"1 PICK" : $@"{count} PICKS";
+
+        /// <summary>
+        /// "up to +133K" over all picks, for the list's header.
+        /// </summary>
+        public static string FormatTotalGain(IEnumerable<APISmartPick> picks)
+            => $@"up to {FormatGain(picks.Sum(p => Math.Max(0, p.EstimatedGain)))}";
+
+        /// <summary>
+        /// The list's header: "15 PICKS  ·  UP TO +1.2M", then "SET 2" after a refresh, or "FROM THE TOP" once a refresh
+        /// has run out of new picks and started again.
+        /// </summary>
+        public static string FormatPicksHeader(IReadOnlyList<APISmartPick> picks, int round, bool startedOver)
+        {
+            string header = $@"{FormatPicksCount(picks.Count)}  ·  {FormatTotalGain(picks).ToUpperInvariant()}";
+
+            if (startedOver)
+                return $@"{header}  ·  FROM THE TOP";
+
+            return round > 1 ? $@"{header}  ·  SET {round}" : header;
+        }
+
+        /// <summary>
+        /// The estimated gain per minute of play ("+12.4K / min"), or empty when the length is unknown.
+        /// </summary>
+        public static string FormatGainPerMinute(long gain, int lengthSeconds)
+        {
+            if (lengthSeconds <= 0 || gain <= 0)
+                return string.Empty;
+
+            return $@"{FormatGain((long)Math.Round(gain * 60.0 / lengthSeconds))} / min";
+        }
+
+        public const string KIND_ALMOST_FC = @"almost_fc";
+        public const string KIND_IMPROVE = @"improve";
+        public const string KIND_DISCOVER = @"discover";
+
+        /// <summary>
+        /// The pick's kind, also for servers that don't send one (a pick without a best score is a discovery).
+        /// </summary>
+        public static string GetKind(APISmartPick pick)
+        {
+            if (!string.IsNullOrEmpty(pick.Kind))
+                return pick.Kind;
+
+            return pick.BestScore > 0 ? KIND_IMPROVE : KIND_DISCOVER;
+        }
+
+        public static string FormatKind(string kind) => kind switch
+        {
+            KIND_ALMOST_FC => @"ALMOST FC",
+            KIND_DISCOVER => @"DISCOVER",
+            _ => @"IMPROVE",
+        };
+
+        public static Color4 GetKindColour(string kind) => kind switch
+        {
+            KIND_ALMOST_FC => Color4Extensions.FromHex(@"ffcb78"),
+            KIND_DISCOVER => Color4Extensions.FromHex(@"81f5d0"),
+            _ => Color4Extensions.FromHex(@"8fc8ff"),
+        };
+
+        public static string FormatCombo(int combo, int maxCombo)
+        {
+            string current = Math.Max(0, combo).ToString(@"N0", CultureInfo.InvariantCulture);
+            return maxCombo > 0 ? $@"{current}x / {maxCombo.ToString(@"N0", CultureInfo.InvariantCulture)}x" : $@"{current}x";
+        }
+
+        public static IReadOnlyList<string> ExtractModAcronyms(IEnumerable<Mod>? mods)
+        {
+            if (mods == null)
+                return Array.Empty<string>();
+
+            return mods.Select(m => m.Acronym?.Trim().ToUpperInvariant())
+                       .Where(a => !string.IsNullOrEmpty(a) && !string.Equals(a, @"NM", StringComparison.Ordinal))
+                       .Select(a => a!)
+                       .Distinct(StringComparer.Ordinal)
+                       .OrderBy(a => a, StringComparer.Ordinal)
+                       .ToArray();
+        }
+
+        /// <summary>
+        /// The selected mods as the server reads them: with the settings that differ from their defaults.
+        /// </summary>
+        public static IReadOnlyList<APIMod> ExtractApiMods(IEnumerable<Mod>? mods)
+            => mods?.Select(m => new APIMod(m)).ToArray() ?? Array.Empty<APIMod>();
+
+        public static string FormatModsSummary(IEnumerable<Mod>? mods)
+        {
+            var selected = (mods ?? Enumerable.Empty<Mod>())
+                           .Where(m => !string.IsNullOrWhiteSpace(m.Acronym) && !string.Equals(m.Acronym.Trim(), @"NM", StringComparison.OrdinalIgnoreCase))
+                           .DistinctBy(m => m.Acronym.Trim().ToUpperInvariant())
+                           .OrderBy(m => m.Acronym.Trim().ToUpperInvariant(), StringComparer.Ordinal)
+                           .ToArray();
+
+            return selected.Length == 0 ? @"No Mod" : string.Join(@", ", selected.Select(formatMod));
+
+            // Custom settings are part of what the picks are for: "DT 1.20x", or "DA (custom)" when they don't fit in a word.
+            static string formatMod(Mod mod)
+            {
+                string acronym = mod.Acronym.Trim().ToUpperInvariant();
+
+                if (mod.UsesDefaultConfiguration)
+                    return acronym;
+
+                return string.IsNullOrEmpty(mod.ExtendedIconInformation) ? $@"{acronym} (custom)" : $@"{acronym} {mod.ExtendedIconInformation}";
+            }
+        }
+
+        public static string? GetBaseRulesetShortName(RulesetInfo? ruleset)
+        {
+            if (ruleset == null || ruleset.OnlineID < 0 || ruleset.OnlineID > 3)
+                return null;
+
+            return ruleset.ShortName switch
+            {
+                @"osu" or @"taiko" or @"fruits" or @"mania" => ruleset.ShortName,
+                _ => null,
+            };
+        }
+
+        public static IBeatmapSetOnlineInfo? CreateCoverInfo(int beatmapSetId)
+        {
+            if (beatmapSetId <= 0)
+                return null;
+
+            return new APIBeatmapSet
+            {
+                OnlineID = beatmapSetId,
+                Covers = new BeatmapSetOnlineCovers
+                {
+                    Cover = $@"https://assets.ppy.sh/beatmaps/{beatmapSetId}/covers/cover@2x.jpg",
+                    CoverLowRes = $@"https://assets.ppy.sh/beatmaps/{beatmapSetId}/covers/cover.jpg",
+                    Card = $@"https://assets.ppy.sh/beatmaps/{beatmapSetId}/covers/card@2x.jpg",
+                    CardLowRes = $@"https://assets.ppy.sh/beatmaps/{beatmapSetId}/covers/card.jpg",
+                    List = $@"https://assets.ppy.sh/beatmaps/{beatmapSetId}/covers/list@2x.jpg",
+                    ListLowRes = $@"https://assets.ppy.sh/beatmaps/{beatmapSetId}/covers/list.jpg",
+                }
+            };
+        }
+    }
+}

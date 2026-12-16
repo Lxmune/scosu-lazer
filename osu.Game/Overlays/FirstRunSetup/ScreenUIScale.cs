@@ -107,6 +107,7 @@ namespace osu.Game.Overlays.FirstRunSetup
 
             // this preview lives on its own stack and must never touch the real game's background.
             protected override bool ControlsBackground => false;
+            protected override bool ShowSmartPicks => false;
 
             public NestedSongSelect()
             {

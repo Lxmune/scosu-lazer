@@ -1,0 +1,296 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Input.Events;
+using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
+using osuTK;
+using osuTK.Graphics;
+
+namespace osu.Game.Screens.Select.SmartPicks
+{
+    public partial class SmartPicksFooterContent : VisibilityContainer
+    {
+        private static readonly Color4 mint_colour = Color4Extensions.FromHex(@"81f5d0");
+        private static readonly Color4 ink_colour = Color4Extensions.FromHex(@"151222");
+        private static readonly Color4 fade_colour = Color4Extensions.FromHex(@"c3bdd5");
+
+        private readonly SmartPicksOverlay overlay;
+        private readonly IBindable<bool> hasSelection = new BindableBool();
+        private readonly IBindable<bool> canRefresh = new BindableBool();
+
+        private SelectMapButton selectButton = null!;
+        private RefreshButton refreshButton = null!;
+
+        public SmartPicksFooterContent(SmartPicksOverlay overlay)
+        {
+            this.overlay = overlay;
+            RelativeSizeAxes = Axes.Both;
+        }
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            InternalChild = new FillFlowContainer
+            {
+                Anchor = Anchor.BottomRight,
+                Origin = Anchor.BottomRight,
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Padding = new MarginPadding { Right = 8 },
+                Spacing = new Vector2(14, 0),
+                Children = new Drawable[]
+                {
+                    new OsuSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Text = @"↑↓ Browse  ·  F5 Refresh  ·  Enter Select",
+                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.Medium),
+                        Colour = fade_colour,
+                    },
+                    refreshButton = new RefreshButton
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Action = () => overlay.Refresh(),
+                    },
+                    selectButton = new SelectMapButton
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Action = () => overlay.ConfirmSelected(),
+                    }
+                }
+            };
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            hasSelection.BindTo(overlay.HasSelection);
+            hasSelection.BindValueChanged(v => selectButton.Enabled.Value = v.NewValue, true);
+
+            canRefresh.BindTo(overlay.CanRefresh);
+            canRefresh.BindValueChanged(v => refreshButton.Enabled.Value = v.NewValue, true);
+        }
+
+        protected override void PopIn()
+        {
+            this.MoveToY(0, 300, Easing.OutQuint)
+                .FadeIn(300, Easing.OutQuint);
+        }
+
+        protected override void PopOut()
+        {
+            this.MoveToY(100, 300, Easing.OutQuint)
+                .FadeOut(300, Easing.OutQuint);
+        }
+
+        /// <summary>
+        /// Other picks for the same filter: quieter than <see cref="SelectMapButton"/>, which stays the main action.
+        /// </summary>
+        private partial class RefreshButton : OsuClickableContainer
+        {
+            private Box background = null!;
+            private SpriteIcon icon = null!;
+
+            public RefreshButton()
+            {
+                AutoSizeAxes = Axes.X;
+                Height = 42;
+                TooltipText = @"Show other picks (F5)";
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                Child = new Container
+                {
+                    AutoSizeAxes = Axes.X,
+                    RelativeSizeAxes = Axes.Y,
+                    Shear = OsuGame.SHEAR,
+                    Masking = true,
+                    CornerRadius = 9,
+                    BorderThickness = 1.5f,
+                    BorderColour = mint_colour.Opacity(0.6f),
+                    Children = new Drawable[]
+                    {
+                        background = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = mint_colour.Opacity(0.08f),
+                        },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Shear = -OsuGame.SHEAR,
+                            Padding = new MarginPadding { Horizontal = 22 },
+                            Spacing = new Vector2(10, 0),
+                            Children = new Drawable[]
+                            {
+                                icon = new SpriteIcon
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Size = new Vector2(13),
+                                    Icon = FontAwesome.Solid.SyncAlt,
+                                    Colour = mint_colour,
+                                },
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Text = @"Refresh",
+                                    Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                                    Colour = mint_colour,
+                                },
+                            }
+                        }
+                    }
+                };
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                Enabled.BindValueChanged(_ => updateState(false), true);
+            }
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                if (Enabled.Value)
+                    icon.RotateTo(0).RotateTo(360, 500, Easing.OutQuint);
+
+                return base.OnClick(e);
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                updateState(true);
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                updateState(true);
+                base.OnHoverLost(e);
+            }
+
+            private void updateState(bool animate)
+            {
+                double duration = animate ? 120 : 0;
+
+                this.FadeTo(Enabled.Value ? 1f : 0.45f, duration, Easing.OutQuint);
+                background.FadeColour(mint_colour.Opacity(Enabled.Value && IsHovered ? 0.22f : 0.08f), duration, Easing.OutQuint);
+            }
+        }
+
+        private partial class SelectMapButton : OsuClickableContainer
+        {
+            private Box background = null!;
+
+            public SelectMapButton()
+            {
+                AutoSizeAxes = Axes.X;
+                Height = 42;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                Child = new Container
+                {
+                    AutoSizeAxes = Axes.X,
+                    RelativeSizeAxes = Axes.Y,
+                    Shear = OsuGame.SHEAR,
+                    Masking = true,
+                    CornerRadius = 9,
+                    Children = new Drawable[]
+                    {
+                        background = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = mint_colour,
+                        },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Shear = -OsuGame.SHEAR,
+                            Padding = new MarginPadding { Horizontal = 26 },
+                            Spacing = new Vector2(10, 0),
+                            Children = new Drawable[]
+                            {
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Text = @"Select map",
+                                    Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                                    Colour = ink_colour,
+                                },
+                                new SpriteIcon
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Size = new Vector2(12),
+                                    Icon = FontAwesome.Solid.ChevronRight,
+                                    Colour = ink_colour,
+                                }
+                            }
+                        }
+                    }
+                };
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                Enabled.BindValueChanged(_ => updateState(false), true);
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                updateState(true);
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                updateState(true);
+                base.OnHoverLost(e);
+            }
+
+            private void updateState(bool animate)
+            {
+                double duration = animate ? 120 : 0;
+
+                if (!Enabled.Value)
+                {
+                    background.FadeColour(mint_colour.Opacity(0.35f), duration, Easing.OutQuint);
+                    this.FadeTo(0.55f, duration, Easing.OutQuint);
+                    return;
+                }
+
+                this.FadeTo(1f, duration, Easing.OutQuint);
+                background.FadeColour(IsHovered ? Color4.White : mint_colour, duration, Easing.OutQuint);
+            }
+        }
+    }
+}

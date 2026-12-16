@@ -53,6 +53,7 @@ using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2;
+using osu.Game.Screens.Select.SmartPicks;
 using osu.Game.Skinning;
 using osu.Game.Utils;
 using osuTK.Graphics;
@@ -108,6 +109,7 @@ namespace osu.Game.Screens.Select
         public float TopPadding { get; init; }
 
         private ModSelectOverlay modSelectOverlay = null!;
+        private SmartPicksOverlay? smartPicksOverlay;
         private ModSpeedHotkeyHandler modSpeedHotkeyHandler = null!;
 
         // Blue is the most neutral choice, so I'm using that for now.
@@ -171,6 +173,12 @@ namespace osu.Game.Screens.Select
         private Bindable<bool> showConvertedBeatmaps = null!;
 
         private IDisposable? modSelectOverlayRegistration;
+        private IDisposable? smartPicksOverlayRegistration;
+
+        /// <summary>
+        /// Whether this song select instance should expose the scosu Smart picks overlay.
+        /// </summary>
+        protected virtual bool ShowSmartPicks => api.Endpoints.RanksByStableScore;
 
         protected SongSelect()
         {
@@ -324,6 +332,14 @@ namespace osu.Game.Screens.Select
 
             LoadComponent(modSelectOverlay = CreateModSelectOverlay());
 
+            if (ShowSmartPicks)
+            {
+                LoadComponent(smartPicksOverlay = new SmartPicksOverlay
+                {
+                    PickSelected = selectSmartPick,
+                });
+            }
+
             configBackgroundBlur = config.GetBindable<bool>(OsuSetting.SongSelectBackgroundBlur);
             configBackgroundBlur.BindValueChanged(_ =>
             {
@@ -358,39 +374,60 @@ namespace osu.Game.Screens.Select
         /// </summary>
         protected abstract void OnStart();
 
-        public virtual IReadOnlyList<ScreenFooterButton> CreateFooterButtons() => new ScreenFooterButton[]
+        public virtual IReadOnlyList<ScreenFooterButton> CreateFooterButtons()
         {
-            new FooterButtonMods(modSelectOverlay)
+            var buttons = new List<ScreenFooterButton>
             {
-                Hotkey = GlobalAction.ToggleModSelection,
-                Mods = Mods,
-                Ruleset = Ruleset,
-                RequestDeselectAllMods = () =>
+                new FooterButtonMods(modSelectOverlay)
                 {
-                    if (modSelectOverlay.State.Value == Visibility.Visible)
-                        modSelectOverlay.DeselectAll();
-                    else
-                        Mods.Value = Array.Empty<Mod>();
-                }
-            },
-            new FooterButtonRandom
-            {
-                NextRandom = () =>
-                {
-                    if (!carousel.NextRandom())
-                        errorSample?.Play();
+                    Hotkey = GlobalAction.ToggleModSelection,
+                    Mods = Mods,
+                    Ruleset = Ruleset,
+                    RequestDeselectAllMods = () =>
+                    {
+                        if (modSelectOverlay.State.Value == Visibility.Visible)
+                            modSelectOverlay.DeselectAll();
+                        else
+                            Mods.Value = Array.Empty<Mod>();
+                    }
                 },
-                PreviousRandom = () =>
+                new FooterButtonRandom
                 {
-                    if (!carousel.PreviousRandom())
-                        errorSample?.Play();
-                }
-            },
-            new FooterButtonOptions
+                    NextRandom = () =>
+                    {
+                        if (smartPicksOverlay?.State.Value == Visibility.Visible)
+                        {
+                            smartPicksOverlay.SelectRandom();
+                            return;
+                        }
+
+                        if (!carousel.NextRandom())
+                            errorSample?.Play();
+                    },
+                    PreviousRandom = () =>
+                    {
+                        if (smartPicksOverlay?.State.Value == Visibility.Visible)
+                        {
+                            smartPicksOverlay.SelectPrevious();
+                            return;
+                        }
+
+                        if (!carousel.PreviousRandom())
+                            errorSample?.Play();
+                    }
+                },
+            };
+
+            if (smartPicksOverlay != null)
+                buttons.Add(new FooterButtonSmartPicks(smartPicksOverlay));
+
+            buttons.Add(new FooterButtonOptions
             {
                 Hotkey = GlobalAction.ToggleBeatmapOptions,
-            }
-        };
+            });
+
+            return buttons;
+        }
 
         protected override void LoadComplete()
         {
@@ -398,18 +435,27 @@ namespace osu.Game.Screens.Select
 
             modSelectOverlayRegistration = overlayManager?.RegisterBlockingOverlay(modSelectOverlay);
 
+            if (smartPicksOverlay != null)
+                smartPicksOverlayRegistration = overlayManager?.RegisterBlockingOverlay(smartPicksOverlay);
+
             inputManager = GetContainingInputManager()!;
 
             FilterControl.CriteriaChanged += criteriaChanged;
 
-            modSelectOverlay.State.BindValueChanged(v =>
-            {
-                if (!this.IsCurrentScreen())
-                    return;
+            modSelectOverlay.State.BindValueChanged(_ => updateLogoVisibilityForOverlays());
+            smartPicksOverlay?.State.BindValueChanged(_ => updateLogoVisibilityForOverlays());
+        }
 
-                if (ShowOsuLogo)
-                    logo?.FadeTo(v.NewValue == Visibility.Visible ? 0f : 1f, 200, Easing.OutQuint);
-            });
+        private void updateLogoVisibilityForOverlays()
+        {
+            if (!this.IsCurrentScreen())
+                return;
+
+            bool anyOverlayVisible = modSelectOverlay.State.Value == Visibility.Visible
+                                     || smartPicksOverlay?.State.Value == Visibility.Visible;
+
+            if (ShowOsuLogo)
+                logo?.FadeTo(anyOverlayVisible ? 0f : 1f, 200, Easing.OutQuint);
         }
 
         protected override void Update()
@@ -733,6 +779,12 @@ namespace osu.Game.Screens.Select
             modSelectOverlay.SelectedMods.Disabled = false;
             modSelectOverlay.SelectedMods.BindTo(Mods);
 
+            if (smartPicksOverlay != null)
+            {
+                smartPicksOverlay.Ruleset.BindTo(Ruleset);
+                smartPicksOverlay.Mods.BindTo(Mods);
+            }
+
             carousel.VisuallyFocusSelected = false;
 
             if (ControlGlobalMusic)
@@ -779,6 +831,13 @@ namespace osu.Game.Screens.Select
             modSelectOverlay.Ruleset.UnbindFrom(Ruleset);
             modSelectOverlay.Beatmap.UnbindFrom(Beatmap);
             modSelectOverlay.Hide();
+
+            if (smartPicksOverlay != null)
+            {
+                smartPicksOverlay.Mods.UnbindFrom(Mods);
+                smartPicksOverlay.Ruleset.UnbindFrom(Ruleset);
+                smartPicksOverlay.Hide();
+            }
 
             updateWedgeVisibility();
 
@@ -1327,10 +1386,33 @@ namespace osu.Game.Screens.Select
 
         #endregion
 
+        private void selectSmartPick(APISmartPick pick)
+        {
+            smartPicksOverlay?.Hide();
+
+            BeatmapInfo? localBeatmap = pick.BeatmapId > 0
+                ? beatmaps.QueryBeatmap(b => b.OnlineID == pick.BeatmapId && !b.Hidden)
+                : null;
+
+            if (localBeatmap != null && checkBeatmapValidForSelection(localBeatmap))
+            {
+                unscopeBeatmapSet(restorePreviousSelection: false);
+                cancelDebounceSelection();
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(localBeatmap, true);
+                return;
+            }
+
+            if (pick.BeatmapId > 0)
+                beatmapOverlay?.FetchAndShowBeatmap(pick.BeatmapId);
+            else if (pick.BeatmapSetId > 0)
+                beatmapOverlay?.FetchAndShowBeatmapSet(pick.BeatmapSetId);
+        }
+
         protected override void Dispose(bool isDisposing)
         {
             base.Dispose(isDisposing);
             modSelectOverlayRegistration?.Dispose();
+            smartPicksOverlayRegistration?.Dispose();
         }
     }
 }
