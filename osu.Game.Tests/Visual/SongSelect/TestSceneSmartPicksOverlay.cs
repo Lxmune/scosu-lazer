@@ -5,8 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
@@ -284,6 +286,35 @@ namespace osu.Game.Tests.Visual.SongSelect
                 overlay.Retry();
             });
             AddUntilStep("picks restored", () => requests.Count == 3 && overlay.CurrentPicks.Count == 5 && overlay.HasSelection.Value);
+        }
+
+        [Test]
+        public void TestSignInAndOutFromApiThreadWhileOpen()
+        {
+            AddStep("configure API handler", () =>
+            {
+                ((DummyAPIAccess)API).HandleRequest = req =>
+                {
+                    if (req is GetSmartPicksRequest smartReq)
+                    {
+                        requests.Add(smartReq);
+                        smartReq.TriggerSuccess(createSampleResponse());
+                        return true;
+                    }
+
+                    return false;
+                };
+            });
+
+            AddStep("show overlay", () => overlay.Show());
+            AddUntilStep("picks loaded", () => overlay.CurrentPicks.Count == 5);
+
+            // The real API signs in and out from its own thread.
+            AddStep("sign out from the API thread", () => Task.Run(() => ((DummyAPIAccess)API).Logout()).WaitSafely());
+            AddUntilStep("picks cleared", () => overlay.CurrentPicks.Count == 0 && !overlay.HasSelection.Value);
+
+            AddStep("sign in from the API thread", () => Task.Run(() => ((DummyAPIAccess)API).Login(@"test", @"test")).WaitSafely());
+            AddUntilStep("picks loaded again", () => overlay.CurrentPicks.Count == 5);
         }
 
         [Test]
