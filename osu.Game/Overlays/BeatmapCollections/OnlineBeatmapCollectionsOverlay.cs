@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Development;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -506,10 +507,22 @@ namespace osu.Game.Overlays.BeatmapCollections
             wasLoggedIn = api.IsLoggedIn;
             lastUserId = wasLoggedIn ? localUser.Value.OnlineID : -1;
 
-            localUser.BindValueChanged(_ => handleAccountOrStateChange());
-            apiState.BindValueChanged(_ => handleAccountOrStateChange());
+            localUser.BindValueChanged(_ => onAccountOrStateChanged());
+            apiState.BindValueChanged(_ => onAccountOrStateChanged());
 
             updateTopActions();
+        }
+
+        /// <summary>
+        /// The API signs in and out from its own thread (as when the game starts): the list can only change on the
+        /// update thread, so a change from elsewhere is handled there, once per frame.
+        /// </summary>
+        private void onAccountOrStateChanged()
+        {
+            if (ThreadSafety.IsUpdateThread)
+                handleAccountOrStateChange();
+            else
+                Scheduler.AddOnce(handleAccountOrStateChange);
         }
 
         private void handleAccountOrStateChange()
