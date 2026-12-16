@@ -5,8 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
@@ -582,6 +584,16 @@ namespace osu.Game.Tests.Visual.Online
             AddUntilStep("returned to logged out state", () => overlay.Status, () => Is.EqualTo(OnlineBeatmapCollectionsOverlay.ListStatus.LoggedOut));
             AddAssert("collections cleared on logout", () => overlay.Collections, () => Is.Empty);
             AddAssert("no request queued after logout", () => receivedRequests, () => Is.Empty);
+
+            // The real API signs in and out from its own thread (as when the game starts).
+            AddStep("sign in from the API thread", () => Task.Run(() => dummyAPI.Login("player", "password")).WaitSafely());
+            AddUntilStep("collections loaded after background sign-in", () => overlay.Collections.Select(c => c.Name).ToArray(),
+                () => Is.EqualTo(new[] { "Public Browse Pack" }));
+            AddStep("hide overlay", () => overlay.Hide());
+            AddStep("sign out from the API thread", () => Task.Run(() => dummyAPI.Logout()).WaitSafely());
+            AddStep("show overlay", () => overlay.ShowBrowse());
+            AddUntilStep("logged out after background sign-out", () => overlay.Status, () => Is.EqualTo(OnlineBeatmapCollectionsOverlay.ListStatus.LoggedOut));
+            AddAssert("collections cleared after background sign-out", () => overlay.Collections, () => Is.Empty);
         }
 
         [Test]
