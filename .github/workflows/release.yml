@@ -18,7 +18,20 @@ env:
   VPK_VERSION: 1.2.0
 
 jobs:
+  realm:
+    name: Check shared osu!lazer database
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Verify the Release schema and recovery paths
+        shell: bash
+        run: bash check-realm.sh
+
   build:
+    needs: realm
     name: Build (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
     strategy:

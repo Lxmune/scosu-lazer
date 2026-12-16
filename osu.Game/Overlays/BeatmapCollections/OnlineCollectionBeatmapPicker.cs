@@ -89,7 +89,9 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                 b.DifficultyName,
                                                 b.Metadata.Author.Username,
                                                 b.StarRating,
-                                                b.Ruleset.ShortName))
+                                                b.Ruleset.ShortName,
+                                                b.BPM,
+                                                b.Length > 0 ? (int)Math.Round(b.Length / 1000.0) : 0))
                                             .OrderBy(c => c.Title, StringComparer.OrdinalIgnoreCase)
                                             .ThenBy(c => c.Stars)
                                             .ToList());
@@ -112,7 +114,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         {
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
-                            Padding = new MarginPadding { Horizontal = 24, Top = 16, Bottom = 10 },
+                            Padding = new MarginPadding { Horizontal = 16, Top = 10, Bottom = 10 },
                             Children = new Drawable[]
                             {
                                 new FillFlowContainer
@@ -157,7 +159,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         {
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
-                            Padding = new MarginPadding { Horizontal = 24, Bottom = 8 },
+                            Padding = new MarginPadding { Horizontal = 16, Bottom = 8 },
                             Child = searchBox = new BasicSearchTextBox
                             {
                                 RelativeSizeAxes = Axes.X,
@@ -171,7 +173,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         errorText = new OsuSpriteText
                         {
                             RelativeSizeAxes = Axes.X,
-                            Padding = new MarginPadding { Horizontal = 24, Bottom = 6 },
+                            Padding = new MarginPadding { Horizontal = 16, Bottom = 6 },
                             Font = OsuFont.GetFont(size: 13),
                             Colour = colours.Red1,
                             Alpha = 0,
@@ -187,7 +189,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                 new OsuScrollContainer
                                 {
                                     RelativeSizeAxes = Axes.Both,
-                                    Padding = new MarginPadding { Horizontal = 24, Bottom = 16 },
+                                    Padding = new MarginPadding { Horizontal = 16, Bottom = 10 },
                                     Child = resultsFlow = new FillFlowContainer
                                     {
                                         RelativeSizeAxes = Axes.X,
@@ -240,12 +242,25 @@ namespace osu.Game.Overlays.BeatmapCollections
                 matches = matches.Where(c => terms.All(t => c.Matches(t)));
             }
 
-            var list = matches.Take(max_results).ToList();
+            var all = matches.ToList();
+            var list = all.Take(max_results).ToList();
 
             statusText.Alpha = list.Count == 0 ? 1 : 0;
 
             foreach (var candidate in list)
                 resultsFlow.Add(createCandidateRow(candidate));
+
+            if (all.Count > list.Count)
+            {
+                resultsFlow.Add(new OsuSpriteText
+                {
+                    Anchor = Anchor.TopCentre,
+                    Origin = Anchor.TopCentre,
+                    Text = OnlineBeatmapCollectionStrings.PickerTruncated(list.Count, all.Count),
+                    Font = OsuFont.GetFont(size: 12),
+                    Colour = colourProvider.Foreground1,
+                });
+            }
         }
 
         private Drawable createCandidateRow(LocalCandidate candidate)
@@ -276,7 +291,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             return new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 56,
+                Height = 50,
                 Masking = true,
                 CornerRadius = 6,
                 Children = new Drawable[]
@@ -368,13 +383,13 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 populateResults(searchBox.Current.Value);
             });
-            request.Failure += _ => Schedule(() =>
+            request.Failure += error => Schedule(() =>
             {
                 if (disposed)
                     return;
 
                 pendingBeatmapIds.Remove(candidate.Id);
-                errorText.Text = OnlineBeatmapCollectionStrings.ActionFailed;
+                errorText.Text = OnlineBeatmapCollectionStrings.DescribeActionError(error);
                 errorText.Alpha = 1;
                 populateResults(searchBox.Current.Value);
             });
@@ -388,7 +403,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             base.Dispose(isDisposing);
         }
 
-        private sealed record LocalCandidate(long Id, long BeatmapSetId, string Title, string Artist, string Difficulty, string Author, double Stars, string Ruleset)
+        private sealed record LocalCandidate(long Id, long BeatmapSetId, string Title, string Artist, string Difficulty, string Author, double Stars, string Ruleset, double Bpm, int LengthSeconds)
         {
             public bool Matches(string term)
                 => Title.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -405,6 +420,8 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Difficulty = Difficulty,
                 Stars = Stars,
                 Ruleset = string.IsNullOrEmpty(Ruleset) ? @"osu" : Ruleset,
+                Bpm = Bpm,
+                LengthSeconds = LengthSeconds,
             };
         }
     }

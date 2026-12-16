@@ -20,10 +20,13 @@ if [[ -z ${SCOSU_SCORE_SIGNING_KEY:-} ]]; then
 fi
 
 sync_sources
+cd "$work/src"
+echo "==> Checking shared osu!lazer database compatibility"
+DOTNET_EXE="$dotnet" bash check-realm.sh "${dotnet_flags[@]}"
+
 rm -rf "$out" "$zip_path"
 
 echo "==> Publishing $version for win-x64"
-cd "$work/src"
 "$dotnet" publish osu.Desktop -c Release -r win-x64 --self-contained \
     -p:Version="$version" -p:FileVersion="$file_version" -o "$out" "${dotnet_flags[@]}"
 

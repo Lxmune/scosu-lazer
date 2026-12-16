@@ -113,7 +113,7 @@ namespace osu.Game.Screens.Select
 
             yield return new OsuMenuItem(OnlineBeatmapCollectionStrings.MenuViewForDifficulty, MenuItemType.Standard, () => onlineCollectionsOverlay.ShowFor(beatmap))
             {
-                Icon = FontAwesome.Solid.LayerGroup,
+                Icon = FontAwesome.Solid.CompactDisc,
             };
 
             if (!api.IsLoggedIn)

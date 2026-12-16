@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -11,6 +12,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Logging;
+using osu.Framework.Threading;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
@@ -20,10 +22,13 @@ using osu.Game.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
+using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Screens.Play.Leaderboards;
 
 namespace osu.Game.Screens.Select
 {
@@ -53,9 +58,20 @@ namespace osu.Game.Screens.Select
             [Resolved]
             private BeatmapDifficultyCache difficultyCache { get; set; } = null!;
 
+            [Resolved(canBeNull: true)]
+            private LeaderboardManager? leaderboardManager { get; set; }
+
             private ModSettingChangeTracker? settingChangeTracker;
             private CancellationTokenSource? cancellationSource;
             private GetUserBestStableScoreRequest? bestRequest;
+            private ScheduledDelegate? bestRequestDebounce;
+
+            private readonly IBindable<LeaderboardScores?> leaderboardScores = new Bindable<LeaderboardScores?>();
+            private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+            private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
+
+            private Func<DateTimeOffset> clock = () => DateTimeOffset.UtcNow;
+            private readonly ScopedCooldownTracker<(Guid SessionId, int UserId, int BeatmapId, string RulesetShortName)> bestCooldownTracker;
 
             /// <summary>
             /// The leaderboard the local user's best was looked up on, which Relax and Autopilot change.
@@ -87,13 +103,32 @@ namespace osu.Game.Screens.Select
             public StatisticMaximumScore()
                 : base(OsuIcon.Crown)
             {
+                bestCooldownTracker = new ScopedCooldownTracker<(Guid, int, int, string)>(() => clock());
                 TooltipText = StableScoreStrings.MaximumScoreTooltip;
                 Alpha = 0;
+            }
+
+            internal Func<DateTimeOffset> TimeProvider
+            {
+                get => clock;
+                set => clock = value ?? (() => DateTimeOffset.UtcNow);
             }
 
             protected override void LoadComplete()
             {
                 base.LoadComplete();
+
+                apiState.BindTo(api.State);
+                apiState.BindValueChanged(_ => bestCooldownTracker.Clear());
+
+                localUser.BindTo(api.LocalUser);
+                localUser.BindValueChanged(_ => bestCooldownTracker.Clear());
+
+                if (leaderboardManager != null)
+                {
+                    leaderboardScores.BindTo(leaderboardManager.Scores);
+                    leaderboardScores.BindValueChanged(_ => Schedule(tryAdoptLeaderboardUserBest));
+                }
 
                 working.BindValueChanged(_ => Refresh());
                 ruleset.BindValueChanged(_ => Refresh());
@@ -127,6 +162,8 @@ namespace osu.Game.Screens.Select
                 conversionSource?.Cancel();
                 convertedMaximum = null;
                 converting = false;
+                bestRequestDebounce?.Cancel();
+                bestRequestDebounce = null;
                 bestRequest?.Cancel();
                 bestRequest = null;
                 leaderboard = null;
@@ -172,19 +209,107 @@ namespace osu.Game.Screens.Select
 
                 leaderboard = currentLeaderboard;
 
-                if (!api.IsLoggedIn)
+                if (!api.IsLoggedIn || api.State.Value == APIState.Failing)
                     return;
 
-                var request = bestRequest = new GetUserBestStableScoreRequest(beatmap, leaderboard);
-                request.Success += _ => Schedule(() =>
+                // If LeaderboardManager is already loading or has loaded the matching global unmodded leaderboard,
+                // reuse its UserScore instead of firing a duplicate /beatmaps/{id}/scores request.
+                if (matchesGlobalLeaderboard(beatmap, leaderboard))
                 {
-                    if (request != bestRequest)
+                    var currentScores = leaderboardManager!.Scores.Value;
+
+                    if (currentScores == null)
                         return;
 
-                    best = request.BestStableScore;
-                    updateText();
-                });
-                api.Queue(request);
+                    if (currentScores.FailState == null)
+                    {
+                        best = currentScores.UserScore?.LegacyTotalScore;
+                        updateText();
+                        return;
+                    }
+                }
+
+                var cooldownKey = (api.SessionIdentifier, api.LocalUser.Value.Id, beatmap.OnlineID, leaderboard.ShortName);
+
+                if (bestCooldownTracker.IsInCooldown(cooldownKey, out _))
+                    return;
+
+                var requestBeatmap = beatmap;
+                var requestLeaderboard = leaderboard;
+
+                bestRequestDebounce = Scheduler.AddDelayed(() =>
+                {
+                    if (!api.IsLoggedIn || api.State.Value == APIState.Failing)
+                        return;
+
+                    // Re-check after debounce in case LeaderboardManager started/completed the same global lookup.
+                    if (matchesGlobalLeaderboard(requestBeatmap, requestLeaderboard))
+                    {
+                        var currentScores = leaderboardManager!.Scores.Value;
+
+                        if (currentScores == null)
+                            return;
+
+                        if (currentScores.FailState == null)
+                        {
+                            best = currentScores.UserScore?.LegacyTotalScore;
+                            updateText();
+                            return;
+                        }
+                    }
+
+                    if (bestCooldownTracker.IsInCooldown(cooldownKey, out _))
+                        return;
+
+                    var request = bestRequest = new GetUserBestStableScoreRequest(requestBeatmap, requestLeaderboard);
+                    request.Success += _ => Schedule(() =>
+                    {
+                        bestCooldownTracker.RecordSuccess(cooldownKey);
+
+                        if (request != bestRequest)
+                            return;
+
+                        best = request.BestStableScore;
+                        updateText();
+                    });
+                    request.Failure += ex =>
+                    {
+                        if (ex is not OperationCanceledException && APIRequestBackoff.IsRateLimitOrUpstreamFailure(request.ResponseStatusCode, ex))
+                        {
+                            var statusCode = APIRequestBackoff.ExtractStatusCode(request.ResponseStatusCode, ex);
+                            bestCooldownTracker.RecordFailure(cooldownKey, statusCode, request.RetryAfter);
+                        }
+                    };
+                    api.Queue(request);
+                }, leaderboardManager != null ? 300 : 0);
+            }
+
+            private bool matchesGlobalLeaderboard(BeatmapInfo beatmap, RulesetInfo leaderboardRuleset)
+            {
+                var criteria = leaderboardManager?.CurrentCriteria;
+                return criteria != null
+                       && criteria.Scope == BeatmapLeaderboardScope.Global
+                       && criteria.ExactMods == null
+                       && criteria.Beatmap?.OnlineID == beatmap.OnlineID
+                       && criteria.Ruleset?.Equals(leaderboardRuleset) == true;
+            }
+
+            private void tryAdoptLeaderboardUserBest()
+            {
+                if (leaderboard == null || !matchesGlobalLeaderboard(working.Value.BeatmapInfo, leaderboard))
+                    return;
+
+                var currentScores = leaderboardManager?.Scores.Value;
+                if (currentScores == null || currentScores.FailState != null)
+                    return;
+
+                bestRequestDebounce?.Cancel();
+                bestRequestDebounce = null;
+                bestRequest?.Cancel();
+                bestRequest = null;
+
+                best = currentScores.UserScore?.LegacyTotalScore;
+                updateText();
             }
 
             /// <summary>
@@ -279,7 +404,11 @@ namespace osu.Game.Screens.Select
                 settingChangeTracker?.Dispose();
                 cancellationSource?.Cancel();
                 conversionSource?.Cancel();
+                bestRequestDebounce?.Cancel();
                 bestRequest?.Cancel();
+                leaderboardScores.UnbindAll();
+                apiState.UnbindAll();
+                localUser.UnbindAll();
             }
         }
     }

@@ -24,10 +24,13 @@ namespace osu.Game.Screens.Select.SmartPicks
         private static readonly Color4 ink_colour = Color4Extensions.FromHex(@"151222");
         private static readonly Color4 fade_colour = Color4Extensions.FromHex(@"c3bdd5");
 
+        private const float fps_counter_clearance = 108;
+
         private readonly SmartPicksOverlay overlay;
         private readonly IBindable<bool> hasSelection = new BindableBool();
         private readonly IBindable<bool> canRefresh = new BindableBool();
 
+        private OsuSpriteText hintText = null!;
         private SelectMapButton selectButton = null!;
         private RefreshButton refreshButton = null!;
 
@@ -46,11 +49,11 @@ namespace osu.Game.Screens.Select.SmartPicks
                 Origin = Anchor.BottomRight,
                 AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Horizontal,
-                Padding = new MarginPadding { Right = 8 },
+                Padding = new MarginPadding { Right = fps_counter_clearance },
                 Spacing = new Vector2(14, 0),
                 Children = new Drawable[]
                 {
-                    new OsuSpriteText
+                    hintText = new OsuSpriteText
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
@@ -72,6 +75,14 @@ namespace osu.Game.Screens.Select.SmartPicks
                     }
                 }
             };
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // Keep Refresh and Select map clear of both the left footer buttons and the bottom-right FPS counter on narrow screens.
+            hintText.Alpha = DrawWidth >= 650 ? 1 : 0;
         }
 
         protected override void LoadComplete()

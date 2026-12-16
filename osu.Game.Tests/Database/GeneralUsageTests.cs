@@ -2,14 +2,18 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using NUnit.Framework.Legacy;
 using osu.Framework.Extensions;
+using osu.Framework.Platform;
 using osu.Game.Beatmaps;
+using osu.Game.Collections;
 using osu.Game.Database;
+using osu.Game.IO;
 using osu.Game.Tests.Resources;
 
 namespace osu.Game.Tests.Database
@@ -24,6 +28,70 @@ namespace osu.Game.Tests.Database
         public void TestConstructRealm()
         {
             RunTestWithRealm((realm, _) => { realm.Run(r => r.Refresh()); });
+        }
+
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        public void TestDatabaseAccessFailurePreservesExistingRealm(bool driveRecovers, bool recoveryFileExists)
+        {
+            RunTestWithRealm((realm, storage) =>
+            {
+                realm.Write(r => r.Add(new BeatmapCollection("Local practice")));
+                const string backup = "client_newer_version.realm";
+                if (recoveryFileExists)
+                    File.WriteAllText(storage.GetFullPath(backup, true), "Unusable recovery database");
+
+                var interrupted = new InterruptedStorage(storage, realm.Filename, driveRecovers ? 1 : int.MaxValue);
+
+                if (driveRecovers)
+                {
+                    using var reopened = new RealmAccess(interrupted, realm.Filename);
+                    Assert.That(reopened.Run(r => r.All<BeatmapCollection>().Single().Name), Is.EqualTo("Local practice"));
+                }
+                else
+                {
+                    var error = Assert.Throws<IOException>(() => new RealmAccess(interrupted, realm.Filename));
+                    Assert.That(error!.InnerException, Is.TypeOf<UnauthorizedAccessException>());
+                }
+
+                Assert.That(interrupted.DatabaseDeletes, Is.Zero);
+                Assert.That(storage.Exists(backup), Is.EqualTo(recoveryFileExists));
+                Assert.That(storage.GetFiles(".").Any(file => file.Contains("_corrupt", StringComparison.Ordinal)), Is.False);
+                Assert.That(realm.Run(r => r.All<BeatmapCollection>().Single().Name), Is.EqualTo("Local practice"));
+            });
+        }
+
+        private sealed class InterruptedStorage : WrappedStorage
+        {
+            private readonly string filename;
+            private int failuresRemaining;
+
+            public int DatabaseDeletes { get; private set; }
+
+            public InterruptedStorage(Storage underlyingStorage, string filename, int failuresRemaining)
+                : base(underlyingStorage)
+            {
+                this.filename = filename;
+                this.failuresRemaining = failuresRemaining;
+            }
+
+            public override string GetFullPath(string path, bool createIfNotExisting = false)
+            {
+                if (createIfNotExisting && path == filename && failuresRemaining-- > 0)
+                    throw new UnauthorizedAccessException("Broken pipe");
+
+                return base.GetFullPath(path, createIfNotExisting);
+            }
+
+            public override void Delete(string path)
+            {
+                if (path == filename)
+                    DatabaseDeletes++;
+
+                base.Delete(path);
+            }
         }
 
         [Test]

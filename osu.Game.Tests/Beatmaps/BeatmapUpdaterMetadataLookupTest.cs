@@ -31,6 +31,7 @@ namespace osu.Game.Tests.Beatmaps
             var localLookupResult = new OnlineBeatmapMetadata
             {
                 BeatmapID = 123456,
+                OnlineOffset = 25,
                 BeatmapStatus = BeatmapOnlineStatus.Ranked,
                 BeatmapSetStatus = BeatmapOnlineStatus.Ranked,
             };
@@ -43,9 +44,12 @@ namespace osu.Game.Tests.Beatmaps
             var beatmap = new BeatmapInfo { OnlineID = 123456 };
             var beatmapSet = new BeatmapSetInfo(beatmap.Yield());
             beatmap.BeatmapSet = beatmapSet;
+            beatmap.UserSettings.Offset = 12;
 
             metadataLookup.Update(beatmapSet, preferOnlineFetch: false);
 
+            Assert.That(beatmapSet.OnlineOffset, Is.EqualTo(25));
+            Assert.That(beatmap.UserSettings.Offset, Is.EqualTo(12));
             Assert.That(beatmap.Status, Is.EqualTo(BeatmapOnlineStatus.Ranked));
             Assert.That(beatmapSet.Status, Is.EqualTo(BeatmapOnlineStatus.Ranked));
             localCachedMetadataSourceMock.Verify(src => src.TryLookup(beatmap, out It.Ref<OnlineBeatmapMetadata>.IsAny!), Times.Once);

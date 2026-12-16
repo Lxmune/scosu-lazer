@@ -26,7 +26,7 @@ namespace osu.Game.Screens.Select
         private void load(OsuColour colour)
         {
             Text = OnlineBeatmapCollectionStrings.FooterButton;
-            Icon = FontAwesome.Solid.LayerGroup;
+            Icon = FontAwesome.Solid.CompactDisc;
             AccentColour = colour.Purple1;
 
             Action = () =>

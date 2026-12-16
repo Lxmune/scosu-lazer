@@ -4,12 +4,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Development;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
@@ -28,6 +32,8 @@ using osu.Game.Input.Bindings;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Overlays.BeatmapCollections.Library;
+using osu.Game.Rulesets;
 using osu.Game.Users;
 using osuTK;
 using osuTK.Graphics;
@@ -52,6 +58,15 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             [LocalisableDescription(typeof(OnlineBeatmapCollectionStrings), nameof(OnlineBeatmapCollectionStrings.TabMine))]
             Mine,
+
+            [LocalisableDescription(typeof(OnlineBeatmapCollectionStrings), nameof(OnlineBeatmapCollectionStrings.TabFavourites))]
+            Favourites,
+
+            [LocalisableDescription(typeof(OnlineBeatmapCollectionStrings), nameof(OnlineBeatmapCollectionStrings.TabSubscribed))]
+            Subscribed,
+
+            [LocalisableDescription(typeof(OnlineBeatmapCollectionStrings), nameof(OnlineBeatmapCollectionStrings.TabDynamic))]
+            Dynamic,
 
             [LocalisableDescription(typeof(OnlineBeatmapCollectionStrings), nameof(OnlineBeatmapCollectionStrings.TabThisDifficulty))]
             Difficulty,
@@ -80,6 +95,20 @@ namespace osu.Game.Overlays.BeatmapCollections
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
 
         public readonly Bindable<ListMode> Mode = new Bindable<ListMode>(ListMode.Browse);
+        public readonly Bindable<BeatmapCollectionSort> Sort = new Bindable<BeatmapCollectionSort>(BeatmapCollectionSort.Updated);
+        public readonly Bindable<string?> RulesetFilter = new Bindable<string?>();
+        public readonly Bindable<double?> MinStarsFilter = new Bindable<double?>();
+        public readonly Bindable<double?> MaxStarsFilter = new Bindable<double?>();
+        public IReadOnlyList<APIBeatmapCollectionTag> SelectedTags => selectedTags;
+        public APIBeatmapCollectionUpdatesSummary? UpdatesSummary { get; private set; }
+        public IReadOnlyList<APIDynamicCollection> DynamicCollections => dynamicCollections;
+
+        /// <summary>
+        /// Optional factory override for the Library / Local Sync view (defaults to <see cref="OnlineCollectionLibraryView"/>).
+        /// </summary>
+        public Func<APIBeatmapCollectionDetail?, Action, Action?, Drawable>? LibraryViewFactory { get; set; }
+
+        private bool hasLibraryView => true;
 
         public APIBeatmapCollectionBeatmap? CurrentDifficulty { get; private set; }
 
@@ -117,6 +146,9 @@ namespace osu.Game.Overlays.BeatmapCollections
         private Clipboard? clipboard { get; set; }
 
         [Resolved]
+        private RulesetStore? rulesets { get; set; }
+
+        [Resolved]
         private OsuColour colours { get; set; } = null!;
 
         private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
@@ -125,13 +157,46 @@ namespace osu.Game.Overlays.BeatmapCollections
         private int lastUserId = -1;
 
         private readonly List<APIBeatmapCollection> collections = new List<APIBeatmapCollection>();
+        private readonly List<APIDynamicCollection> dynamicCollections = new List<APIDynamicCollection>();
+        private readonly Dictionary<long, (DateTimeOffset? updatedAt, int count, long coverId)> dynamicCardResults = new Dictionary<long, (DateTimeOffset?, int, long)>();
+        private readonly List<APIBeatmapCollectionTag> selectedTags = new List<APIBeatmapCollectionTag>();
         private readonly List<DrawableOnlineCollectionCard> cards = new List<DrawableOnlineCollectionCard>();
+        private readonly HashSet<long> pendingFavouriteIds = new HashSet<long>();
+        private readonly Dictionary<long, long[]> knownCollectionBeatmapIds = new Dictionary<long, long[]>();
+        private UpdatesBadge? updatesBadgeText;
+        private OsuTextBox? tagFilterBox;
+        private FillFlowContainer? activeTagsFlow;
+        private GetDynamicCollectionsRequest? activeDynamicRequest;
 
         private Container mainPanel = null!;
-        private OsuSpriteText difficultyContextText = null!;
+        private const float header_height = 76;
+        private const float navigation_height = 50;
+        private const float card_gap = 6;
+        private const float list_inset = 10;
+        private const float star_row_height = 30;
+        private const float star_filter_width = 280;
+
+        private Container navigation = null!;
+        private Drawable listBody = null!;
+        private Container noticeContainer = null!;
+        private OsuSpriteText noticeText = null!;
+        private readonly HashSet<long> pendingDeleteIds = new HashSet<long>();
+        private bool listRateLimited;
+        private Container headerArt = null!;
+        private TruncatingSpriteText difficultyContextText = null!;
         private FillFlowContainer topActionsFlow = null!;
-        private Container searchBarContainer = null!;
+        private Container filterToolbarContainer = null!;
+        private Container searchRowContainer = null!;
+        private Container starFilterContainer = null!;
         private BasicSearchTextBox searchBox = null!;
+        private StarRatingRangeControl starFilter = null!;
+
+        // Set while the slider writes to the filters, so they don't write back to it mid-drag.
+        private bool starSliderWriting;
+        private FilterChipButton clearFiltersButton = null!;
+        private readonly List<(BeatmapCollectionSort sort, FilterChipButton button)> sortButtons = new List<(BeatmapCollectionSort, FilterChipButton)>();
+        private readonly List<(string? ruleset, FilterChipButton button)> rulesetButtons = new List<(string?, FilterChipButton)>();
+        private Container listArea = null!;
         private OsuScrollContainer listScroll = null!;
         private FillFlowContainer cardsFlow = null!;
         private RoundedButton loadMoreButton = null!;
@@ -147,10 +212,27 @@ namespace osu.Game.Overlays.BeatmapCollections
         private Drawable? activeModalSubView;
         private GetBeatmapCollectionListRequest? activeListRequest;
         private ScheduledDelegate? searchDebounce;
+        private ScheduledDelegate? starRangeDebounce;
         private int requestGeneration;
         private int selectedIndex = -1;
         private bool suppressSearchFetch;
+        private bool suppressStarRefresh;
+        private bool detailMutated;
         private bool disposed;
+
+        private Func<DateTimeOffset> clock = () => DateTimeOffset.UtcNow;
+        private readonly ScopedCooldownTracker<string> listCooldownTracker;
+
+        public OnlineBeatmapCollectionsOverlay()
+        {
+            listCooldownTracker = new ScopedCooldownTracker<string>(() => clock());
+        }
+
+        internal Func<DateTimeOffset> TimeProvider
+        {
+            get => clock;
+            set => clock = value ?? (() => DateTimeOffset.UtcNow);
+        }
 
         public static string GetShareUrl(IAPIProvider api, long collectionId)
             => $@"{api.Endpoints.WebsiteUrl.TrimEnd('/')}/beatmap-collections/{collectionId}";
@@ -164,6 +246,8 @@ namespace osu.Game.Overlays.BeatmapCollections
             Difficulty = beatmap.DifficultyName,
             Stars = beatmap.StarRating,
             Ruleset = string.IsNullOrEmpty(beatmap.Ruleset.ShortName) ? @"osu" : beatmap.Ruleset.ShortName,
+            Bpm = beatmap.BPM,
+            LengthSeconds = beatmap.Length > 0 ? (int)Math.Round(beatmap.Length / 1000.0) : 0,
         };
 
         [BackgroundDependencyLoader]
@@ -175,16 +259,20 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
-                RelativeSizeAxes = Axes.Both,
-                Size = new Vector2(0.84f, 0.86f),
                 Masking = true,
-                CornerRadius = 10,
+                CornerRadius = 12,
+                EdgeEffect = new EdgeEffectParameters
+                {
+                    Type = EdgeEffectType.Shadow,
+                    Colour = Color4.Black.Opacity(0.55f),
+                    Radius = 32,
+                },
                 Children = new Drawable[]
                 {
                     new Box
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Colour = colourProvider.Background5,
+                        Colour = colourProvider.Background6,
                     },
                     new GridContainer
                     {
@@ -203,7 +291,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             },
                             new Drawable[]
                             {
-                                createNavigationBar(),
+                                navigation = createNavigationBar(),
                             },
                             new Drawable[]
                             {
@@ -212,7 +300,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     RelativeSizeAxes = Axes.Both,
                                     Children = new Drawable[]
                                     {
-                                        createListBody(),
+                                        listBody = createListBody(),
                                         detailContainer = new Container
                                         {
                                             RelativeSizeAxes = Axes.Both,
@@ -240,70 +328,89 @@ namespace osu.Game.Overlays.BeatmapCollections
             };
         }
 
+        protected override void Update()
+        {
+            base.Update();
+
+            bool expanded = activeDetailView != null || activeModalSubView != null;
+            navigation.Height = expanded ? 0 : navigation_height;
+            navigation.Alpha = listBody.Alpha = expanded ? 0 : 1;
+            difficultyContextText.MaxWidth = Math.Max(0, mainPanel.DrawWidth - 140);
+
+            // The toolbar grows with the tag chips. It's hidden on the Dynamic tab.
+            float toolbarHeight = filterToolbarContainer.Alpha > 0 ? filterToolbarContainer.DrawHeight : 0;
+            if (toolbarHeight > 0 || filterToolbarContainer.Alpha <= 0)
+                listArea.Padding = new MarginPadding { Top = toolbarHeight };
+
+            // Only viewport changes should move the window or its close button.
+            mainPanel.Size = new Vector2(Math.Min(DrawWidth * 0.94f, 840), Math.Min(DrawHeight * 0.88f, 540));
+        }
+
         private Drawable createHeader() => new Container
         {
             RelativeSizeAxes = Axes.X,
-            AutoSizeAxes = Axes.Y,
+            Height = header_height,
             Children = new Drawable[]
             {
                 new Box
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Colour = colourProvider.Background6,
+                    Colour = ColourInfo.GradientHorizontal(colourProvider.Background6, colourProvider.Colour3),
+                },
+                headerArt = new Container
+                {
+                    Anchor = Anchor.CentreRight,
+                    Origin = Anchor.CentreRight,
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    CornerRadius = 12,
+                },
+                new Box
+                {
+                    Anchor = Anchor.CentreRight,
+                    Origin = Anchor.CentreRight,
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = ColourInfo.GradientHorizontal(colourProvider.Dark6, colourProvider.Dark6.Opacity(0.15f)),
+                },
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = ColourInfo.GradientVertical(Color4.Black.Opacity(0.12f), colourProvider.Background6.Opacity(0.68f)),
                 },
                 new Container
                 {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Padding = new MarginPadding { Horizontal = 24, Vertical = 16 },
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Horizontal = 16 },
                     Children = new Drawable[]
                     {
+                        new SpriteIcon
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Size = new Vector2(26),
+                            Icon = FontAwesome.Solid.CompactDisc,
+                            Colour = colourProvider.Highlight1,
+                        },
                         new FillFlowContainer
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
+                            X = 38,
                             AutoSizeAxes = Axes.Both,
                             Direction = FillDirection.Vertical,
-                            Spacing = new Vector2(0, 3),
+                            Spacing = new Vector2(0, 5),
                             Children = new Drawable[]
                             {
-                                new FillFlowContainer
-                                {
-                                    AutoSizeAxes = Axes.Both,
-                                    Direction = FillDirection.Horizontal,
-                                    Spacing = new Vector2(8, 0),
-                                    Children = new Drawable[]
-                                    {
-                                        new SpriteIcon
-                                        {
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Size = new Vector2(18),
-                                            Icon = FontAwesome.Solid.LayerGroup,
-                                            Colour = colourProvider.Highlight1,
-                                        },
-                                        new OsuSpriteText
-                                        {
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Text = OnlineBeatmapCollectionStrings.Title,
-                                            Font = OsuFont.GetFont(size: 22, weight: FontWeight.SemiBold),
-                                            Colour = Color4.White,
-                                        },
-                                    },
-                                },
                                 new OsuSpriteText
                                 {
-                                    Text = OnlineBeatmapCollectionStrings.Subtitle,
-                                    Font = OsuFont.GetFont(size: 12),
-                                    Colour = colourProvider.Content2,
+                                    Text = OnlineBeatmapCollectionStrings.Title,
+                                    Font = OsuFont.GetFont(size: 24, weight: FontWeight.Bold),
                                 },
                                 difficultyContextText = new TruncatingSpriteText
                                 {
-                                    Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
-                                    Colour = colourProvider.Highlight1,
-                                    MaxWidth = 620,
-                                    Alpha = 0,
+                                    Font = OsuFont.GetFont(size: 15, weight: FontWeight.SemiBold),
+                                    Colour = colourProvider.Content2,
+                                    MaxWidth = 500,
                                 },
                             },
                         },
@@ -312,6 +419,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             Anchor = Anchor.CentreRight,
                             Origin = Anchor.CentreRight,
                             Icon = FontAwesome.Solid.Times,
+                            TooltipText = @"Close",
                             Action = Hide,
                         },
                     },
@@ -319,155 +427,382 @@ namespace osu.Game.Overlays.BeatmapCollections
             },
         };
 
-        private Drawable createNavigationBar() => new Container
+        private partial class CollectionTabs : OsuTabControl<ListMode>
+        {
+            public CollectionTabs()
+            {
+                TabContainer.Spacing = new Vector2(10, 0);
+            }
+
+            protected override osu.Framework.Graphics.UserInterface.TabItem<ListMode> CreateTabItem(ListMode value) => new CollectionTab(value);
+
+            private partial class CollectionTab : OsuTabItem
+            {
+                public CollectionTab(ListMode value)
+                    : base(value)
+                {
+                    Text.Font = OsuFont.GetFont(size: 13.5f, weight: FontWeight.SemiBold);
+                    Text.Margin = new MarginPadding { Bottom = 8 };
+                    Bar.Height = 3;
+                }
+            }
+        }
+
+        private Container createNavigationBar() => new Container
         {
             RelativeSizeAxes = Axes.X,
-            AutoSizeAxes = Axes.Y,
+            Height = navigation_height,
             Children = new Drawable[]
             {
                 new Box
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Colour = colourProvider.Background4,
+                    Colour = colourProvider.Background5,
                 },
-                new FillFlowContainer
+                new GridContainer
                 {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Direction = FillDirection.Vertical,
-                    Spacing = new Vector2(0, 8),
-                    Padding = new MarginPadding { Horizontal = 24, Vertical = 10 },
-                    Children = new Drawable[]
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Horizontal = 14 },
+                    ColumnDimensions = new[]
                     {
-                        new Container
+                        new Dimension(),
+                        new Dimension(GridSizeMode.AutoSize),
+                    },
+                    Content = new[]
+                    {
+                        new Drawable[]
                         {
-                            RelativeSizeAxes = Axes.X,
-                            Height = 32,
-                            Children = new Drawable[]
+                            new FillFlowContainer
                             {
-                                new OsuTabControl<ListMode>
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                Direction = FillDirection.Horizontal,
+                                Spacing = new Vector2(6, 0),
+                                Children = new Drawable[]
                                 {
-                                    Anchor = Anchor.CentreLeft,
-                                    Origin = Anchor.CentreLeft,
-                                    RelativeSizeAxes = Axes.Y,
-                                    Width = 420,
-                                    Current = Mode,
-                                },
-                                topActionsFlow = new FillFlowContainer
-                                {
-                                    Anchor = Anchor.CentreRight,
-                                    Origin = Anchor.CentreRight,
-                                    AutoSizeAxes = Axes.Both,
-                                    Direction = FillDirection.Horizontal,
-                                    Spacing = new Vector2(8, 0),
+                                    new CollectionTabs
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        Width = 400,
+                                        Height = 32,
+                                        AccentColour = colourProvider.Content2,
+                                        Current = Mode,
+                                    },
+                                    updatesBadgeText = new UpdatesBadge
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
+                                        Colour = OnlineCollectionFilterEngine.MINT_GAIN_COLOUR,
+                                        Alpha = 0,
+                                    },
                                 },
                             },
-                        },
-                        searchBarContainer = new Container
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            Height = 34,
-                            Masking = true,
-                            Child = searchBox = new BasicSearchTextBox
+                            topActionsFlow = new FillFlowContainer
                             {
-                                RelativeSizeAxes = Axes.X,
-                                Height = 34,
-                                PlaceholderText = OnlineBeatmapCollectionStrings.SearchPlaceholder,
+                                Anchor = Anchor.CentreRight,
+                                Origin = Anchor.CentreRight,
+                                AutoSizeAxes = Axes.Both,
+                                Direction = FillDirection.Horizontal,
+                                Spacing = new Vector2(6, 0),
                             },
                         },
                     },
+                },
+                new Box
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    RelativeSizeAxes = Axes.X,
+                    Height = 1,
+                    Colour = Color4.White.Opacity(0.08f),
                 },
             },
         };
 
-        private Drawable createListBody() => new Container
+        private Drawable createListBody()
         {
-            RelativeSizeAxes = Axes.Both,
-            Children = new Drawable[]
+            sortButtons.Clear();
+            rulesetButtons.Clear();
+
+            var sortFlow = new FillFlowContainer
             {
-                listScroll = new OsuScrollContainer
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(4, 0),
+            };
+
+            foreach (var (sortValue, label) in new[]
+            {
+                (BeatmapCollectionSort.Updated, OnlineBeatmapCollectionStrings.SortUpdated),
+                (BeatmapCollectionSort.Popular, OnlineBeatmapCollectionStrings.SortPopular),
+                (BeatmapCollectionSort.Difficulty, OnlineBeatmapCollectionStrings.SortDifficulty),
+            })
+            {
+                var btn = new FilterChipButton(colourProvider, label: label)
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Horizontal = 24, Vertical = 14 },
-                    Child = new FillFlowContainer
+                    Action = () => Sort.Value = sortValue,
+                };
+                sortButtons.Add((sortValue, btn));
+                sortFlow.Add(btn);
+            }
+
+            var rulesetFlow = new FillFlowContainer
+            {
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(4, 0),
+            };
+
+            var allModesBtn = new FilterChipButton(colourProvider, label: @"All", tooltip: OnlineBeatmapCollectionStrings.FilterAllRulesets)
+            {
+                Action = () => RulesetFilter.Value = null,
+            };
+            rulesetButtons.Add((null, allModesBtn));
+            rulesetFlow.Add(allModesBtn);
+
+            foreach (var (shortName, fallbackLabel, displayName) in new[]
+            {
+                (@"osu", @"O", @"osu!"),
+                (@"taiko", @"T", @"osu!taiko"),
+                (@"fruits", @"C", @"osu!catch"),
+                (@"mania", @"M", @"osu!mania"),
+            })
+            {
+                Drawable? iconDrawable = null;
+                var rulesetInfo = rulesets?.GetRuleset(shortName);
+                if (rulesetInfo != null)
+                {
+                    iconDrawable = rulesetInfo.CreateInstance().CreateIcon();
+                    iconDrawable.Size = new Vector2(13);
+                }
+
+                string targetRuleset = shortName;
+                var btn = new FilterChipButton(colourProvider, label: iconDrawable == null ? (LocalisableString)fallbackLabel : default, icon: iconDrawable, tooltip: displayName)
+                {
+                    Action = () => RulesetFilter.Value = RulesetFilter.Value == targetRuleset ? null : targetRuleset,
+                };
+                rulesetButtons.Add((shortName, btn));
+                rulesetFlow.Add(btn);
+            }
+
+            var controlsRow = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 28,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(8, 0),
+                Children = new Drawable[]
+                {
+                    sortFlow,
+                    createToolbarDivider(),
+                    rulesetFlow,
+                    clearFiltersButton = new FilterChipButton(colourProvider, label: OnlineBeatmapCollectionStrings.ClearFilters)
+                    {
+                        Alpha = 0,
+                        Action = () => ClearFilters(),
+                    },
+                    createToolbarDivider(),
+                    tagFilterBox = new CompactFilterTextBox(colourProvider)
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Width = 104,
+                        Height = 24,
+                        PlaceholderText = @"+tag (cat:val)",
+                        // Room for "purpose:" and the longest tag.
+                        LengthLimit = APIBeatmapCollection.MAX_TAG_VALUE_LENGTH + 8,
+                    },
+                },
+            };
+
+            // Their own row, as there can be more of them than fit beside the other controls.
+            activeTagsFlow = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Full,
+                Spacing = new Vector2(4),
+                Alpha = 0,
+            };
+
+            return new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Children = new Drawable[]
+                {
+                    filterToolbarContainer = new Container
                     {
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
-                        Direction = FillDirection.Vertical,
-                        Spacing = new Vector2(0, 12),
-                        Children = new Drawable[]
+                        Padding = new MarginPadding { Top = 8, Bottom = 2, Horizontal = 16 },
+                        Child = new FillFlowContainer
                         {
-                            cardsFlow = new FillFlowContainer
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, 6),
+                            Children = new Drawable[]
                             {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                Direction = FillDirection.Vertical,
-                                Spacing = new Vector2(0, 8),
-                            },
-                            loadMoreButton = new RoundedButton
-                            {
-                                Anchor = Anchor.TopCentre,
-                                Origin = Anchor.TopCentre,
-                                Width = 160,
-                                Height = 32,
-                                Text = OnlineBeatmapCollectionStrings.LoadMore,
-                                Alpha = 0,
-                                Action = LoadMore,
+                                // The star range shares the search row. Search is only for browsing.
+                                new Container
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    Height = star_row_height,
+                                    Children = new Drawable[]
+                                    {
+                                        searchRowContainer = new Container
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Padding = new MarginPadding { Right = star_filter_width + 10 },
+                                            Child = searchBox = new BasicSearchTextBox
+                                            {
+                                                RelativeSizeAxes = Axes.X,
+                                                Height = star_row_height,
+                                                PlaceholderText = OnlineBeatmapCollectionStrings.SearchPlaceholder,
+                                            },
+                                        },
+                                        starFilterContainer = new Container
+                                        {
+                                            Width = star_filter_width,
+                                            AutoSizeAxes = Axes.Y,
+                                            Child = starFilter = new StarRatingRangeControl(),
+                                        },
+                                    },
+                                },
+                                controlsRow,
+                                activeTagsFlow,
                             },
                         },
                     },
-                },
-                spinner = new LoadingSpinner
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Size = new Vector2(40),
-                },
-                statusContainer = new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Alpha = 0,
-                    Child = new FillFlowContainer
+                    listArea = new Container
                     {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        AutoSizeAxes = Axes.Both,
-                        Direction = FillDirection.Vertical,
-                        Spacing = new Vector2(0, 12),
+                        RelativeSizeAxes = Axes.Both,
                         Children = new Drawable[]
                         {
-                            statusText = new OsuSpriteText
+                            listScroll = new OsuScrollContainer
                             {
-                                Anchor = Anchor.TopCentre,
-                                Origin = Anchor.TopCentre,
-                                Font = OsuFont.GetFont(size: 16),
-                                Colour = colourProvider.Content2,
+                                RelativeSizeAxes = Axes.Both,
+                                Padding = new MarginPadding { Vertical = list_inset },
+                                Child = new FillFlowContainer
+                                {
+                                    Padding = new MarginPadding { Horizontal = 16 },
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Vertical,
+                                    Spacing = new Vector2(0, 12),
+                                    Children = new Drawable[]
+                                    {
+                                        cardsFlow = new FillFlowContainer
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Direction = FillDirection.Vertical,
+                                            Spacing = new Vector2(0, card_gap),
+                                        },
+                                        loadMoreButton = new RoundedButton
+                                        {
+                                            Anchor = Anchor.TopCentre,
+                                            Origin = Anchor.TopCentre,
+                                            Width = 240,
+                                            Height = 32,
+                                            Text = OnlineBeatmapCollectionStrings.LoadMore,
+                                            Alpha = 0,
+                                            Action = LoadMore,
+                                        },
+                                    },
+                                },
                             },
-                            retryButton = new RoundedButton
+                            noticeContainer = new Container
                             {
-                                Anchor = Anchor.TopCentre,
-                                Origin = Anchor.TopCentre,
-                                Width = 110,
-                                Height = 32,
-                                Text = OnlineBeatmapCollectionStrings.Retry,
+                                Anchor = Anchor.BottomCentre,
+                                Origin = Anchor.BottomCentre,
+                                Margin = new MarginPadding { Bottom = 12 },
+                                AutoSizeAxes = Axes.Both,
+                                Masking = true,
+                                CornerRadius = 6,
                                 Alpha = 0,
-                                Action = () => Refresh(),
+                                Children = new Drawable[]
+                                {
+                                    new Box { RelativeSizeAxes = Axes.Both, Colour = colourProvider.Background3 },
+                                    noticeText = new OsuSpriteText
+                                    {
+                                        Margin = new MarginPadding { Horizontal = 12, Vertical = 7 },
+                                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                                        Colour = colourProvider.Content1,
+                                    },
+                                },
                             },
-                            signInButton = new RoundedButton
+                            spinner = new LoadingSpinner
                             {
-                                Anchor = Anchor.TopCentre,
-                                Origin = Anchor.TopCentre,
-                                Width = 120,
-                                Height = 32,
-                                Text = OnlineBeatmapCollectionStrings.SignIn,
-                                BackgroundColour = colours.PurpleDark,
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Size = new Vector2(40),
+                            },
+                            statusContainer = new Container
+                            {
+                                RelativeSizeAxes = Axes.Both,
                                 Alpha = 0,
-                                Action = () => loginOverlay?.Show(),
+                                Child = new FillFlowContainer
+                                {
+                                    Anchor = Anchor.Centre,
+                                    Origin = Anchor.Centre,
+                                    AutoSizeAxes = Axes.Both,
+                                    Direction = FillDirection.Vertical,
+                                    Spacing = new Vector2(0, 12),
+                                    Children = new Drawable[]
+                                    {
+                                        statusText = new OsuSpriteText
+                                        {
+                                            Anchor = Anchor.TopCentre,
+                                            Origin = Anchor.TopCentre,
+                                            Font = OsuFont.GetFont(size: 16),
+                                            Colour = colourProvider.Content2,
+                                        },
+                                        retryButton = new RoundedButton
+                                        {
+                                            Anchor = Anchor.TopCentre,
+                                            Origin = Anchor.TopCentre,
+                                            Width = 110,
+                                            Height = 32,
+                                            Text = OnlineBeatmapCollectionStrings.Retry,
+                                            Alpha = 0,
+                                            Action = () => Refresh(bypassCooldown: true),
+                                        },
+                                        signInButton = new RoundedButton
+                                        {
+                                            Anchor = Anchor.TopCentre,
+                                            Origin = Anchor.TopCentre,
+                                            Width = 120,
+                                            Height = 32,
+                                            Text = OnlineBeatmapCollectionStrings.SignIn,
+                                            BackgroundColour = colourProvider.Background3,
+                                            Alpha = 0,
+                                            Action = () => loginOverlay?.Show(),
+                                        },
+                                    },
+                                },
                             },
                         },
                     },
                 },
-            },
+            };
+        }
+
+        private Drawable createToolbarDivider() => new Box
+        {
+            Anchor = Anchor.CentreLeft,
+            Origin = Anchor.CentreLeft,
+            Width = 1,
+            Height = 16,
+            Colour = Color4.White.Opacity(0.12f),
         };
 
         protected override void LoadComplete()
@@ -483,6 +818,69 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (State.Value == Visibility.Visible)
                     Refresh();
             }, true);
+
+            Sort.BindValueChanged(_ =>
+            {
+                updateFilterChipStates();
+                if (State.Value == Visibility.Visible)
+                    Refresh();
+            }, true);
+
+            RulesetFilter.BindValueChanged(_ =>
+            {
+                updateFilterChipStates();
+                if (State.Value == Visibility.Visible)
+                    Refresh();
+            }, true);
+
+            MinStarsFilter.BindValueChanged(_ =>
+            {
+                syncStarSlider();
+                updateFilterChipStates();
+                if (!suppressStarRefresh && State.Value == Visibility.Visible)
+                    Refresh();
+            });
+
+            MaxStarsFilter.BindValueChanged(_ =>
+            {
+                syncStarSlider();
+                updateFilterChipStates();
+                if (!suppressStarRefresh && State.Value == Visibility.Visible)
+                    Refresh();
+            });
+
+            starFilter.Min.BindValueChanged(_ => onStarSliderMoved());
+            starFilter.Max.BindValueChanged(_ => onStarSliderMoved());
+
+            if (tagFilterBox != null)
+            {
+                tagFilterBox.OnCommit += (_, _) =>
+                {
+                    string raw = tagFilterBox.Text.Trim();
+
+                    if (string.IsNullOrEmpty(raw))
+                        return;
+
+                    int colon = raw.IndexOf(':');
+                    var tag = colon > 0
+                        ? new APIBeatmapCollectionTag(raw[..colon], raw[(colon + 1)..])
+                        : new APIBeatmapCollectionTag(@"skill", raw);
+
+                    // A refused tag stays in the box to be fixed.
+                    if (!APIBeatmapCollection.IsValidTag(tag))
+                    {
+                        tagFilterBox.FlashColour(colours.Red1, 300);
+                        showNotice(@"Not a tag. Try a word, or category:word (genre, skill, style, purpose, mood, other).");
+                        return;
+                    }
+
+                    tagFilterBox.Text = string.Empty;
+
+                    // Typing one that's already on shouldn't switch it off.
+                    if (!selectedTags.Any(t => t.Equals(tag)))
+                        ToggleTagFilter(tag);
+                };
+            }
 
             searchBox.Current.BindValueChanged(_ =>
             {
@@ -510,6 +908,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             localUser.BindValueChanged(_ => onAccountOrStateChanged());
             apiState.BindValueChanged(_ => onAccountOrStateChanged());
 
+            updateFilterChipStates();
             updateTopActions();
         }
 
@@ -527,6 +926,8 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private void handleAccountOrStateChange()
         {
+            listCooldownTracker.Clear();
+
             bool isLoggedIn = api.IsLoggedIn;
             int newUserId = isLoggedIn ? localUser.Value.OnlineID : -1;
             bool accountChanged = isLoggedIn != wasLoggedIn || newUserId != lastUserId;
@@ -538,10 +939,20 @@ namespace osu.Game.Overlays.BeatmapCollections
                 // Immediately purge private/account-scoped state on logout or account switch.
                 activeListRequest?.Cancel();
                 searchDebounce?.Cancel();
+                starRangeDebounce?.Cancel();
                 requestGeneration++;
                 collections.Clear();
+                dynamicCollections.Clear();
+                dynamicCardResults.Clear();
+                activeDynamicRequest?.Cancel();
                 cards.Clear();
                 cardsFlow.Clear();
+                pendingFavouriteIds.Clear();
+                pendingDeleteIds.Clear();
+                knownCollectionBeatmapIds.Clear();
+                clearUpdatesBadge();
+                noticeContainer.Alpha = 0;
+                detailMutated = false;
                 selectedIndex = -1;
                 HasMore = false;
                 CurrentPage = 1;
@@ -550,6 +961,8 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 if (!isLoggedIn && State.Value != Visibility.Visible)
                     Status = ListStatus.LoggedOut;
+                else if (State.Value == Visibility.Visible)
+                    fetchUpdatesBadge();
             }
 
             updateTopActions();
@@ -567,6 +980,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             updateSearchBarVisibility();
             updateTopActions();
             Refresh();
+            fetchUpdatesBadge();
         }
 
         protected override void PopOut()
@@ -574,6 +988,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             base.PopOut();
 
             searchDebounce?.Cancel();
+            starRangeDebounce?.Cancel();
             activeListRequest?.Cancel();
             requestGeneration++;
 
@@ -599,6 +1014,18 @@ namespace osu.Game.Overlays.BeatmapCollections
             setCurrentDifficulty(currentDifficulty);
             closeAllSubViews();
             Mode.Value = ListMode.Mine;
+
+            if (State.Value == Visibility.Visible)
+                Refresh();
+            else
+                Show();
+        }
+
+        public void ShowFavourites(BeatmapInfo? currentDifficulty = null)
+        {
+            setCurrentDifficulty(currentDifficulty);
+            closeAllSubViews();
+            Mode.Value = ListMode.Favourites;
 
             if (State.Value == Visibility.Visible)
                 Refresh();
@@ -646,12 +1073,128 @@ namespace osu.Game.Overlays.BeatmapCollections
             }
         }
 
+        public void SetStarRange(double? minStars, double? maxStars, bool immediate = true)
+        {
+            starRangeDebounce?.Cancel();
+            suppressStarRefresh = true;
+            MinStarsFilter.Value = minStars;
+            MaxStarsFilter.Value = maxStars;
+            syncStarSlider();
+            suppressStarRefresh = false;
+            updateFilterChipStates();
+
+            if (immediate && State.Value == Visibility.Visible)
+                Refresh();
+        }
+
+        public void ToggleTagFilter(APIBeatmapCollectionTag tag, bool immediate = true)
+        {
+            if (selectedTags.RemoveAll(t => t.Equals(tag)) == 0 && selectedTags.Count < APIBeatmapCollection.MAX_TAGS)
+                selectedTags.Add(new APIBeatmapCollectionTag(tag.Category, tag.Value));
+
+            rebuildActiveTagChips();
+            updateFilterChipStates();
+
+            if (immediate && State.Value == Visibility.Visible)
+                Refresh();
+        }
+
+        public void ClearFilters(bool immediate = true)
+        {
+            starRangeDebounce?.Cancel();
+            suppressStarRefresh = true;
+            RulesetFilter.Value = null;
+            MinStarsFilter.Value = null;
+            MaxStarsFilter.Value = null;
+            selectedTags.Clear();
+            rebuildActiveTagChips();
+            syncStarSlider();
+            suppressStarRefresh = false;
+            updateFilterChipStates();
+
+            if (immediate && State.Value == Visibility.Visible)
+                Refresh();
+        }
+
+        public bool HasActiveFilters => !string.IsNullOrEmpty(RulesetFilter.Value)
+                                        || MinStarsFilter.Value.HasValue
+                                        || MaxStarsFilter.Value.HasValue
+                                        || selectedTags.Count > 0;
+
+        private void rebuildActiveTagChips()
+        {
+            if (activeTagsFlow == null)
+                return;
+
+            activeTagsFlow.Clear();
+
+            foreach (var tag in selectedTags)
+            {
+                var captured = tag;
+                activeTagsFlow.Add(new CollectionPillButton($@"#{tag.Value} ×", colourProvider.Colour3)
+                {
+                    Action = () => ToggleTagFilter(captured),
+                });
+            }
+
+            activeTagsFlow.Alpha = selectedTags.Count > 0 ? 1 : 0;
+        }
+
+        private void syncStarSlider()
+        {
+            if (starFilter == null || starSliderWriting)
+                return;
+
+            starFilter.SetRange(MinStarsFilter.Value, MaxStarsFilter.Value);
+        }
+
+        /// <summary>
+        /// The filters follow the slider at once, but the list is only asked for again once the drag settles.
+        /// </summary>
+        private void onStarSliderMoved()
+        {
+            // Also raised while the filters are being written to the slider, when both already agree.
+            if (starFilter.Min.Value == MinStarsFilter.Value && starFilter.Max.Value == MaxStarsFilter.Value)
+                return;
+
+            if (suppressStarRefresh)
+                return;
+
+            starSliderWriting = true;
+            suppressStarRefresh = true;
+            MinStarsFilter.Value = starFilter.Min.Value;
+            MaxStarsFilter.Value = starFilter.Max.Value;
+            suppressStarRefresh = false;
+            starSliderWriting = false;
+
+            starRangeDebounce?.Cancel();
+            starRangeDebounce = Scheduler.AddDelayed(() =>
+            {
+                if (State.Value == Visibility.Visible)
+                    Refresh();
+            }, search_debounce_ms);
+        }
+
+        private void updateFilterChipStates()
+        {
+            foreach (var (sortValue, button) in sortButtons)
+                button.Active = Sort.Value == sortValue;
+
+            foreach (var (rulesetValue, button) in rulesetButtons)
+                button.Active = RulesetFilter.Value == rulesetValue;
+
+            if (clearFiltersButton != null)
+                clearFiltersButton.Alpha = HasActiveFilters ? 1 : 0;
+        }
+
         private void setCurrentDifficulty(BeatmapInfo? beatmap)
         {
             CurrentDifficulty = beatmap != null ? FromBeatmapInfo(beatmap) : null;
             updateDifficultyContext();
             updateTopActions();
         }
+
+        private long displayedSet;
 
         private void updateDifficultyContext()
         {
@@ -660,22 +1203,39 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             if (CurrentDifficulty != null)
             {
-                difficultyContextText.Text = OnlineBeatmapCollectionStrings.CurrentDifficultyContext(CurrentDifficulty.ToString());
-                difficultyContextText.Alpha = 1;
+                difficultyContextText.Text = CurrentDifficulty.ToString();
+                if (displayedSet != CurrentDifficulty.BeatmapSetId)
+                {
+                    displayedSet = CurrentDifficulty.BeatmapSetId;
+                    headerArt.Clear();
+                    if (displayedSet > 0)
+                        headerArt.Add(new OnlineCollectionCover(displayedSet) { RelativeSizeAxes = Axes.Both });
+                }
             }
             else
             {
-                difficultyContextText.Alpha = 0;
+                headerArt.Clear();
+                displayedSet = 0;
+                difficultyContextText.Text = OnlineBeatmapCollectionStrings.Subtitle;
             }
         }
 
         private void updateSearchBarVisibility()
         {
-            if (searchBarContainer == null)
+            if (filterToolbarContainer == null || searchRowContainer == null)
                 return;
 
-            searchBarContainer.Alpha = Mode.Value == ListMode.Browse ? 1 : 0;
-            searchBarContainer.Height = Mode.Value == ListMode.Browse ? 34 : 0;
+            bool isDynamic = Mode.Value == ListMode.Dynamic;
+            filterToolbarContainer.Alpha = isDynamic ? 0 : 1;
+
+            bool showSearch = Mode.Value == ListMode.Browse;
+            searchRowContainer.Alpha = showSearch ? 1 : 0;
+
+            // Beside the search box, or alone at the start of the row.
+            starFilterContainer.Anchor = starFilterContainer.Origin = showSearch ? Anchor.TopRight : Anchor.TopLeft;
+
+            float toolbarHeight = isDynamic ? 0 : 74;
+            listArea.Padding = new MarginPadding { Top = toolbarHeight };
         }
 
         private void updateTopActions()
@@ -685,8 +1245,37 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             topActionsFlow.Clear();
 
+            if (hasLibraryView)
+            {
+                topActionsFlow.Add(new RoundedButton
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Width = 76,
+                    Height = 28,
+                    Text = OnlineBeatmapCollectionStrings.Library,
+                    BackgroundColour = colourProvider.Background3,
+                    Action = () => OpenLibrary(null),
+                });
+            }
+
             if (!api.IsLoggedIn)
                 return;
+
+            if (Mode.Value == ListMode.Dynamic)
+            {
+                topActionsFlow.Add(new RoundedButton
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Width = 112,
+                    Height = 28,
+                    Text = OnlineBeatmapCollectionStrings.NewDynamic,
+                    BackgroundColour = colourProvider.Colour3,
+                    Action = () => OpenDynamicCollection(null),
+                });
+                return;
+            }
 
             if (CurrentDifficulty != null && CurrentDifficulty.Id > 0)
             {
@@ -694,10 +1283,10 @@ namespace osu.Game.Overlays.BeatmapCollections
                 {
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
-                    Width = 172,
-                    Height = 30,
+                    Width = 132,
+                    Height = 28,
                     Text = OnlineBeatmapCollectionStrings.AddCurrentDifficulty,
-                    BackgroundColour = colours.PurpleDark,
+                    BackgroundColour = colourProvider.Background3,
                     Action = () => OpenQuickAdd(CurrentDifficulty),
                 });
             }
@@ -706,21 +1295,72 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
-                Width = 132,
-                Height = 30,
+                Width = 112,
+                Height = 28,
                 Text = OnlineBeatmapCollectionStrings.CreateNew,
-                BackgroundColour = colours.Green3,
+                BackgroundColour = colourProvider.Colour3,
                 Action = () => OpenCreateEditor(CurrentDifficulty != null && CurrentDifficulty.Id > 0 ? CurrentDifficulty : null),
             });
+        }
+
+        private void fetchUpdatesBadge()
+        {
+            if (!api.IsLoggedIn || updatesBadgeText == null)
+                return;
+
+            int accountUserId = api.LocalUser.Value.OnlineID;
+
+            var req = new GetBeatmapCollectionUpdatesRequest();
+            req.Success += summary => Schedule(() =>
+            {
+                if (disposed || !api.IsLoggedIn || api.LocalUser.Value.OnlineID != accountUserId) return;
+
+                UpdatesSummary = summary;
+
+                if (summary.UnseenChanges > 0)
+                {
+                    updatesBadgeText.Text = $@"+{summary.UnseenChanges:N0}";
+                    updatesBadgeText.TooltipText = $@"{OnlineBeatmapCollectionStrings.Plural(summary.UnseenChanges, @"unseen change")} in collections you subscribe to";
+                    updatesBadgeText.Alpha = 1;
+                }
+                else
+                {
+                    updatesBadgeText.Alpha = 0;
+                }
+            });
+            api.Queue(req);
+        }
+
+        private void clearUpdatesBadge()
+        {
+            UpdatesSummary = null;
+
+            if (updatesBadgeText != null)
+                updatesBadgeText.Alpha = 0;
+        }
+
+        /// <summary>
+        /// The message shown briefly over the list after an action on it failed (for tests).
+        /// </summary>
+        public LocalisableString ListNotice => noticeContainer?.Alpha > 0 ? noticeText.Text : default;
+
+        private void showNotice(LocalisableString message)
+        {
+            noticeText.Text = message;
+            noticeContainer.ClearTransforms();
+            noticeContainer.Alpha = 1;
+            noticeContainer.Delay(5000).FadeOut(400);
         }
 
         #endregion
 
         #region Fetching and pagination
 
-        public void Refresh()
+        public void Refresh() => Refresh(bypassCooldown: false);
+
+        public void Refresh(bool bypassCooldown)
         {
-            fetchPage(1);
+            fetchPage(1, bypassCooldown);
         }
 
         public void LoadMore()
@@ -728,18 +1368,20 @@ namespace osu.Game.Overlays.BeatmapCollections
             if (!HasMore || Status == ListStatus.Loading)
                 return;
 
-            fetchPage(CurrentPage + 1);
+            fetchPage(CurrentPage + 1, bypassCooldown: false);
         }
 
-        private void fetchPage(int page)
+        private void fetchPage(int page, bool bypassCooldown = false)
         {
             activeListRequest?.Cancel();
+            activeDynamicRequest?.Cancel();
             searchDebounce?.Cancel();
             int generation = ++requestGeneration;
 
             if (page == 1)
             {
                 collections.Clear();
+                dynamicCollections.Clear();
                 cards.Clear();
                 cardsFlow.Clear();
                 selectedIndex = -1;
@@ -747,7 +1389,9 @@ namespace osu.Game.Overlays.BeatmapCollections
                 CurrentPage = 1;
             }
 
-            loadMoreButton.Alpha = 0;
+            if (page == 1)
+                loadMoreButton.Alpha = 0;
+
             statusContainer.Alpha = 0;
             retryButton.Alpha = 0;
             signInButton.Alpha = 0;
@@ -759,6 +1403,9 @@ namespace osu.Game.Overlays.BeatmapCollections
                 LocalisableString loggedOutMessage = Mode.Value switch
                 {
                     ListMode.Mine => OnlineBeatmapCollectionStrings.LoggedOutMine,
+                    ListMode.Favourites => OnlineBeatmapCollectionStrings.LoggedOutFavourites,
+                    ListMode.Subscribed => OnlineBeatmapCollectionStrings.LoggedOutSubscribed,
+                    ListMode.Dynamic => OnlineBeatmapCollectionStrings.LoggedOutDynamic,
                     ListMode.Difficulty => OnlineBeatmapCollectionStrings.LoggedOutDifficulty,
                     _ => OnlineBeatmapCollectionStrings.LoggedOutBrowse,
                 };
@@ -767,16 +1414,35 @@ namespace osu.Game.Overlays.BeatmapCollections
                 return;
             }
 
+            if (Mode.Value == ListMode.Dynamic)
+            {
+                fetchDynamicCollections(generation);
+                return;
+            }
+
             GetBeatmapCollectionListRequest? request = null;
+            var sort = Sort.Value;
+            string? ruleset = RulesetFilter.Value;
+            double? minStars = MinStarsFilter.Value;
+            double? maxStars = MaxStarsFilter.Value;
+            var tags = selectedTags.Count > 0 ? selectedTags : null;
 
             switch (Mode.Value)
             {
                 case ListMode.Browse:
-                    request = new SearchBeatmapCollectionsRequest(searchBox?.Current.Value ?? string.Empty, page);
+                    request = new SearchBeatmapCollectionsRequest(searchBox?.Current.Value ?? string.Empty, page, sort, ruleset, minStars, maxStars, tags);
                     break;
 
                 case ListMode.Mine:
-                    request = new GetMyBeatmapCollectionsRequest(page);
+                    request = new GetMyBeatmapCollectionsRequest(page, sort, ruleset, minStars, maxStars, tags);
+                    break;
+
+                case ListMode.Favourites:
+                    request = new GetFavouriteBeatmapCollectionsRequest(page, sort, ruleset, minStars, maxStars, tags);
+                    break;
+
+                case ListMode.Subscribed:
+                    request = new GetSubscribedBeatmapCollectionsRequest(page, sort, ruleset, minStars, maxStars, tags);
                     break;
 
                 case ListMode.Difficulty:
@@ -794,25 +1460,49 @@ namespace osu.Game.Overlays.BeatmapCollections
                         return;
                     }
 
-                    request = new GetBeatmapCollectionsForBeatmapRequest(CurrentDifficulty.Id, page);
+                    request = new GetBeatmapCollectionsForBeatmapRequest(CurrentDifficulty.Id, page, sort, ruleset, minStars, maxStars, tags);
                     break;
             }
 
             if (request == null)
                 return;
 
+            string tagsKey = APIBeatmapCollection.FormatTagQuery(tags);
+            string cooldownKey = $@"{api.SessionIdentifier}:{api.LocalUser.Value.Id}:{Mode.Value}:{CurrentDifficulty?.Id ?? 0}:{page}:{sort}:{ruleset}:{minStars}:{maxStars}:{tagsKey}:{searchBox?.Current.Value ?? string.Empty}";
+
+            if (!bypassCooldown && (api.State.Value == APIState.Failing || listCooldownTracker.IsInCooldown(cooldownKey, out _)))
+            {
+                spinner.Hide();
+
+                if (collections.Count == 0)
+                    showStatus(ListStatus.Failed, listRateLimited ? OnlineBeatmapCollectionStrings.ActionRateLimited : OnlineBeatmapCollectionStrings.LoadFailed, allowRetry: true);
+                else
+                    showLoadMoreFailed();
+
+                return;
+            }
+
             Status = ListStatus.Loading;
+
             if (page == 1)
                 spinner.Show();
+            else
+            {
+                loadMoreButton.Text = OnlineBeatmapCollectionStrings.LoadingMore;
+                loadMoreButton.Enabled.Value = false;
+            }
 
             activeListRequest = request;
 
             request.Success += response => Schedule(() =>
             {
+                listCooldownTracker.RecordSuccess(cooldownKey);
+
                 if (disposed || generation != requestGeneration)
                     return;
 
                 spinner.Hide();
+                Status = ListStatus.Loaded;
                 CurrentPage = page;
                 HasMore = response.HasMore;
 
@@ -827,10 +1517,18 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             request.Failure += failure => Schedule(() =>
             {
+                if (failure is not OperationCanceledException && APIRequestBackoff.IsRateLimitOrUpstreamFailure(request.ResponseStatusCode, failure))
+                {
+                    var statusCode = APIRequestBackoff.ExtractStatusCode(request.ResponseStatusCode, failure);
+                    listCooldownTracker.RecordFailure(cooldownKey, statusCode, request.RetryAfter);
+                }
+
                 if (disposed || generation != requestGeneration)
                     return;
 
                 spinner.Hide();
+
+                listRateLimited = APIRequestBackoff.ExtractStatusCode(request.ResponseStatusCode, failure) == HttpStatusCode.TooManyRequests;
 
                 if (request is GetBeatmapCollectionsForBeatmapRequest forBeatmap && forBeatmap.IsNotFound(failure))
                 {
@@ -840,12 +1538,34 @@ namespace osu.Game.Overlays.BeatmapCollections
                 }
 
                 if (collections.Count == 0)
-                    showStatus(ListStatus.Failed, OnlineBeatmapCollectionStrings.LoadFailed, allowRetry: true);
+                    showStatus(ListStatus.Failed, OnlineBeatmapCollectionStrings.DescribeFailure(request, failure, OnlineBeatmapCollectionStrings.LoadFailed), allowRetry: true);
                 else
-                    loadMoreButton.Alpha = HasMore ? 1 : 0;
+                {
+                    Status = ListStatus.Loaded;
+                    showLoadMoreFailed();
+                }
             });
 
             api.Queue(request);
+        }
+
+        private void showLoadMoreFailed()
+        {
+            loadMoreButton.Text = listRateLimited ? @"Too many requests. Retry shortly" : @"Couldn't load more. Retry";
+            loadMoreButton.Enabled.Value = true;
+            loadMoreButton.Alpha = HasMore ? 1 : 0;
+        }
+
+        private void showLoadMore()
+        {
+            // A page may still be on its way (adding a favourite rebuilds the cards meanwhile).
+            if (Status != ListStatus.Loading)
+            {
+                loadMoreButton.Text = OnlineBeatmapCollectionStrings.LoadMore;
+                loadMoreButton.Enabled.Value = true;
+            }
+
+            loadMoreButton.Alpha = HasMore ? 1 : 0;
         }
 
         private void rebuildCards()
@@ -858,11 +1578,23 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 LocalisableString emptyText = Mode.Value switch
                 {
-                    ListMode.Browse => string.IsNullOrWhiteSpace(searchBox?.Current.Value)
-                        ? OnlineBeatmapCollectionStrings.EmptyBrowse
-                        : OnlineBeatmapCollectionStrings.EmptyBrowseSearch(searchBox.Current.Value.Trim()),
-                    ListMode.Mine => OnlineBeatmapCollectionStrings.EmptyMine,
-                    ListMode.Difficulty => OnlineBeatmapCollectionStrings.EmptyDifficulty,
+                    ListMode.Browse => !string.IsNullOrWhiteSpace(searchBox?.Current.Value)
+                        ? OnlineBeatmapCollectionStrings.EmptyBrowseSearch(searchBox.Current.Value.Trim())
+                        : HasActiveFilters
+                            ? OnlineBeatmapCollectionStrings.EmptyBrowseFiltered
+                            : OnlineBeatmapCollectionStrings.EmptyBrowse,
+                    ListMode.Mine => HasActiveFilters
+                        ? OnlineBeatmapCollectionStrings.EmptyFiltered
+                        : OnlineBeatmapCollectionStrings.EmptyMine,
+                    ListMode.Favourites => HasActiveFilters
+                        ? OnlineBeatmapCollectionStrings.EmptyFiltered
+                        : OnlineBeatmapCollectionStrings.EmptyFavourites,
+                    ListMode.Subscribed => HasActiveFilters
+                        ? OnlineBeatmapCollectionStrings.EmptyFiltered
+                        : OnlineBeatmapCollectionStrings.EmptySubscribed,
+                    ListMode.Difficulty => HasActiveFilters
+                        ? OnlineBeatmapCollectionStrings.EmptyFiltered
+                        : OnlineBeatmapCollectionStrings.EmptyDifficulty,
                     _ => OnlineBeatmapCollectionStrings.EmptyBrowse,
                 };
 
@@ -878,19 +1610,96 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             foreach (var collection in collections)
             {
-                var card = new DrawableOnlineCollectionCard(collection, api.IsLoggedIn && collection.OwnerId == myId)
+                int? installedCount = tryGetKnownInstalledCount(collection);
+                var card = new DrawableOnlineCollectionCard(collection, api.IsLoggedIn && collection.OwnerId == myId, installedCount)
                 {
                     Open = c => OpenCollection(c.Id),
                     CopyShareLink = c => CopyShareLink(c),
+                    ToggleFavourite = api.IsLoggedIn ? ToggleFavourite : null,
                     RequestSelect = selectCard,
                 };
+
+                if (pendingFavouriteIds.Contains(collection.Id))
+                    card.UpdateFavourite(collection.IsFavourite, collection.FavouriteCount, pending: true);
 
                 cards.Add(card);
                 cardsFlow.Add(card);
             }
 
-            loadMoreButton.Alpha = HasMore ? 1 : 0;
+            showLoadMore();
             selectIndex(0, scroll: false);
+        }
+
+        private int? tryGetKnownInstalledCount(APIBeatmapCollection collection)
+        {
+            if (collection.BeatmapCount <= 0)
+                return null;
+
+            if (!knownCollectionBeatmapIds.TryGetValue(collection.Id, out long[]? beatmapIds) || beatmapIds.Length != collection.BeatmapCount)
+                return null;
+
+            return findLocalIds(beatmapIds).Count;
+        }
+
+        public void ToggleFavourite(APIBeatmapCollection collection)
+        {
+            if (!api.IsLoggedIn || pendingFavouriteIds.Contains(collection.Id))
+                return;
+
+            bool previousFavourite = collection.IsFavourite;
+            int previousCount = collection.FavouriteCount;
+            bool nextFavourite = !previousFavourite;
+            int nextCount = Math.Max(0, previousCount + (nextFavourite ? 1 : -1));
+            int accountUserId = api.LocalUser.Value.OnlineID;
+
+            pendingFavouriteIds.Add(collection.Id);
+            applyFavouriteStateToList(collection.Id, nextFavourite, nextCount, pending: true);
+
+            var request = new SetBeatmapCollectionFavouriteRequest(collection.Id, nextFavourite);
+            request.Success += () => Schedule(() =>
+            {
+                pendingFavouriteIds.Remove(collection.Id);
+                if (disposed || !api.IsLoggedIn || api.LocalUser.Value.OnlineID != accountUserId)
+                    return;
+
+                if (Mode.Value == ListMode.Favourites && !nextFavourite)
+                {
+                    collections.RemoveAll(c => c.Id == collection.Id);
+                    rebuildCards();
+                    return;
+                }
+
+                applyFavouriteStateToList(collection.Id, nextFavourite, nextCount, pending: false);
+            });
+            request.Failure += error => Schedule(() =>
+            {
+                pendingFavouriteIds.Remove(collection.Id);
+                if (disposed || !api.IsLoggedIn || api.LocalUser.Value.OnlineID != accountUserId)
+                    return;
+
+                applyFavouriteStateToList(collection.Id, previousFavourite, previousCount, pending: false);
+                showNotice(OnlineBeatmapCollectionStrings.DescribeFailure(request, error, OnlineCollectionDetailStrings.FavouriteFailed));
+            });
+
+            api.Queue(request);
+        }
+
+        private void applyFavouriteStateToList(long collectionId, bool isFavourite, int favouriteCount, bool pending)
+        {
+            foreach (var item in collections)
+            {
+                if (item.Id == collectionId)
+                {
+                    item.IsFavourite = isFavourite;
+                    item.FavouriteCount = favouriteCount;
+                }
+            }
+
+            foreach (var card in cards)
+            {
+                if (card.Collection.Id == collectionId)
+                    card.UpdateFavourite(isFavourite, favouriteCount, pending);
+            }
         }
 
         private void showStatus(ListStatus status, LocalisableString message, bool allowRetry = false, bool allowSignIn = false)
@@ -912,7 +1721,11 @@ namespace osu.Game.Overlays.BeatmapCollections
                 return;
 
             closeModalSubView();
-            closeDetailView();
+            closeDetailView(refreshIfMutated: false);
+            detailMutated = false;
+
+            if (initialDetail != null)
+                knownCollectionBeatmapIds[initialDetail.Id] = initialDetail.Beatmaps.Select(b => b.Id).ToArray();
 
             var detailView = new OnlineCollectionDetailView(collectionId, CurrentDifficulty, findLocalIds, initialDetail)
             {
@@ -923,8 +1736,14 @@ namespace osu.Game.Overlays.BeatmapCollections
                 AddBeatmapsRequested = OpenBeatmapPicker,
                 DeleteRequested = RequestDelete,
                 DetailChanged = onDetailChanged,
+                LibraryRequested = hasLibraryView ? d => OpenLibrary(d) : null,
             };
 
+            showDetailView(detailView);
+        }
+
+        private void showDetailView(OnlineCollectionDetailView detailView)
+        {
             activeDetailView = detailView;
             detailContainer.Clear();
             detailContainer.Add(new Box
@@ -1008,6 +1827,189 @@ namespace osu.Game.Overlays.BeatmapCollections
             picker.FocusSearch();
         }
 
+        public void OpenDynamicCollection(APIDynamicCollection? existing = null)
+        {
+            if (!api.IsLoggedIn)
+                return;
+
+            if (existing == null)
+            {
+                openDynamicEditor(null, null);
+                return;
+            }
+
+            closeModalSubView();
+            closeDetailView(refreshIfMutated: false);
+            detailMutated = false;
+
+            OnlineCollectionDetailView view = null!;
+            view = new OnlineCollectionDetailView(existing, findLocalIds)
+            {
+                Back = closeDetailView,
+                Navigate = Navigate,
+                EditRulesRequested = source => openDynamicEditor(source.DynamicCollection, source),
+                FrozenToStatic = created =>
+                {
+                    if (activeDetailView == view)
+                        OpenCollection(created.Id, created);
+                },
+                DetailChanged = detail =>
+                {
+                    if (activeDetailView != view || view.DynamicCollection is not { } current)
+                        return;
+
+                    dynamicCardResults[detail.Id] = (current.UpdatedAt, detail.BeatmapCount, detail.CoverBeatmapSetId);
+                    if (Mode.Value == ListMode.Dynamic)
+                        rebuildDynamicCards();
+                },
+            };
+
+            showDetailView(view);
+        }
+
+        private void openDynamicEditor(APIDynamicCollection? existing, OnlineCollectionDetailView? source)
+        {
+            OnlineDynamicCollectionView view = null!;
+            view = new OnlineDynamicCollectionView(existing, source?.DynamicEvaluation)
+            {
+                Back = closeModalSubView,
+                Saved = updated =>
+                {
+                    if (activeModalSubView != view)
+                        return;
+
+                    closeModalSubView();
+                    dynamicCardResults.Remove(updated.Id);
+
+                    if (source != null && activeDetailView == source)
+                    {
+                        int index = dynamicCollections.FindIndex(c => c.Id == updated.Id);
+                        if (index >= 0)
+                            dynamicCollections[index] = updated;
+
+                        if (Mode.Value == ListMode.Dynamic)
+                            rebuildDynamicCards();
+                        source.ApplyUpdatedRules(updated);
+                    }
+                    else if (Mode.Value == ListMode.Dynamic)
+                        Refresh(bypassCooldown: true);
+                },
+                Deleted = id =>
+                {
+                    if (activeModalSubView != view)
+                        return;
+
+                    closeModalSubView();
+                    if (activeDetailView == source)
+                        closeDetailView(refreshIfMutated: false);
+                    dynamicCardResults.Remove(id);
+                    if (Mode.Value == ListMode.Dynamic)
+                        Refresh(bypassCooldown: true);
+                },
+                FrozenToStatic = created =>
+                {
+                    if (activeModalSubView == view)
+                        OpenCollection(created.Id, created);
+                },
+                Navigate = Navigate,
+            };
+
+            showModalSubView(view);
+        }
+
+        public void OpenLibrary(APIBeatmapCollectionDetail? detail = null)
+        {
+            Action onRefresh = () =>
+            {
+                if (activeDetailView != null)
+                    activeDetailView.Fetch();
+                Refresh(bypassCooldown: true);
+            };
+
+            Drawable view = LibraryViewFactory != null
+                ? LibraryViewFactory(detail, closeModalSubView, onRefresh)
+                : new OnlineCollectionLibraryView(detail, closeModalSubView, onRefresh);
+
+            showModalSubView(view);
+        }
+
+        private void fetchDynamicCollections(int generation)
+        {
+            Status = ListStatus.Loading;
+            spinner.Show();
+
+            var req = new GetDynamicCollectionsRequest();
+            activeDynamicRequest = req;
+
+            req.Success += res => Schedule(() =>
+            {
+                if (disposed || generation != requestGeneration)
+                    return;
+
+                spinner.Hide();
+                dynamicCollections.Clear();
+                dynamicCollections.AddRange(res.DynamicCollections);
+                foreach (long id in dynamicCardResults.Keys.Where(id => dynamicCollections.All(c => c.Id != id)).ToArray())
+                    dynamicCardResults.Remove(id);
+
+                rebuildDynamicCards();
+            });
+
+            req.Failure += error => Schedule(() =>
+            {
+                if (disposed || generation != requestGeneration)
+                    return;
+
+                spinner.Hide();
+                showStatus(ListStatus.Failed, OnlineBeatmapCollectionStrings.DescribeFailure(req, error, OnlineBeatmapCollectionStrings.LoadFailed), allowRetry: true);
+            });
+
+            api.Queue(req);
+        }
+
+        private void rebuildDynamicCards()
+        {
+            long? selectedId = SelectedCard?.Collection.Id;
+            cards.Clear();
+            cardsFlow.Clear();
+            selectedIndex = -1;
+
+            if (dynamicCollections.Count == 0)
+            {
+                showStatus(ListStatus.Empty, OnlineBeatmapCollectionStrings.EmptyDynamic);
+                return;
+            }
+
+            Status = ListStatus.Loaded;
+            statusContainer.Alpha = 0;
+
+            foreach (var dynamicCollection in dynamicCollections)
+            {
+                bool hasEvaluation = dynamicCardResults.TryGetValue(dynamicCollection.Id, out var result)
+                                     && result.updatedAt == dynamicCollection.UpdatedAt;
+                var card = new DrawableOnlineCollectionCard(new APIBeatmapCollection
+                {
+                    Id = dynamicCollection.Id,
+                    Name = dynamicCollection.Name,
+                    Description = OnlineDynamicCollectionView.FormatRulesSummary(dynamicCollection.Rules),
+                    BeatmapCount = hasEvaluation ? result.count : 0,
+                    CoverBeatmapSetId = hasEvaluation ? result.coverId : 0,
+                    AccentColour = OnlineDynamicCollectionView.AccentColour,
+                }, isOwn: true)
+                {
+                    IsDynamic = true,
+                    HasEvaluatedCount = hasEvaluation,
+                    Open = _ => OpenDynamicCollection(dynamicCollection),
+                    RequestSelect = selectCard,
+                };
+
+                cards.Add(card);
+                cardsFlow.Add(card);
+            }
+
+            selectIndex(Math.Max(cards.FindIndex(c => c.Collection.Id == selectedId), 0), scroll: false);
+        }
+
         public void RequestDelete(APIBeatmapCollectionDetail detail)
         {
             if (!api.IsLoggedIn || detail.OwnerId != api.LocalUser.Value.OnlineID)
@@ -1021,9 +2023,13 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private void performDelete(long collectionId)
         {
+            if (!pendingDeleteIds.Add(collectionId))
+                return;
+
             var request = new DeleteBeatmapCollectionRequest(collectionId);
             request.Success += () => Schedule(() =>
             {
+                pendingDeleteIds.Remove(collectionId);
                 if (disposed)
                     return;
 
@@ -1031,11 +2037,26 @@ namespace osu.Game.Overlays.BeatmapCollections
                 collections.RemoveAll(c => c.Id == collectionId);
                 rebuildCards();
             });
+            request.Failure += error => Schedule(() =>
+            {
+                pendingDeleteIds.Remove(collectionId);
+                if (disposed)
+                    return;
+
+                var message = OnlineBeatmapCollectionStrings.DescribeFailure(request, error, @"Couldn't delete the collection. Try again.");
+
+                if (activeDetailView is { IsDynamic: false } && activeDetailView.CollectionId == collectionId)
+                    activeDetailView.ShowError(message);
+                else
+                    showNotice(message);
+            });
             api.Queue(request);
         }
 
         private void onDetailChanged(APIBeatmapCollectionDetail detail)
         {
+            detailMutated = true;
+            knownCollectionBeatmapIds[detail.Id] = detail.Beatmaps.Select(b => b.Id).ToArray();
             upsertSummaryInList(detail);
         }
 
@@ -1046,14 +2067,17 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             if (idx >= 0)
             {
-                if (Mode.Value == ListMode.Browse && !summary.IsPublic)
+                if ((Mode.Value == ListMode.Browse && !summary.IsPublic)
+                    || (Mode.Value == ListMode.Favourites && !summary.IsFavourite))
                     collections.RemoveAt(idx);
                 else
                     collections[idx] = summary;
 
                 rebuildCards();
             }
-            else if (Mode.Value == ListMode.Mine || (Mode.Value == ListMode.Browse && summary.IsPublic))
+            else if (Mode.Value == ListMode.Mine
+                     || (Mode.Value == ListMode.Browse && summary.IsPublic)
+                     || (Mode.Value == ListMode.Favourites && summary.IsFavourite))
             {
                 collections.Insert(0, summary);
                 rebuildCards();
@@ -1090,8 +2114,20 @@ namespace osu.Game.Overlays.BeatmapCollections
             }
         }
 
-        private void closeDetailView()
+        private void closeDetailView() => closeDetailView(refreshIfMutated: true);
+
+        private void closeDetailView(bool refreshIfMutated)
         {
+            var closingDetail = activeDetailView?.IsDynamic == false ? activeDetailView.Detail : null;
+            bool cachedInstalledUpdated = false;
+
+            if (closingDetail != null && api.IsLoggedIn)
+            {
+                long[] ids = closingDetail.Beatmaps.Select(b => b.Id).ToArray();
+                cachedInstalledUpdated = !knownCollectionBeatmapIds.TryGetValue(closingDetail.Id, out long[]? prev) || !prev.SequenceEqual(ids);
+                knownCollectionBeatmapIds[closingDetail.Id] = ids;
+            }
+
             activeDetailView = null;
             var removed = detailContainer.Children.ToArray();
             detailContainer.Clear(false);
@@ -1105,12 +2141,29 @@ namespace osu.Game.Overlays.BeatmapCollections
                         d.Dispose();
                 });
             }
+
+            if (refreshIfMutated && detailMutated)
+            {
+                detailMutated = false;
+
+                if (State.Value == Visibility.Visible && api.IsLoggedIn)
+                {
+                    Refresh();
+                    // Subscribing or catching up in there changes the count.
+                    fetchUpdatesBadge();
+                }
+            }
+            else if (refreshIfMutated && cachedInstalledUpdated && collections.Count > 0)
+            {
+                rebuildCards();
+            }
         }
 
         private void closeAllSubViews()
         {
             closeModalSubView();
-            closeDetailView();
+            closeDetailView(refreshIfMutated: false);
+            detailMutated = false;
         }
 
         #endregion
@@ -1212,7 +2265,11 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 if (activeDetailView != null)
                 {
-                    closeDetailView();
+                    if (activeDetailView.OpenFlyout != null)
+                        activeDetailView.CloseFlyout();
+                    else
+                        closeDetailView();
+
                     return true;
                 }
 
@@ -1252,7 +2309,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 case Key.KeypadEnter:
                     if (SelectedCard != null)
                     {
-                        OpenCollection(SelectedCard.Collection.Id);
+                        SelectedCard.Open?.Invoke(SelectedCard.Collection);
                         return true;
                     }
 
@@ -1268,8 +2325,154 @@ namespace osu.Game.Overlays.BeatmapCollections
         {
             disposed = true;
             searchDebounce?.Cancel();
+            starRangeDebounce?.Cancel();
             activeListRequest?.Cancel();
+            activeDynamicRequest?.Cancel();
             base.Dispose(isDisposing);
+        }
+
+        private partial class UpdatesBadge : OsuSpriteText, IHasTooltip
+        {
+            public LocalisableString TooltipText { get; set; }
+        }
+
+        private partial class FilterChipButton : OsuClickableContainer, IHasTooltip
+        {
+            private readonly OverlayColourProvider colourProvider;
+            private readonly LocalisableString label;
+            private readonly Drawable? icon;
+            private readonly LocalisableString tooltip;
+
+            private Box background = null!;
+            private Box hoverLayer = null!;
+            private OsuSpriteText? textDrawable;
+            private bool active;
+
+            public override LocalisableString TooltipText => tooltip;
+
+            public bool Active
+            {
+                get => active;
+                set
+                {
+                    if (active == value)
+                        return;
+
+                    active = value;
+                    if (IsLoaded)
+                        updateAppearance();
+                }
+            }
+
+            public FilterChipButton(OverlayColourProvider colourProvider, LocalisableString label = default, Drawable? icon = null, LocalisableString tooltip = default)
+            {
+                this.colourProvider = colourProvider;
+                this.label = label;
+                this.icon = icon;
+                this.tooltip = tooltip;
+
+                Anchor = Anchor.CentreLeft;
+                Origin = Anchor.CentreLeft;
+                AutoSizeAxes = Axes.X;
+                Height = 24;
+                Masking = true;
+                CornerRadius = 12;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                var contentFlow = new FillFlowContainer
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(4, 0),
+                    Padding = new MarginPadding { Horizontal = icon != null && label == default ? 7 : 9 },
+                };
+
+                if (icon != null)
+                {
+                    icon.Anchor = Anchor.CentreLeft;
+                    icon.Origin = Anchor.CentreLeft;
+                    contentFlow.Add(icon);
+                }
+
+                if (label != default)
+                {
+                    contentFlow.Add(textDrawable = new OsuSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Text = label,
+                        Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+                    });
+                }
+
+                Children = new Drawable[]
+                {
+                    background = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                    },
+                    hoverLayer = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = Color4.White,
+                        Alpha = 0,
+                    },
+                    contentFlow,
+                };
+
+                updateAppearance();
+            }
+
+            private void updateAppearance()
+            {
+                background.Colour = active ? colourProvider.Colour3 : colourProvider.Background4;
+                var fg = active ? Color4.White : colourProvider.Content2;
+
+                if (textDrawable != null)
+                    textDrawable.Colour = fg;
+
+                if (icon != null)
+                    icon.Colour = fg;
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                hoverLayer.FadeTo(0.08f, 120, Easing.OutQuint);
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                hoverLayer.FadeOut(120, Easing.OutQuint);
+                base.OnHoverLost(e);
+            }
+        }
+
+        private partial class CompactFilterTextBox : OsuTextBox
+        {
+            private readonly OverlayColourProvider colourProvider;
+
+            public CompactFilterTextBox(OverlayColourProvider colourProvider)
+            {
+                this.colourProvider = colourProvider;
+                CornerRadius = 6;
+                LengthLimit = 6;
+                FontSize = 12;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                BackgroundUnfocused = colourProvider.Background4;
+                BackgroundFocused = colourProvider.Background3;
+                Placeholder.Font = OsuFont.GetFont(size: 11);
+                Placeholder.Colour = colourProvider.Content2.Opacity(0.75f);
+            }
         }
     }
 }

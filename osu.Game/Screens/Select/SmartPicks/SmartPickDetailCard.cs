@@ -142,7 +142,10 @@ namespace osu.Game.Screens.Select.SmartPicks
         {
             RelativeSizeAxes = Axes.X,
             Height = COVER_HEIGHT,
+            // Match the card's CornerRadius because nested masking does not inherit parent corner radius.
+            // Bottom corners blend seamlessly into card_bg via the vertical fade.
             Masking = true,
+            CornerRadius = 16,
             Children = new Drawable[]
             {
                 // Seen while the cover loads, and for sets without one: a wash of the pick's kind colour.
@@ -152,11 +155,18 @@ namespace osu.Game.Screens.Select.SmartPicks
                 },
                 cover = new UpdateableOnlineBeatmapSetCover(BeatmapSetCoverType.Cover, timeBeforeLoad: 0, timeBeforeUnload: 60_000)
                 {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
                     RelativeSizeAxes = Axes.Both,
+                    // Slight overscan prevents a 1px subpixel edge seam at fractional column widths.
+                    Size = new Vector2(1.01f),
                 },
                 new Box
                 {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
                     RelativeSizeAxes = Axes.Both,
+                    Size = new Vector2(1.02f),
                     Colour = ColourInfo.GradientVertical(card_bg.Opacity(0.05f), card_bg),
                 },
                 kindChip = new KindChip

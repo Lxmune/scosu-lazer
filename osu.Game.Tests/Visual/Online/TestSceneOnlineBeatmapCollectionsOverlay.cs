@@ -10,8 +10,13 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.Platform;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.Database;
+using osu.Game.Graphics;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -31,6 +36,7 @@ namespace osu.Game.Tests.Visual.Online
 
         private OnlineBeatmapCollectionsOverlay overlay = null!;
         private DialogOverlay dialogOverlay = null!;
+        private UserProfileOverlay userProfileOverlay = null!;
 
         private readonly List<APIRequest> receivedRequests = new List<APIRequest>();
         private Func<APIRequest, bool>? customHandler;
@@ -39,6 +45,9 @@ namespace osu.Game.Tests.Visual.Online
         {
             var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
             dependencies.CacheAs<IDialogOverlay>(dialogOverlay = new DialogOverlay());
+            dependencies.CacheAs(userProfileOverlay = new UserProfileOverlay());
+            dependencies.Cache(new LargeTextureStore(dependencies.Get<IRenderer>()));
+            dependencies.Cache(new OnlineAssetCachingStore(dependencies.Get<GameHost>(), dependencies.Get<RealmAccess>(), new TestSceneOnlineCollectionDetail.OfflineStore()));
             return dependencies;
         }
 
@@ -46,6 +55,7 @@ namespace osu.Game.Tests.Visual.Online
         private void load()
         {
             Add(overlay = new OnlineBeatmapCollectionsOverlay());
+            Add(userProfileOverlay);
             Add(dialogOverlay);
         }
 
@@ -64,7 +74,10 @@ namespace osu.Game.Tests.Visual.Online
             };
 
             overlay.SetSearchQuery(string.Empty, immediate: false);
+            overlay.ClearFilters(immediate: false);
+            overlay.Sort.Value = BeatmapCollectionSort.Updated;
             overlay.Hide();
+            userProfileOverlay.Hide();
             dialogOverlay.CurrentDialog?.PerformAction<PopupDialogCancelButton>();
         });
 
@@ -685,6 +698,176 @@ namespace osu.Game.Tests.Visual.Online
             AddAssert("updated name preserves all 80 emoji", () => capturedUpdate!.Name, () => Is.EqualTo(maxEmojiName));
             AddAssert("updated description preserves all 500 emoji", () => capturedUpdate!.Description, () => Is.EqualTo(maxEmojiDesc));
             AddAssert("updated visibility applied", () => capturedUpdate!.IsPublic, () => Is.True);
+        }
+
+        [Test]
+        public void TestFavouritesSortFiltersOwnerProfileAndRefreshOnReturn()
+        {
+            SearchBeatmapCollectionsRequest? lastSearch = null;
+            GetFavouriteBeatmapCollectionsRequest? lastFavourites = null;
+            bool failNextFavourite = false;
+            int browseRefreshCount = 0;
+
+            AddStep("configure handlers", () => customHandler = req =>
+            {
+                switch (req)
+                {
+                    case SearchBeatmapCollectionsRequest search:
+                        lastSearch = search;
+                        browseRefreshCount++;
+                        search.TriggerSuccess(new APIBeatmapCollectionList
+                        {
+                            Collections = new List<APIBeatmapCollection>
+                            {
+                                new APIBeatmapCollection
+                                {
+                                    Id = 10,
+                                    OwnerId = 777,
+                                    OwnerName = "curator",
+                                    Name = "Stream Pack",
+                                    Description = "High BPM streams",
+                                    IsPublic = true,
+                                    BeatmapCount = 12,
+                                    CoverBeatmapSetId = 1001,
+                                    IsFavourite = false,
+                                    FavouriteCount = 5,
+                                    AverageStars = 6.2,
+                                    MinBpm = 180,
+                                    MaxBpm = 220,
+                                    DurationSeconds = 1820,
+                                },
+                            },
+                            HasMore = false,
+                        });
+                        return true;
+
+                    case GetFavouriteBeatmapCollectionsRequest favList:
+                        lastFavourites = favList;
+                        favList.TriggerSuccess(new APIBeatmapCollectionList
+                        {
+                            Collections = new List<APIBeatmapCollection>
+                            {
+                                new APIBeatmapCollection
+                                {
+                                    Id = 10,
+                                    OwnerId = 777,
+                                    OwnerName = "curator",
+                                    Name = "Stream Pack",
+                                    IsPublic = true,
+                                    BeatmapCount = 12,
+                                    IsFavourite = true,
+                                    FavouriteCount = 6,
+                                    AverageStars = 6.2,
+                                },
+                            },
+                            HasMore = false,
+                        });
+                        return true;
+
+                    case SetBeatmapCollectionFavouriteRequest favReq:
+                        if (failNextFavourite)
+                        {
+                            failNextFavourite = false;
+                            favReq.TriggerFailure(new WebException("failed"));
+                        }
+                        else
+                        {
+                            favReq.TriggerSuccess();
+                        }
+
+                        return true;
+
+                    case GetBeatmapCollectionRequest get:
+                        get.TriggerSuccess(new APIBeatmapCollectionDetail
+                        {
+                            Id = get.CollectionId,
+                            OwnerId = dummyAPI.LocalUser.Value.OnlineID,
+                            OwnerName = "player",
+                            Name = "Stream Pack",
+                            IsPublic = true,
+                            BeatmapCount = 1,
+                            CoverBeatmapSetId = 1001,
+                            Beatmaps = new List<APIBeatmapCollectionBeatmap>
+                            {
+                                makeBeatmap(101, 1001, "Song", "Artist", "Expert", 6.2, "osu"),
+                            },
+                        });
+                        return true;
+
+                    case AddBeatmapToCollectionRequest add:
+                        add.TriggerSuccess();
+                        return true;
+                }
+
+                return false;
+            });
+
+            AddStep("open browse", () => overlay.ShowBrowse(makeBeatmapInfo(102, 1002, "Added", "Artist", "Extra", 6.5)));
+            AddUntilStep("browse loaded", () => overlay.Collections.Count, () => Is.EqualTo(1));
+
+            AddStep("change sort to popular and filter osu 5-7 stars", () =>
+            {
+                overlay.Sort.Value = BeatmapCollectionSort.Popular;
+                overlay.RulesetFilter.Value = "osu";
+                overlay.SetStarRange(5, 7);
+            });
+            AddUntilStep("filtered request sent", () =>
+                lastSearch?.Sort == BeatmapCollectionSort.Popular
+                && lastSearch.Ruleset == "osu"
+                && lastSearch.MinStars == 5
+                && lastSearch.MaxStars == 7);
+
+            AddStep("favourite collection", () => overlay.ToggleFavourite(overlay.Collections[0]));
+            AddUntilStep("favourite state updated", () => overlay.Collections[0].IsFavourite && overlay.Collections[0].FavouriteCount == 6);
+
+            AddStep("fail next unfavourite and verify rollback", () =>
+            {
+                failNextFavourite = true;
+                overlay.ToggleFavourite(overlay.Collections[0]);
+            });
+            AddUntilStep("favourite rolled back after failure", () => overlay.Collections[0].IsFavourite && overlay.Collections[0].FavouriteCount == 6);
+
+            AddStep("click owner to open profile", () =>
+            {
+                var card = overlay.ChildrenOfType<DrawableOnlineCollectionCard>().Single();
+                var ownerClickable = card.ChildrenOfType<osu.Game.Graphics.Containers.OsuClickableContainer>()
+                                         .First(c => c.TooltipText == OnlineBeatmapCollectionStrings.ViewProfile);
+                ownerClickable.TriggerClick();
+            });
+            AddUntilStep("profile overlay opened without opening detail", () =>
+                userProfileOverlay.State.Value == Visibility.Visible && overlay.ActiveDetailView == null);
+            AddStep("hide profile overlay", () => userProfileOverlay.Hide());
+
+            AddStep("open favourites tab", () => overlay.ShowFavourites());
+            AddUntilStep("favourites loaded", () => lastFavourites != null && overlay.Collections.Count == 1);
+
+            AddStep("unfavourite inside favourites tab", () => overlay.ToggleFavourite(overlay.Collections[0]));
+            AddUntilStep("removed from favourites list", () => overlay.Collections.Count == 0 && overlay.Status == OnlineBeatmapCollectionsOverlay.ListStatus.Empty);
+
+            AddStep("switch back to browse and open detail", () =>
+            {
+                overlay.ClearFilters(immediate: false);
+                overlay.ShowBrowse(makeBeatmapInfo(102, 1002, "Added", "Artist", "Extra", 6.5));
+            });
+            AddUntilStep("browse reloaded", () => overlay.Collections.Count == 1);
+
+            int countBeforeDetail = 0;
+            AddStep("open detail and mutate", () =>
+            {
+                countBeforeDetail = browseRefreshCount;
+                overlay.OpenCollection(10);
+            });
+            AddUntilStep("detail loaded", () => overlay.ActiveDetailView?.Detail != null);
+            AddStep("add current difficulty in detail", () =>
+            {
+                var btn = overlay.ActiveDetailView!.ChildrenOfType<osu.Game.Graphics.UserInterfaceV2.RoundedButton>()
+                                 .First(b => b.Text == OnlineBeatmapCollectionStrings.AddCurrentDifficulty);
+                btn.TriggerClick();
+            });
+            AddUntilStep("difficulty added", () => overlay.ActiveDetailView!.Detail!.Beatmaps.Count == 2);
+
+            AddStep("return from detail via Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("browse refreshed on return after mutation", () => overlay.ActiveDetailView == null && browseRefreshCount > countBeforeDetail);
         }
 
         private static APIBeatmapCollection makeSummary(long id, long ownerId, string ownerName, string name, string description, bool isPublic, int count, long coverSetId)

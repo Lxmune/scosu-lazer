@@ -13,6 +13,7 @@ namespace osu.Game.Online.API.Requests.Responses
     /// A named, player-made list of beatmap difficulties kept on the server (a scosu server feature).
     /// Not to be confused with the local <see cref="Collections.BeatmapCollection"/>, which only lives on this device.
     /// </summary>
+    [JsonObject(ItemNullValueHandling = NullValueHandling.Ignore)]
     public class APIBeatmapCollection
     {
         /// <summary>
@@ -34,6 +35,21 @@ namespace osu.Game.Online.API.Requests.Responses
         /// How many collections a page of a list holds.
         /// </summary>
         public const int PAGE_SIZE = 24;
+
+        /// <summary>
+        /// Maximum number of structured tags a collection may have.
+        /// </summary>
+        public const int MAX_TAGS = 10;
+
+        /// <summary>
+        /// Maximum length of a structured tag value.
+        /// </summary>
+        public const int MAX_TAG_VALUE_LENGTH = 32;
+
+        /// <summary>
+        /// Allowed structured tag categories from the server contract.
+        /// </summary>
+        public static readonly string[] ValidTagCategories = { @"genre", @"skill", @"style", @"purpose", @"mood", @"other" };
 
         [JsonProperty("id")]
         public long Id { get; set; }
@@ -68,6 +84,90 @@ namespace osu.Game.Online.API.Requests.Responses
         [JsonProperty("cover_beatmapset_id")]
         public long CoverBeatmapSetId { get; set; }
 
+        /// <summary>
+        /// Whether the current viewer has favourited this collection.
+        /// </summary>
+        [JsonProperty("is_favourite", NullValueHandling = NullValueHandling.Ignore)]
+        public bool IsFavourite { get; set; }
+
+        /// <summary>
+        /// Number of unrestricted players who have favourited this collection.
+        /// </summary>
+        [JsonProperty("favourite_count", NullValueHandling = NullValueHandling.Ignore)]
+        public int FavouriteCount { get; set; }
+
+        /// <summary>
+        /// Mean star rating across all difficulties in the collection; 0 when empty.
+        /// </summary>
+        [JsonProperty("average_stars", NullValueHandling = NullValueHandling.Ignore)]
+        public double AverageStars { get; set; }
+
+        /// <summary>
+        /// Lowest BPM among difficulties in the collection; 0 when empty or unknown.
+        /// </summary>
+        [JsonProperty("min_bpm", NullValueHandling = NullValueHandling.Ignore)]
+        public double MinBpm { get; set; }
+
+        /// <summary>
+        /// Highest BPM among difficulties in the collection; 0 when empty or unknown.
+        /// </summary>
+        [JsonProperty("max_bpm", NullValueHandling = NullValueHandling.Ignore)]
+        public double MaxBpm { get; set; }
+
+        /// <summary>
+        /// Total length of all difficulties in the collection, in seconds.
+        /// </summary>
+        [JsonProperty("duration_seconds", NullValueHandling = NullValueHandling.Ignore)]
+        public int DurationSeconds { get; set; }
+
+        /// <summary>
+        /// Monotonic revision bumped on every change to metadata, members, order, tags, or appearance.
+        /// </summary>
+        [JsonProperty("revision", NullValueHandling = NullValueHandling.Ignore)]
+        public int Revision { get; set; }
+
+        /// <summary>
+        /// Structured tags attached to this collection.
+        /// </summary>
+        [JsonProperty("tags", NullValueHandling = NullValueHandling.Ignore)]
+        public List<APIBeatmapCollectionTag> Tags { get; set; } = new List<APIBeatmapCollectionTag>();
+
+        /// <summary>
+        /// Cover mode: "auto" or "set". Anything else is shown like "auto".
+        /// </summary>
+        [JsonProperty("cover_mode", NullValueHandling = NullValueHandling.Ignore)]
+        public string CoverMode { get; set; } = @"auto";
+
+        /// <summary>
+        /// Optional hex accent colour ("#rrggbb").
+        /// </summary>
+        [JsonProperty("accent_colour", NullValueHandling = NullValueHandling.Ignore)]
+        public string? AccentColour { get; set; }
+
+        /// <summary>
+        /// Up to 4 distinct beatmapset IDs in collection order for automatic mosaic cover artwork.
+        /// </summary>
+        [JsonProperty("art_beatmapset_ids", NullValueHandling = NullValueHandling.Ignore)]
+        public List<long> ArtBeatmapSetIds { get; set; } = new List<long>();
+
+        /// <summary>
+        /// Whether the current viewer is subscribed to updates on this collection.
+        /// </summary>
+        [JsonProperty("is_subscribed", NullValueHandling = NullValueHandling.Ignore)]
+        public bool IsSubscribed { get; set; }
+
+        /// <summary>
+        /// Number of unseen revisions since the viewer's last visit; null unless subscribed.
+        /// </summary>
+        [JsonProperty("unseen_changes", NullValueHandling = NullValueHandling.Ignore)]
+        public int? UnseenChanges { get; set; }
+
+        /// <summary>
+        /// Number of players subscribed to this collection.
+        /// </summary>
+        [JsonProperty("subscriber_count", NullValueHandling = NullValueHandling.Ignore)]
+        public int SubscriberCount { get; set; }
+
         public bool IsFull => BeatmapCount >= MAX_BEATMAPS;
 
         /// <summary>
@@ -83,7 +183,137 @@ namespace osu.Game.Online.API.Requests.Responses
             IsPublic = IsPublic,
             BeatmapCount = BeatmapCount,
             CoverBeatmapSetId = CoverBeatmapSetId,
+            IsFavourite = IsFavourite,
+            FavouriteCount = FavouriteCount,
+            AverageStars = AverageStars,
+            MinBpm = MinBpm,
+            MaxBpm = MaxBpm,
+            DurationSeconds = DurationSeconds,
+            Revision = Revision,
+            Tags = Tags != null ? new List<APIBeatmapCollectionTag>(Tags) : new List<APIBeatmapCollectionTag>(),
+            CoverMode = CoverMode,
+            AccentColour = AccentColour,
+            ArtBeatmapSetIds = ArtBeatmapSetIds != null ? new List<long>(ArtBeatmapSetIds) : new List<long>(),
+            IsSubscribed = IsSubscribed,
+            UnseenChanges = UnseenChanges,
+            SubscriberCount = SubscriberCount,
         };
+
+        /// <summary>
+        /// Validates a hex accent colour in "#rrggbb" format.
+        /// </summary>
+        public static bool IsValidAccentColour(string? hex)
+        {
+            if (string.IsNullOrEmpty(hex) || hex.Length != 7 || hex[0] != '#')
+                return false;
+
+            for (int i = 1; i < 7; i++)
+            {
+                char c = hex[i];
+                bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!isHex)
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// <paramref name="category"/> as one of <see cref="ValidTagCategories"/>, or "other".
+        /// </summary>
+        public static string NormaliseTagCategory(string? category)
+        {
+            if (string.IsNullOrWhiteSpace(category))
+                return @"other";
+
+            string trimmed = category.Trim().ToLowerInvariant();
+            foreach (string valid in ValidTagCategories)
+            {
+                if (trimmed == valid)
+                    return valid;
+            }
+
+            return @"other";
+        }
+
+        /// <summary>
+        /// <paramref name="value"/> reduced to what the server accepts: lowercase letters, digits, single spaces and <c>-.+'/</c>.
+        /// </summary>
+        public static string NormaliseTagValue(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            var sb = new StringBuilder();
+            bool prevSpace = false;
+            int length = 0;
+
+            foreach (var rune in value.Trim().ToLowerInvariant().EnumerateRunes())
+            {
+                if (Rune.IsLetterOrDigit(rune) || rune.Value is '-' or '.' or '+' or '\'' or '/')
+                {
+                    sb.Append(rune.ToString());
+                    prevSpace = false;
+                    length++;
+                }
+                else if (Rune.IsWhiteSpace(rune) && !prevSpace && sb.Length > 0)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                    length++;
+                }
+
+                if (length >= MAX_TAG_VALUE_LENGTH)
+                    break;
+            }
+
+            return sb.ToString().Trim();
+        }
+
+        /// <summary>
+        /// Whether <paramref name="tag"/> has a known category and something left of its value once normalised.
+        /// </summary>
+        public static bool IsValidTag(APIBeatmapCollectionTag? tag)
+        {
+            if (tag == null)
+                return false;
+
+            string cat = NormaliseTagCategory(tag.Category);
+            if (!string.Equals(cat, tag.Category?.Trim(), StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            // Normalising already cuts to the longest allowed.
+            return NormaliseTagValue(tag.Value).Length > 0;
+        }
+
+        /// <summary>
+        /// The <c>tags</c> query parameter: up to <see cref="MAX_TAGS"/> distinct "category:value" pairs separated by commas.
+        /// </summary>
+        public static string FormatTagQuery(IEnumerable<APIBeatmapCollectionTag>? tags)
+        {
+            if (tags == null)
+                return string.Empty;
+
+            var parts = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var tag in tags)
+            {
+                string cat = NormaliseTagCategory(tag.Category);
+                string val = NormaliseTagValue(tag.Value);
+                if (val.Length == 0)
+                    continue;
+
+                string key = $@"{cat}:{val}";
+                if (seen.Add(key))
+                    parts.Add(key);
+
+                if (parts.Count >= MAX_TAGS)
+                    break;
+            }
+
+            return string.Join(',', parts);
+        }
 
         /// <summary>
         /// <paramref name="name"/> as the server keeps it: trimmed, at most <see cref="MAX_NAME_LENGTH"/> Unicode scalar values.
@@ -173,6 +403,7 @@ namespace osu.Game.Online.API.Requests.Responses
     /// <summary>
     /// A <see cref="APIBeatmapCollection"/> with its difficulties, in the order they were added.
     /// </summary>
+    [JsonObject(ItemNullValueHandling = NullValueHandling.Ignore)]
     public class APIBeatmapCollectionDetail : APIBeatmapCollection
     {
         [JsonProperty("beatmaps")]
@@ -182,6 +413,7 @@ namespace osu.Game.Online.API.Requests.Responses
     /// <summary>
     /// A difficulty in a <see cref="APIBeatmapCollectionDetail"/>.
     /// </summary>
+    [JsonObject(ItemNullValueHandling = NullValueHandling.Ignore)]
     public class APIBeatmapCollectionBeatmap
     {
         [JsonProperty("id")]
@@ -209,14 +441,83 @@ namespace osu.Game.Online.API.Requests.Responses
         public string Ruleset { get; set; } = string.Empty;
 
         /// <summary>
+        /// The difficulty's BPM; 0 when unknown.
+        /// </summary>
+        [JsonProperty("bpm", NullValueHandling = NullValueHandling.Ignore)]
+        public double Bpm { get; set; }
+
+        /// <summary>
+        /// The difficulty's total length in seconds; 0 when unknown.
+        /// </summary>
+        [JsonProperty("length_seconds", NullValueHandling = NullValueHandling.Ignore)]
+        public int LengthSeconds { get; set; }
+
+        /// <summary>
+        /// Lowercase MD5 checksum of the difficulty's .osu file, or null when unknown.
+        /// </summary>
+        [JsonProperty("checksum", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Checksum { get; set; }
+
+        /// <summary>
+        /// The beatmap set's creator / mapper username.
+        /// </summary>
+        [JsonProperty("mapper", NullValueHandling = NullValueHandling.Ignore)]
+        public string Mapper { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Beatmap ranked status: ranked, approved, qualified, loved, pending, wip, graveyard.
+        /// </summary>
+        [JsonProperty("status", NullValueHandling = NullValueHandling.Ignore)]
+        public string Status { get; set; } = string.Empty;
+
+        /// <summary>
         /// "Artist - Title [Difficulty]".
         /// </summary>
         public override string ToString() => $@"{Artist} - {Title} [{Difficulty}]";
     }
 
     /// <summary>
+    /// A structured tag on an online beatmap collection (category + value).
+    /// </summary>
+    [JsonObject(ItemNullValueHandling = NullValueHandling.Ignore)]
+    public class APIBeatmapCollectionTag : IEquatable<APIBeatmapCollectionTag>
+    {
+        [JsonProperty("category")]
+        public string Category { get; set; } = @"other";
+
+        [JsonProperty("value")]
+        public string Value { get; set; } = string.Empty;
+
+        public APIBeatmapCollectionTag()
+        {
+        }
+
+        public APIBeatmapCollectionTag(string category, string value)
+        {
+            Category = APIBeatmapCollection.NormaliseTagCategory(category);
+            Value = APIBeatmapCollection.NormaliseTagValue(value);
+        }
+
+        public string Key => $@"{Category}:{Value}";
+
+        public bool Equals(APIBeatmapCollectionTag? other)
+            => other != null
+               && string.Equals(Category, other.Category, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);
+
+        public override bool Equals(object? obj) => Equals(obj as APIBeatmapCollectionTag);
+
+        public override int GetHashCode() => HashCode.Combine(
+            StringComparer.OrdinalIgnoreCase.GetHashCode(Category ?? string.Empty),
+            StringComparer.OrdinalIgnoreCase.GetHashCode(Value ?? string.Empty));
+
+        public override string ToString() => Key;
+    }
+
+    /// <summary>
     /// A page of a list of collections.
     /// </summary>
+    [JsonObject(ItemNullValueHandling = NullValueHandling.Ignore)]
     public class APIBeatmapCollectionList
     {
         [JsonProperty("collections")]

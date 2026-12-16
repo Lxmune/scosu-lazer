@@ -2,11 +2,17 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -21,8 +27,65 @@ using osuTK.Input;
 namespace osu.Game.Overlays.BeatmapCollections
 {
     /// <summary>
+    /// A named accent colour a collection can have; <see cref="Hex"/> is empty for none.
+    /// </summary>
+    public sealed record OnlineCollectionAccent(string Name, string Hex)
+    {
+        public override string ToString() => Name;
+    }
+
+    /// <summary>
+    /// The accent colours offered for online collections (the same palette as the website).
+    /// </summary>
+    public static class OnlineCollectionAccentPalette
+    {
+        public static readonly OnlineCollectionAccent NONE = new OnlineCollectionAccent(@"None", string.Empty);
+
+        public static readonly IReadOnlyList<OnlineCollectionAccent> COLOURS = new[]
+        {
+            new OnlineCollectionAccent(@"Violet", @"#a58cff"),
+            new OnlineCollectionAccent(@"Mint", @"#81f5d0"),
+            new OnlineCollectionAccent(@"Rose", @"#ff66aa"),
+            new OnlineCollectionAccent(@"Gold", @"#ffcc22"),
+            new OnlineCollectionAccent(@"Cyan", @"#66ccff"),
+            new OnlineCollectionAccent(@"Red", @"#ff6666"),
+            new OnlineCollectionAccent(@"Lime", @"#b2ff66"),
+            new OnlineCollectionAccent(@"Orange", @"#ff9966"),
+            new OnlineCollectionAccent(@"Blue", @"#6699ff"),
+        };
+
+        /// <summary>
+        /// The entry for a stored colour. One which isn't in the palette is kept as "Custom (#rrggbb)".
+        /// </summary>
+        public static OnlineCollectionAccent For(string? hex)
+        {
+            if (string.IsNullOrEmpty(hex))
+                return NONE;
+
+            return COLOURS.FirstOrDefault(c => string.Equals(c.Hex, hex, StringComparison.OrdinalIgnoreCase))
+                   ?? new OnlineCollectionAccent($@"Custom ({hex})", hex);
+        }
+
+        /// <summary>
+        /// What can be chosen for a collection whose stored colour is <paramref name="hex"/>.
+        /// </summary>
+        public static IReadOnlyList<OnlineCollectionAccent> OptionsFor(string? hex)
+        {
+            var stored = For(hex);
+            var options = new List<OnlineCollectionAccent> { NONE };
+
+            options.AddRange(COLOURS);
+
+            if (!options.Contains(stored))
+                options.Add(stored);
+
+            return options;
+        }
+    }
+
+    /// <summary>
     /// Form to create a new online beatmap collection (private by default, optionally seeded with the current difficulty)
-    /// or edit the name, description, and visibility of an existing one.
+    /// or edit the name, description, visibility, and appearance of an existing one.
     /// </summary>
     public partial class OnlineCollectionEditor : CompositeDrawable
     {
@@ -30,6 +93,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         private readonly APIBeatmapCollectionBeatmap? initialBeatmap;
 
         public Action<APIBeatmapCollectionDetail>? Saved { get; init; }
+
         public Action? Cancel { get; init; }
 
         [Resolved]
@@ -49,6 +113,15 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         public OsuSpriteText NameCounter { get; private set; } = null!;
         public OsuSpriteText DescriptionCounter { get; private set; } = null!;
+        public OsuDropdown<OnlineCollectionAccent> AccentDropdown { get; private set; } = null!;
+
+        private const float accent_menu_height = 168;
+
+        private readonly List<(long setId, CollectionPillButton btn)> coverSetPills = new List<(long, CollectionPillButton)>();
+
+        private Container coverPreviewHost = null!;
+        private Circle accentSwatch = null!;
+        private long? selectedCoverSetId;
         private OsuSpriteText errorText = null!;
         private LoadingSpinner spinner = null!;
 
@@ -73,8 +146,8 @@ namespace osu.Game.Overlays.BeatmapCollections
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
                 Direction = FillDirection.Vertical,
-                Spacing = new Vector2(0, 14),
-                Padding = new MarginPadding { Horizontal = 28, Vertical = 20 },
+                Spacing = new Vector2(0, 10),
+                Padding = new MarginPadding { Horizontal = 16, Vertical = 14 },
                 Children = new Drawable[]
                 {
                     new OsuSpriteText
@@ -109,7 +182,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     NameTextBox = new OsuTextBox
                     {
                         RelativeSizeAxes = Axes.X,
-                        Height = 40,
+                        Height = 36,
                         PlaceholderText = OnlineBeatmapCollectionStrings.NamePlaceholder,
                         LengthLimit = null,
                         Text = existing?.Name ?? string.Empty,
@@ -140,86 +213,43 @@ namespace osu.Game.Overlays.BeatmapCollections
                     DescriptionTextBox = new OsuTextBox
                     {
                         RelativeSizeAxes = Axes.X,
-                        Height = 40,
+                        Height = 36,
                         PlaceholderText = OnlineBeatmapCollectionStrings.DescriptionPlaceholder,
                         LengthLimit = null,
                         Text = existing?.Description ?? string.Empty,
                     },
-                    new Container
-                    {
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Masking = true,
-                        CornerRadius = 6,
-                        Children = new Drawable[]
-                        {
-                            new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = colourProvider.Background3,
-                            },
-                            new FillFlowContainer
-                            {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                Direction = FillDirection.Vertical,
-                                Spacing = new Vector2(0, 6),
-                                Padding = new MarginPadding(12),
-                                Children = new Drawable[]
-                                {
-                                    PublicCheckbox = new OsuCheckbox
-                                    {
-                                        LabelText = OnlineBeatmapCollectionStrings.MakePublicLabel,
-                                        Current = { Value = existing?.IsPublic ?? false },
-                                    },
-                                    new OsuTextFlowContainer(s =>
-                                    {
-                                        s.Font = OsuFont.GetFont(size: 12);
-                                        s.Colour = colourProvider.Content2;
-                                    })
-                                    {
-                                        RelativeSizeAxes = Axes.X,
-                                        AutoSizeAxes = Axes.Y,
-                                        Text = OnlineBeatmapCollectionStrings.VisibilityHint,
-                                    },
-                                },
-                            },
-                        },
-                    },
                 },
             };
 
+            formFlow.Add(createAppearanceSection());
+
+            formFlow.Add(createCard(PublicCheckbox = new OsuCheckbox
+            {
+                LabelText = OnlineBeatmapCollectionStrings.MakePublicLabel,
+                Current = { Value = existing?.IsPublic ?? false },
+            }, new OsuTextFlowContainer(t =>
+            {
+                t.Font = OsuFont.GetFont(size: 12);
+                t.Colour = colourProvider.Content2;
+            })
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Text = OnlineBeatmapCollectionStrings.VisibilityHint,
+            }));
+
             if (initialBeatmap != null && initialBeatmap.Id > 0)
             {
-                formFlow.Add(new Container
+                formFlow.Add(createCard(IncludeCurrentCheckbox = new OsuCheckbox
                 {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Masking = true,
-                    CornerRadius = 6,
-                    Children = new Drawable[]
-                    {
-                        new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = colourProvider.Background3,
-                        },
-                        new Container
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            Padding = new MarginPadding(12),
-                            Child = IncludeCurrentCheckbox = new OsuCheckbox
-                            {
-                                LabelText = OnlineBeatmapCollectionStrings.IncludeCurrentDifficulty(initialBeatmap.ToString()),
-                                Current = { Value = true },
-                            },
-                        },
-                    },
-                });
+                    LabelText = OnlineBeatmapCollectionStrings.IncludeCurrentDifficulty(initialBeatmap.ToString()),
+                    Current = { Value = true },
+                }));
             }
 
-            formFlow.Add(errorText = new OsuSpriteText
+            formFlow.Add(createTagsSection());
+
+            formFlow.Add(errorText = new TruncatingSpriteText
             {
                 RelativeSizeAxes = Axes.X,
                 Font = OsuFont.GetFont(size: 13),
@@ -241,7 +271,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         Width = 140,
                         Height = 36,
                         Text = isEdit ? OnlineBeatmapCollectionStrings.Save : OnlineBeatmapCollectionStrings.Create,
-                        BackgroundColour = colours.Green3,
+                        BackgroundColour = colourProvider.Colour3,
                         Action = Submit,
                     },
                     new RoundedButton
@@ -250,6 +280,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         Origin = Anchor.CentreLeft,
                         Width = 110,
                         Height = 36,
+                        BackgroundColour = colourProvider.Background3,
                         Text = OnlineBeatmapCollectionStrings.Cancel,
                         Action = () => Cancel?.Invoke(),
                     },
@@ -270,7 +301,211 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             NameTextBox.Current.BindValueChanged(_ => updateValidation(), true);
             DescriptionTextBox.Current.BindValueChanged(_ => updateValidation(), true);
+            AccentDropdown.Current.BindValueChanged(_ => updateSwatch(), true);
             NameTextBox.OnCommit += (_, _) => Submit();
+            DescriptionTextBox.OnCommit += (_, _) => Submit();
+
+            updateCoverSetPills();
+        }
+
+        private Drawable createCard(params Drawable[] content) => new Container
+        {
+            RelativeSizeAxes = Axes.X,
+            AutoSizeAxes = Axes.Y,
+            Masking = true,
+            CornerRadius = 6,
+            Children = new Drawable[]
+            {
+                new Box { RelativeSizeAxes = Axes.Both, Colour = colourProvider.Background3 },
+                new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Padding = new MarginPadding(10),
+                    Spacing = new Vector2(0, 6),
+                    Children = content,
+                },
+            },
+        };
+
+        private OsuSpriteText sectionLabel(LocalisableString text) => new OsuSpriteText
+        {
+            Text = text,
+            Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+            Colour = colourProvider.Content1,
+        };
+
+        /// <summary>
+        /// The server picks the tags from the maps, so they are only shown.
+        /// </summary>
+        private Drawable createTagsSection()
+        {
+            var tags = existing?.Tags ?? new List<APIBeatmapCollectionTag>();
+
+            var content = new List<Drawable> { sectionLabel(OnlineBeatmapCollectionStrings.TagsLabel) };
+
+            if (tags.Count > 0)
+            {
+                content.Add(new FillFlowContainer
+                {
+                    Name = @"Collection tags",
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Full,
+                    Spacing = new Vector2(4),
+                    ChildrenEnumerable = tags.Select(tag => new Container
+                    {
+                        AutoSizeAxes = Axes.X,
+                        Height = 20,
+                        Masking = true,
+                        CornerRadius = 10,
+                        Children = new Drawable[]
+                        {
+                            new Box { RelativeSizeAxes = Axes.Both, Colour = colourProvider.Background4 },
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Margin = new MarginPadding { Horizontal = 9 },
+                                Text = $@"#{tag.Value}",
+                                Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+                                Colour = colourProvider.Content2,
+                            },
+                        },
+                    }),
+                });
+            }
+
+            content.Add(new OsuSpriteText
+            {
+                Text = tags.Count > 0 ? OnlineBeatmapCollectionStrings.TagsHint : OnlineBeatmapCollectionStrings.TagsPendingHint,
+                Font = OsuFont.GetFont(size: 12),
+                Colour = colourProvider.Content2,
+            });
+
+            return createCard(content.ToArray());
+        }
+
+        private Drawable createAppearanceSection()
+        {
+            var detail = existing as APIBeatmapCollectionDetail;
+            var storedAccent = OnlineCollectionAccentPalette.For(existing?.AccentColour);
+
+            AccentDropdown = new AccentColourDropdown
+            {
+                Width = 220,
+                Items = OnlineCollectionAccentPalette.OptionsFor(existing?.AccentColour),
+            };
+            AccentDropdown.Current.Value = storedAccent;
+
+            var controls = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 4),
+                Padding = new MarginPadding { Left = 100 },
+                Children = new Drawable[]
+                {
+                    new OsuSpriteText
+                    {
+                        Text = OnlineBeatmapCollectionStrings.AccentLabel,
+                        Font = OsuFont.GetFont(size: 12),
+                        Colour = colourProvider.Content2,
+                    },
+                    new FillFlowContainer
+                    {
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(8, 0),
+                        Children = new Drawable[]
+                        {
+                            accentSwatch = new Circle
+                            {
+                                Size = new Vector2(16),
+                                Margin = new MarginPadding { Top = 12 },
+                            },
+                            AccentDropdown,
+                        },
+                    },
+                },
+            };
+
+            var content = new List<Drawable>
+            {
+                sectionLabel(OnlineBeatmapCollectionStrings.AppearanceLabel),
+                new Container
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Children = new Drawable[]
+                    {
+                        coverPreviewHost = new Container
+                        {
+                            Width = 88,
+                            Height = 56,
+                            Masking = true,
+                            CornerRadius = 6,
+                            Child = existing != null
+                                ? new OnlineCollectionCover(existing) { RelativeSizeAxes = Axes.Both }
+                                : new OnlineCollectionCover(0) { RelativeSizeAxes = Axes.Both },
+                        },
+                        controls,
+                    },
+                },
+            };
+
+            if (detail != null && detail.Beatmaps.Count > 0)
+            {
+                var setFlow = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Full,
+                    Spacing = new Vector2(4, 4),
+                };
+
+                long firstSetId = detail.Beatmaps.FirstOrDefault(b => b.BeatmapSetId > 0)?.BeatmapSetId ?? 0;
+
+                void addCoverPill(long setId, string label)
+                {
+                    var btn = new CollectionPillButton(label)
+                    {
+                        Action = () =>
+                        {
+                            selectedCoverSetId = setId;
+                            coverPreviewHost.Child = new OnlineCollectionCover(setId > 0 ? setId : firstSetId) { RelativeSizeAxes = Axes.Both };
+                            updateCoverSetPills();
+                        },
+                    };
+                    coverSetPills.Add((setId, btn));
+                    setFlow.Add(btn);
+                }
+
+                addCoverPill(0, @"Auto cover");
+
+                foreach (var setGroup in detail.Beatmaps.Where(b => b.BeatmapSetId > 0).GroupBy(b => b.BeatmapSetId).Take(6))
+                    addCoverPill(setGroup.Key, APIBeatmapCollection.Truncate(setGroup.First().Title, 18));
+
+                content.Add(setFlow);
+            }
+
+            return createCard(content.ToArray());
+        }
+
+        private void updateSwatch()
+        {
+            var colour = OnlineCollectionFilterEngine.TryParseAccentColour(AccentDropdown.Current.Value?.Hex);
+
+            accentSwatch.Colour = colour ?? colourProvider.Background4;
+        }
+
+        private void updateCoverSetPills()
+        {
+            long active = selectedCoverSetId ?? (existing?.CoverMode == @"set" ? existing.CoverBeatmapSetId : 0);
+            foreach (var (id, b) in coverSetPills)
+                b.SetActive(id == active);
         }
 
         public void FocusName() => Schedule(() => GetContainingFocusManager()?.ChangeFocus(NameTextBox));
@@ -329,12 +564,22 @@ namespace osu.Game.Overlays.BeatmapCollections
             string name = NameTextBox.Current.Value;
             string description = DescriptionTextBox.Current.Value;
             bool isPublic = PublicCheckbox.Current.Value;
+            // Only a changed colour is sent: an empty one clears it, and an untouched custom one is kept.
+            var accent = AccentDropdown.Current.Value;
+            string? accentParam = accent != OnlineCollectionAccentPalette.For(existing?.AccentColour) ? accent.Hex : null;
 
             if (existing != null)
             {
-                var request = new UpdateBeatmapCollectionRequest(existing.Id, name, description, isPublic);
+                var request = new UpdateBeatmapCollectionRequest(
+                    existing.Id,
+                    name,
+                    description,
+                    isPublic,
+                    coverBeatmapSetId: selectedCoverSetId,
+                    accentColour: accentParam,
+                    expectedRevision: existing.Revision > 0 ? existing.Revision : null);
                 request.Success += detail => Schedule(() => onRequestSuccess(detail));
-                request.Failure += _ => Schedule(onRequestFailure);
+                request.Failure += error => Schedule(() => onRequestFailure(error));
                 api.Queue(request);
             }
             else
@@ -343,9 +588,14 @@ namespace osu.Game.Overlays.BeatmapCollections
                     ? new[] { initialBeatmap.Id }
                     : null;
 
-                var request = new CreateBeatmapCollectionRequest(name, description, isPublic, initialIds);
+                var request = new CreateBeatmapCollectionRequest(
+                    name,
+                    description,
+                    isPublic,
+                    initialIds,
+                    accentColour: accentParam);
                 request.Success += detail => Schedule(() => onRequestSuccess(detail));
-                request.Failure += _ => Schedule(onRequestFailure);
+                request.Failure += error => Schedule(() => onRequestFailure(error));
                 api.Queue(request);
             }
         }
@@ -361,14 +611,14 @@ namespace osu.Game.Overlays.BeatmapCollections
             Saved?.Invoke(detail);
         }
 
-        private void onRequestFailure()
+        private void onRequestFailure(Exception error)
         {
             if (disposed)
                 return;
 
             submitting = false;
             spinner.Hide();
-            errorText.Text = OnlineBeatmapCollectionStrings.ActionFailed;
+            errorText.Text = OnlineBeatmapCollectionStrings.DescribeActionError(error);
             errorText.Alpha = 1;
             updateValidation();
         }
@@ -377,6 +627,56 @@ namespace osu.Game.Overlays.BeatmapCollections
         {
             disposed = true;
             base.Dispose(isDisposing);
+        }
+
+        /// <summary>
+        /// The palette as a dropdown, with a swatch beside each colour.
+        /// </summary>
+        private partial class AccentColourDropdown : OsuDropdown<OnlineCollectionAccent>
+        {
+            public AccentColourDropdown()
+            {
+                // Short enough to open within the form; the rest scrolls.
+                Menu.MaxHeight = accent_menu_height;
+            }
+
+            protected override LocalisableString GenerateItemText(OnlineCollectionAccent item) => item.Name;
+
+            protected override DropdownMenu CreateMenu() => new AccentMenu();
+
+            private partial class AccentMenu : OsuDropdownMenu
+            {
+                protected override DrawableDropdownMenuItem CreateDrawableDropdownMenuItem(MenuItem item) => new AccentMenuItem(item)
+                {
+                    BackgroundColourHover = HoverColour,
+                    BackgroundColourSelected = SelectionColour,
+                };
+
+                private partial class AccentMenuItem : DrawableOsuDropdownMenuItem
+                {
+                    public AccentMenuItem(MenuItem item)
+                        : base(item)
+                    {
+                    }
+
+                    [BackgroundDependencyLoader]
+                    private void load()
+                    {
+                        if (Item is not DropdownMenuItem<OnlineCollectionAccent> accent
+                            || OnlineCollectionFilterEngine.TryParseAccentColour(accent.Value.Hex) is not { } colour)
+                            return;
+
+                        AddInternal(new Circle
+                        {
+                            Anchor = Anchor.CentreRight,
+                            Origin = Anchor.CentreRight,
+                            Margin = new MarginPadding { Right = 10 },
+                            Size = new Vector2(10),
+                            Colour = colour,
+                        });
+                    }
+                }
+            }
         }
     }
 }

@@ -1,0 +1,139 @@
+Schema 52 Realm 20.1.0.0
+[Beatmap RealmObject]
+BPM 6 None
+BeatDivisor 0 None
+BeatmapSet 71 None -> BeatmapSet
+Difficulty 71 None -> BeatmapDifficulty
+DifficultyName 66 None
+EditorTimestamp 70 None
+EndTimeObjectCount 0 None
+Hash 66 None
+Hidden 1 None
+ID 12 General PK
+LastLocalUpdate 68 None
+LastOnlineUpdate 68 None
+LastPlayed 68 None
+Length 6 None
+MD5Hash 66 General
+Metadata 71 None -> BeatmapMetadata
+OnlineID 0 General
+OnlineMD5Hash 66 None
+Ruleset 71 None -> Ruleset
+Scores 136 None -> Score.BeatmapInfo
+StarRating 6 None
+Status 0 None
+TotalObjectCount 0 None
+UserSettings 71 None -> BeatmapUserSettings
+[BeatmapCollection RealmObject]
+BeatmapMD5Hashes 194 None
+ID 12 General PK
+LastModified 4 None
+Name 66 None
+[BeatmapDifficulty EmbeddedObject]
+ApproachRate 5 None
+CircleSize 5 None
+DrainRate 5 None
+OverallDifficulty 5 None
+SliderMultiplier 6 None
+SliderTickRate 6 None
+[BeatmapMetadata RealmObject]
+Artist 66 None
+ArtistUnicode 66 None
+AudioFile 66 None
+Author 71 None -> RealmUser
+BackgroundFile 66 None
+PreviewTime 0 None
+Source 66 None
+Tags 66 None
+Title 66 None
+TitleUnicode 66 None
+UserTags 194 None
+[BeatmapSet RealmObject]
+Beatmaps 135 None -> Beatmap
+DateAdded 4 None
+DateRanked 68 None
+DateSubmitted 68 None
+DeletePending 1 None
+Files 135 None -> RealmNamedFileUsage
+Hash 66 None
+ID 12 General PK
+OnlineID 0 General
+Protected 1 None
+Status 0 None
+[BeatmapUserSettings EmbeddedObject]
+Offset 6 None
+[File RealmObject]
+Hash 66 General PK
+Usages 136 None -> RealmNamedFileUsage.File
+[KeyBinding RealmObject]
+Action 0 None
+ID 12 General PK
+KeyCombination 66 None
+RulesetName 66 None
+Variant 64 None
+[ModPreset RealmObject]
+DeletePending 1 None
+Description 66 None
+ID 12 General PK
+Mods 66 None
+Name 66 None
+Ruleset 71 None -> Ruleset
+[RealmNamedFileUsage EmbeddedObject]
+File 71 None -> File
+Filename 66 None
+[RealmOnlineAsset RealmObject]
+File 71 None -> RealmNamedFileUsage
+LastAccessed 4 General
+[RealmUser EmbeddedObject]
+CountryCode 66 None
+OnlineID 0 None
+Username 66 None
+[Ruleset RealmObject]
+Available 1 None
+InstantiationInfo 66 None
+LastAppliedDifficultyVersion 0 None
+Name 66 None
+OnlineID 0 General
+ShortName 66 General PK
+[RulesetSetting RealmObject]
+Key 2 None
+RulesetName 66 General
+Value 2 None
+Variant 0 General
+[Score RealmObject]
+Accuracy 6 None
+BackgroundReprocessingFailed 1 None
+BeatmapHash 66 General
+BeatmapInfo 71 None -> Beatmap
+ClientVersion 66 None
+Combo 0 None
+Date 4 None
+DeletePending 1 None
+Files 135 None -> RealmNamedFileUsage
+Hash 66 None
+ID 12 General PK
+IsLegacyScore 1 None
+LegacyOnlineID 0 General
+LegacyTotalScore 64 None
+MaxCombo 0 None
+MaximumStatistics 66 None
+Mods 66 None
+OnlineID 0 General
+PP 70 None
+Pauses 128 None
+Rank 0 None
+Ruleset 71 None -> Ruleset
+Statistics 66 None
+TotalScore 0 None
+TotalScoreVersion 0 None
+TotalScoreWithoutMods 0 None
+User 71 None -> RealmUser
+[Skin RealmObject]
+Creator 66 None
+DeletePending 1 None
+Files 135 None -> RealmNamedFileUsage
+Hash 66 None
+ID 12 General PK
+InstantiationInfo 66 None
+Name 66 None
+Protected 1 None

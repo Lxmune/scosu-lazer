@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.Threading;
+using HttpStatusCode = System.Net.HttpStatusCode;
 using Newtonsoft.Json;
 using osu.Framework.Extensions.TypeExtensions;
 using osu.Framework.IO.Network;
@@ -98,6 +99,24 @@ namespace osu.Game.Online.API
         private readonly Lock completionStateLock = new Lock();
 
         /// <summary>
+        /// The HTTP status code returned by the underlying web request, if available.
+        /// </summary>
+        [JsonIgnore]
+        public HttpStatusCode? ResponseStatusCode { get; private set; }
+
+        /// <summary>
+        /// The server-supplied Retry-After delay parsed from the response headers, if available.
+        /// </summary>
+        [JsonIgnore]
+        public TimeSpan? RetryAfter { get; private set; }
+
+        internal void SetFailureMetadata(HttpStatusCode? statusCode, TimeSpan? retryAfter = null)
+        {
+            ResponseStatusCode = statusCode;
+            RetryAfter = retryAfter;
+        }
+
+        /// <summary>
         /// The state of this request, from an outside perspective.
         /// This is used to ensure correct notification events are fired.
         /// </summary>
@@ -167,6 +186,8 @@ namespace osu.Game.Online.API
         /// </summary>
         protected virtual void PostProcess()
         {
+            if (WebRequest != null)
+                ResponseStatusCode = WebRequest.ResponseStatusCode;
         }
 
         internal void TriggerSuccess()
@@ -207,6 +228,12 @@ namespace osu.Game.Online.API
             {
                 if (CompletionState != APIRequestCompletionState.Waiting)
                     return;
+
+                if (WebRequest != null)
+                {
+                    ResponseStatusCode ??= WebRequest.ResponseStatusCode;
+                    RetryAfter ??= APIRequestBackoff.TryParseRetryAfter(WebRequest.ResponseHeaders, DateTimeOffset.UtcNow);
+                }
 
                 WebRequest?.Abort();
 

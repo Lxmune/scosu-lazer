@@ -106,8 +106,9 @@ namespace osu.Game.Database
             c.CreateMap<BeatmapSetInfo, BeatmapSetInfo>()
              .ConstructUsing(_ => new BeatmapSetInfo(null))
              .MaxDepth(2)
-             .AfterMap((_, d) =>
+             .AfterMap((s, d) =>
              {
+                 d.OnlineOffset = s.OnlineOffset;
                  foreach (var beatmap in d.Beatmaps)
                      beatmap.BeatmapSet = d;
              });
@@ -140,8 +141,9 @@ namespace osu.Game.Database
              .ConstructUsing(_ => new BeatmapSetInfo(null))
              .MaxDepth(2)
              .ForMember(b => b.Files, cc => cc.Ignore())
-             .AfterMap((_, d) =>
+             .AfterMap((s, d) =>
              {
+                 d.OnlineOffset = s.OnlineOffset;
                  foreach (var beatmap in d.Beatmaps)
                      beatmap.BeatmapSet = d;
              });

@@ -91,13 +91,8 @@ namespace osu.Game.Beatmaps
                 beatmapSet.DateRanked = representative.DateRanked;
                 beatmapSet.DateSubmitted = representative.DateSubmitted;
 
-                if (beatmapSet.OnlineOffset != representative.OnlineOffset)
-                {
-                    beatmapSet.OnlineOffset = representative.OnlineOffset;
-
-                    foreach (var beatmap in beatmapSet.Beatmaps)
-                        beatmap.UserSettings.Offset = 0;
-                }
+                // Local offsets are shared with clients which do not use the online offset cache.
+                beatmapSet.OnlineOffset = representative.OnlineOffset;
             }
         }
 

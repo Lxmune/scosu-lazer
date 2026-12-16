@@ -2,7 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Net;
+using osu.Game.Online.API.Requests.Responses;
 
 namespace osu.Game.Online.API.Requests
 {
@@ -13,8 +15,15 @@ namespace osu.Game.Online.API.Requests
     {
         public readonly long BeatmapId;
 
-        public GetBeatmapCollectionsForBeatmapRequest(long beatmapId, int page = 1)
-            : base(page)
+        public GetBeatmapCollectionsForBeatmapRequest(
+            long beatmapId,
+            int page = 1,
+            BeatmapCollectionSort? sort = null,
+            string? ruleset = null,
+            double? minStars = null,
+            double? maxStars = null,
+            IEnumerable<APIBeatmapCollectionTag>? tags = null)
+            : base(page, sort, ruleset, minStars, maxStars, tags)
         {
             BeatmapId = beatmapId;
         }

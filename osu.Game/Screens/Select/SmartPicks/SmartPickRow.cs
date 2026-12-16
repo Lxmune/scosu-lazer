@@ -60,8 +60,10 @@ namespace osu.Game.Screens.Select.SmartPicks
         private OsuColour colours { get; set; } = null!;
 
         private Container cardContainer = null!;
+        private Container selectionBorder = null!;
         private Box backgroundBox = null!;
         private Box coverFade = null!;
+        private Box coverFadeTail = null!;
         private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
         public SmartPickRow(APISmartPick pick)
@@ -82,8 +84,6 @@ namespace osu.Game.Screens.Select.SmartPicks
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
                 CornerRadius = 12,
-                BorderThickness = 2,
-                BorderColour = Color4.Transparent,
                 Children = new Drawable[]
                 {
                     backgroundBox = new Box
@@ -91,36 +91,51 @@ namespace osu.Game.Screens.Select.SmartPicks
                         RelativeSizeAxes = Axes.Both,
                         Colour = row_bg,
                     },
-                    // The cover fades into the row from the left, behind the text.
+                    // The cover is clipped to the left slot; the fade sits outside its masking container
+                    // so the right edge reaches 100% opaque targetBg over the clipped edge with zero seam.
                     new Container
                     {
                         RelativeSizeAxes = Axes.Y,
                         Width = 190,
-                        // Covers are wider than this slot: without masking their edge shows past the fade.
                         Masking = true,
+                        CornerRadius = 12,
                         Children = new Drawable[]
                         {
                             // Seen while the cover loads, and for sets without one.
                             new Box
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Colour = ColourInfo.GradientHorizontal(SmartPicksFormatting.GetKindColour(kind).Opacity(0.22f), row_bg),
+                                Colour = ColourInfo.GradientHorizontal(SmartPicksFormatting.GetKindColour(kind).Opacity(0.22f), Color4.Transparent),
                             },
                             new UpdateableOnlineBeatmapSetCover(BeatmapSetCoverType.Card, timeBeforeLoad: 0, timeBeforeUnload: 60_000)
                             {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
                                 RelativeSizeAxes = Axes.Both,
+                                Size = new Vector2(1.02f),
                                 OnlineInfo = SmartPicksFormatting.CreateCoverInfo(Pick.BeatmapSetId),
-                            },
-                            coverFade = new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
                             },
                         }
                     },
-                    new Box
+                    coverFade = new Box
                     {
                         RelativeSizeAxes = Axes.Y,
+                        Width = 186,
+                    },
+                    coverFadeTail = new Box
+                    {
+                        RelativeSizeAxes = Axes.Y,
+                        X = 184,
+                        Width = 12,
+                        Colour = row_bg,
+                    },
+                    new Circle
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        X = 7,
                         Width = 4,
+                        Height = ROW_HEIGHT - 20,
                         Colour = SmartPicksFormatting.GetKindColour(kind),
                     },
                     new GridContainer
@@ -216,7 +231,23 @@ namespace osu.Game.Screens.Select.SmartPicks
                                 }
                             }
                         }
-                    }
+                    },
+                    // Drawn on top so nested cover masking cannot break or seam the selection border.
+                    selectionBorder = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = 12,
+                        BorderThickness = 2,
+                        BorderColour = Color4.Transparent,
+                        Alpha = 0,
+                        Child = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Alpha = 0,
+                            AlwaysPresent = true,
+                        },
+                    },
                 }
             };
 
@@ -259,10 +290,12 @@ namespace osu.Game.Screens.Select.SmartPicks
                     : row_bg;
 
             backgroundBox.FadeColour(targetBg, duration, Easing.OutQuint);
+            coverFadeTail.FadeColour(targetBg, duration, Easing.OutQuint);
             // A gradient can't be faded: set it, it follows the row's colour closely enough.
-            coverFade.Colour = ColourInfo.GradientHorizontal(targetBg.Opacity(0.7f), targetBg);
+            coverFade.Colour = ColourInfo.GradientHorizontal(targetBg.Opacity(0.68f), targetBg);
             cardContainer.MoveToX(selected ? -8 : 0, duration, Easing.OutQuint);
-            cardContainer.BorderColour = selected ? violet : Color4.Transparent;
+            selectionBorder.BorderColour = violet;
+            selectionBorder.FadeTo(selected ? 1 : 0, duration, Easing.OutQuint);
             cardContainer.EdgeEffect = selected
                 ? new EdgeEffectParameters
                 {

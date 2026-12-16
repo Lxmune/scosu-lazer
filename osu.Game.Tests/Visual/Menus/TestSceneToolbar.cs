@@ -216,6 +216,14 @@ namespace osu.Game.Tests.Visual.Menus
         }
 
         [Test]
+        public void TestNewsAndChangelogButtonsAreNotShown()
+        {
+            AddAssert("no news button", () => !toolbar.ChildrenOfType<ToolbarNewsButton>().Any());
+            AddAssert("no changelog button", () => !toolbar.ChildrenOfType<ToolbarChangelogButton>().Any());
+            AddAssert("wiki button still shown", () => toolbar.ChildrenOfType<ToolbarWikiButton>().Count() == 1);
+        }
+
+        [Test]
         public void TestRulesetSelectorOverflow()
         {
             AddStep("set toolbar width", () =>
@@ -223,9 +231,9 @@ namespace osu.Game.Tests.Visual.Menus
                 toolbar.RelativeSizeAxes = Axes.None;
                 toolbar.Width = 400;
             });
-            AddStep("move mouse over news toggle button", () =>
+            AddStep("move mouse over wiki toggle button", () =>
             {
-                var button = toolbar.ChildrenOfType<ToolbarNewsButton>().Single();
+                var button = toolbar.ChildrenOfType<ToolbarWikiButton>().Single();
                 InputManager.MoveMouseTo(button);
             });
             AddAssert("no ruleset toggle buttons hovered", () => !toolbar.ChildrenOfType<ToolbarRulesetTabButton>().Any(button => button.IsHovered));

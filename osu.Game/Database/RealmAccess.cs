@@ -21,6 +21,7 @@ using osu.Framework.Statistics;
 using osu.Framework.Threading;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Legacy;
+using osu.Game.Collections;
 using osu.Game.Configuration;
 using osu.Game.Extensions;
 using osu.Game.Input;
@@ -102,9 +103,10 @@ namespace osu.Game.Database
         /// 50   2025-07-11    Add UserTags to BeatmapMetadata.
         /// 51   2025-07-22    Add ScoreInfo.Pauses.
         /// 52   2026-07-28    Add RealmOnlineAsset.
-        /// 53   2026-11-27    Add BeatmapSetInfo.OnlineOffset.
         /// </summary>
-        private const int schema_version = 53;
+        private const int schema_version = 52;
+
+        private readonly BeatmapOnlineOffsets onlineOffsets;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.
@@ -220,6 +222,8 @@ namespace osu.Game.Database
                 applyFilenameSchemaSuffix(ref Filename);
 #endif
 
+            onlineOffsets = new BeatmapOnlineOffsets(storage, Filename);
+
             // `prepareFirstRealmAccess()` triggers the first `getRealmInstance` call, which will implicitly run realm migrations and bring the schema up-to-date.
             using (var realm = prepareFirstRealmAccess())
                 cleanupPendingDeletions(realm);
@@ -274,33 +278,28 @@ namespace osu.Game.Database
         {
             Logger.Log($@"Performing recovery from {recoveryFilename}", LoggingTarget.Database);
 
-            // First check the user hasn't started to use the database that is in place..
-            try
+            // A schema downgrade can leave a newly-created client.realm next to the original.
+            // Never replace a library which has already accumulated user data.
+            if (storage.Exists(Filename))
             {
-                using (var realm = Realm.GetInstance(getConfiguration()))
+                using var realm = openCompatibleRealm(getRealmInstance, Filename);
+                if (realm.All<ScoreInfo>().Any() || realm.All<BeatmapCollection>().Any()
+                    || realm.All<BeatmapSetInfo>().Any(set => !set.Protected) || realm.All<SkinInfo>().Any(skin => !skin.Protected))
                 {
-                    if (realm.All<ScoreInfo>().Any())
-                    {
-                        Logger.Log(@"Recovery aborted as the existing database has scores set already.", LoggingTarget.Database);
-                        Logger.Log($@"To perform recovery, delete {OsuGameBase.CLIENT_DATABASE_FILENAME} while osu! is not running.", LoggingTarget.Database);
-                        return;
-                    }
+                    Logger.Log(@"Recovery skipped because the active database contains user data.", LoggingTarget.Database);
+                    return;
                 }
-            }
-            catch
-            {
-                // Even if reading the in place database fails, still attempt to recover.
             }
 
             // Then check that the database we are about to attempt recovery can actually be recovered on this version..
             try
             {
-                using (Realm.GetInstance(getConfiguration(recoveryFilename)))
+                using (openCompatibleRealm(() => Realm.GetInstance(getConfiguration(recoveryFilename)), recoveryFilename))
                 {
                     // Don't need to do anything, just check that opening the realm works correctly.
                 }
             }
-            catch
+            catch (RealmException e) when (e.Message.StartsWith("Provided schema version", StringComparison.Ordinal))
             {
                 Logger.Log(@"Recovery aborted as the newer version could not be loaded by this osu! version.", LoggingTarget.Database);
                 return;
@@ -308,8 +307,6 @@ namespace osu.Game.Database
 
             // For extra safety, also store the temporarily-used database which we are about to replace.
             createBackup($"{Filename.Replace(realm_extension, string.Empty)}_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}_newer_version_before_recovery{realm_extension}");
-
-            storage.Delete(Filename);
 
             using (var inputStream = storage.GetStream(recoveryFilename))
             using (var outputStream = storage.CreateFileSafely(Filename))
@@ -341,52 +338,59 @@ namespace osu.Game.Database
             }
             catch { }
 
+            return openCompatibleRealm(getRealmInstance, Filename);
+        }
+
+        private Realm openCompatibleRealm(Func<Realm> openRealm, string filename)
+        {
             try
             {
-                return getRealmInstance();
+                return openRealmWithRetry(openRealm);
             }
-            catch (Exception e)
+            catch (RealmException e) when (e.Message.StartsWith("Provided schema version 52 is less than last set version 53.", StringComparison.Ordinal))
             {
-                // See https://github.com/realm/realm-core/blob/master/src%2Frealm%2Fobject-store%2Fobject_store.cpp#L1016-L1022
-                // This is the best way we can detect a schema version downgrade.
-                if (e.Message.StartsWith(@"Provided schema version", StringComparison.Ordinal))
-                {
-                    Logger.Error(e, "Your local database is too new to work with this version of osu!. Please close osu! and install the latest release to recover your data.");
-
-                    // If a newer version database already exists, don't create another backup. We can presume that the first backup is the one we care about.
-                    if (!storage.Exists(newerVersionFilename))
-                        createBackup(newerVersionFilename);
-                }
-                else
-                {
-                    // This error can occur due to file handles still being open by a previous instance.
-                    // If this is the case, rather than assuming the realm file is corrupt, block game startup.
-                    if (e.Message.StartsWith("SetEndOfFile() failed", StringComparison.Ordinal))
-                    {
-                        // This will throw if the realm file is not available for write access after 5 seconds.
-                        FileUtils.AttemptOperation(() =>
-                        {
-                            if (storage.Exists(Filename))
-                            {
-                                using (var _ = storage.GetStream(Filename, FileAccess.ReadWrite))
-                                {
-                                }
-                            }
-                        }, 20);
-
-                        // If the above eventually succeeds, try and continue startup as per normal.
-                        // This may throw again but let's allow it to, and block startup.
-                        return getRealmInstance();
-                    }
-
-                    Logger.Error(e, "Realm startup failed with unrecoverable error; starting with a fresh database. A backup of your database has been made.");
-                    createBackup($"{Filename.Replace(realm_extension, string.Empty)}_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}_corrupt{realm_extension}");
-                }
-
+                // Older scosu builds shipped the upstream online-offset column ahead of the official client.
+                RealmSchema53Compatibility.Convert(getConfiguration(filename));
+                return openRealmWithRetry(openRealm);
+            }
+            catch (RealmInvalidDatabaseException e) when (filename == Filename)
+            {
+                createBackup($"{Path.GetFileNameWithoutExtension(Filename)}_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}_corrupt{realm_extension}");
+                Logger.Error(e, "Realm reported an invalid database. A backup has been made before starting with a fresh database.");
                 storage.Delete(Filename);
-                return getRealmInstance();
+                return openRealmWithRetry(openRealm);
             }
         }
+
+        private Realm openRealmWithRetry(Func<Realm> openRealm)
+        {
+            try
+            {
+                return openRealm();
+            }
+            catch (Exception e) when (isStorageAccessFailure(e))
+            {
+                // Storage failures can be transient. Keep this path out of automatic database replacement.
+                Logger.Log($"Could not access {Filename}. Retrying database startup.", LoggingTarget.Database);
+                Realm? realm = null;
+
+                try
+                {
+                    FileUtils.AttemptOperation(() => realm = openRealm(), attempts: 4);
+                    return realm!;
+                }
+                catch (Exception retryError)
+                {
+                    throw new IOException($"Could not open the local database ({Filename}). Check that the drive is connected and writable, then restart osu!. The database has been left in place.", retryError);
+                }
+            }
+        }
+
+        private static bool isStorageAccessFailure(Exception error) =>
+            error is IOException or UnauthorizedAccessException or RealmPermissionDeniedException or RealmInUseException
+            || (error is RealmFileAccessErrorException && error is not RealmInvalidDatabaseException)
+            // Windows can report this when file handles are still open in a previous instance.
+            || error.Message.StartsWith("SetEndOfFile() failed", StringComparison.Ordinal);
 
         private void cleanupPendingDeletions(Realm realm)
         {
@@ -811,7 +815,7 @@ namespace osu.Game.Database
             }
         }
 
-        private RealmConfiguration getConfiguration(string? filename = null)
+        private ClientRealmConfiguration getConfiguration(string? filename = null)
         {
             // This is currently the only usage of temporary files at the osu! side.
             // If we use the temporary folder in more situations in the future, this should be moved to a higher level (helper method or OsuGameBase).
@@ -819,7 +823,7 @@ namespace osu.Game.Database
             if (!Directory.Exists(tempPathLocation))
                 Directory.CreateDirectory(tempPathLocation);
 
-            return new RealmConfiguration(storage.GetFullPath(filename ?? Filename, true))
+            return new ClientRealmConfiguration(storage.GetFullPath(filename ?? Filename, true), onlineOffsets)
             {
                 SchemaVersion = schema_version,
                 MigrationCallback = onMigration,

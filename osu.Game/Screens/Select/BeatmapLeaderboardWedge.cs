@@ -247,7 +247,9 @@ namespace osu.Game.Screens.Select
 
         private ScheduledDelegate? refetchOperation;
 
-        public void RefetchScores()
+        public void RefetchScores() => RefetchScores(bypassCooldown: false);
+
+        public void RefetchScores(bool bypassCooldown)
         {
             SetScores(Array.Empty<ScoreInfo>());
 
@@ -272,7 +274,8 @@ namespace osu.Game.Screens.Select
                 // In the future, removing this requirement may be deemed useful, but will need ample testing of edge case scenarios
                 // (like returning from gameplay after setting a new score, returning to song select after main menu).
                 leaderboardManager.FetchWithCriteria(new LeaderboardCriteria(fetchBeatmapInfo, fetchRuleset, fetchScope, FilterBySelectedMods.Value ? mods.Value.ToArray() : null, fetchSorting),
-                    forceRefresh: true);
+                    forceRefresh: true,
+                    bypassCooldown: bypassCooldown);
 
                 if (!initialFetchComplete)
                 {
@@ -283,7 +286,7 @@ namespace osu.Game.Screens.Select
                     fetchedScores.BindValueChanged(_ => Schedule(updateScores), true);
                     initialFetchComplete = true;
                 }
-            }, initialFetchComplete && fetchScope != BeatmapLeaderboardScope.Local ? 300 : 0);
+            }, initialFetchComplete && fetchScope != BeatmapLeaderboardScope.Local && !bypassCooldown ? 300 : 0);
         }
 
         private void updateScores()
@@ -531,7 +534,7 @@ namespace osu.Game.Screens.Select
                 case LeaderboardState.NetworkFailure:
                     return new ClickablePlaceholder(LeaderboardStrings.CouldntFetchScores, FontAwesome.Solid.Sync)
                     {
-                        Action = RefetchScores
+                        Action = () => RefetchScores(bypassCooldown: true)
                     };
 
                 case LeaderboardState.NoneSelected:

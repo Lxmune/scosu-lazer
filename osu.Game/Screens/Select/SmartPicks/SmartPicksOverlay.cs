@@ -138,6 +138,9 @@ namespace osu.Game.Screens.Select.SmartPicks
         private RequestKey? lastCompletedKey;
         private RequestKey? inFlightKey;
 
+        private Func<DateTimeOffset> clock = () => DateTimeOffset.UtcNow;
+        private readonly ScopedCooldownTracker<string> cooldownTracker;
+
         private ModSettingChangeTracker? modSettingChangeTracker;
         private ScheduledDelegate? pendingSettingsRefresh;
 
@@ -149,6 +152,13 @@ namespace osu.Game.Screens.Select.SmartPicks
         public SmartPicksOverlay()
             : base(OverlayColourScheme.Purple)
         {
+            cooldownTracker = new ScopedCooldownTracker<string>(() => clock());
+        }
+
+        internal Func<DateTimeOffset> TimeProvider
+        {
+            get => clock;
+            set => clock = value ?? (() => DateTimeOffset.UtcNow);
         }
 
         [BackgroundDependencyLoader]
@@ -290,7 +300,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                                                                         RelativeSizeAxes = Axes.X,
                                                                         AutoSizeAxes = Axes.Y,
                                                                         Direction = FillDirection.Vertical,
-                                                                        Padding = new MarginPadding { Left = 14, Right = 18, Top = 6, Bottom = 8 },
+                                                                        Padding = new MarginPadding { Left = 20, Right = 18, Top = 10, Bottom = 12 },
                                                                         Spacing = new Vector2(0, 8),
                                                                     }
                                                                 }
@@ -725,6 +735,8 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         private void onApiStateChanged()
         {
+            cooldownTracker.Clear();
+
             if (api.State.Value != APIState.Online)
                 lastCompletedKey = null;
 
@@ -763,9 +775,18 @@ namespace osu.Game.Screens.Select.SmartPicks
             // as set (and a different setting is a different request).
             var request = new GetSmartPicksRequest(rulesetShortName, CurrentCategory, SmartPicksFormatting.ExtractApiMods(Mods.Value));
             var key = new RequestKey(rulesetShortName, CurrentCategory, request.ModsQueryParameter ?? string.Empty);
+            string cooldownKey = $@"{api.SessionIdentifier}:{api.LocalUser.Value.Id}:{rulesetShortName}:{CurrentCategory}:{request.ModsQueryParameter ?? string.Empty}";
 
             if (!force && (lastCompletedKey == key || inFlightKey == key))
                 return;
+
+            if (!force && (api.State.Value == APIState.Failing || cooldownTracker.IsInCooldown(cooldownKey, out _)))
+            {
+                cancelActiveRequest();
+                clearPicks();
+                showStatus(FontAwesome.Solid.ExclamationTriangle, @"Couldn't load smart picks right now", @"Check your connection and try again.", showRetry: true);
+                return;
+            }
 
             // A refresh only makes sense for the picks on screen; anything else starts the filter over.
             refresh &= lastCompletedKey == key && shownIds.Count > 0;
@@ -792,6 +813,8 @@ namespace osu.Game.Screens.Select.SmartPicks
 
             request.Success += response => Schedule(() =>
             {
+                cooldownTracker.RecordSuccess(cooldownKey);
+
                 if (generation != requestGeneration)
                     return;
 
@@ -831,6 +854,12 @@ namespace osu.Game.Screens.Select.SmartPicks
 
             request.Failure += e => Schedule(() =>
             {
+                if (e is not OperationCanceledException && APIRequestBackoff.IsRateLimitOrUpstreamFailure(request.ResponseStatusCode, e))
+                {
+                    var statusCode = APIRequestBackoff.ExtractStatusCode(request.ResponseStatusCode, e);
+                    cooldownTracker.RecordFailure(cooldownKey, statusCode, request.RetryAfter);
+                }
+
                 if (generation != requestGeneration)
                     return;
 

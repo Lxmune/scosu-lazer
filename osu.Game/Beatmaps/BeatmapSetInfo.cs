@@ -66,7 +66,28 @@ namespace osu.Game.Beatmaps
         /// <summary>
         /// The offset in milliseconds applied to all beatmaps in the set via the website.
         /// </summary>
-        public short OnlineOffset { get; set; }
+        [Ignored]
+        public short OnlineOffset
+        {
+            get => Realm?.Config is ClientRealmConfiguration config ? config.Offsets.Get(ID) : detachedOnlineOffset;
+            set
+            {
+                if (Realm?.Config is ClientRealmConfiguration config)
+                    config.Offsets.Set(ID, value);
+                else
+                    detachedOnlineOffset = value;
+            }
+        }
+
+        private short detachedOnlineOffset;
+
+        protected override void OnManaged()
+        {
+            base.OnManaged();
+
+            if (detachedOnlineOffset != 0)
+                OnlineOffset = detachedOnlineOffset;
+        }
 
         public double MaxStarDifficulty => Beatmaps.Count == 0 ? 0 : Beatmaps.Max(b => b.StarRating);
 

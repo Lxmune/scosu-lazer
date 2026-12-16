@@ -20,13 +20,20 @@ namespace osu.Game.Online.API.Requests
         public readonly string Description;
         public readonly bool IsPublic;
         public readonly IReadOnlyList<long> BeatmapIds;
+        public readonly string? AccentColour;
 
-        public CreateBeatmapCollectionRequest(string name, string description, bool isPublic, IEnumerable<long>? beatmapIds = null)
+        public CreateBeatmapCollectionRequest(
+            string name,
+            string description,
+            bool isPublic,
+            IEnumerable<long>? beatmapIds = null,
+            string? accentColour = null)
         {
             Name = APIBeatmapCollection.NormaliseName(name);
             Description = APIBeatmapCollection.NormaliseDescription(description);
             IsPublic = isPublic;
             BeatmapIds = beatmapIds?.Where(id => id > 0).Distinct().ToArray() ?? Array.Empty<long>();
+            AccentColour = APIBeatmapCollection.IsValidAccentColour(accentColour) ? accentColour : null;
         }
 
         protected override string Target => @"beatmap-collections";
@@ -34,20 +41,26 @@ namespace osu.Game.Online.API.Requests
         /// <summary>
         /// The JSON body sent.
         /// </summary>
-        public string Body => BeatmapIds.Count > 0
-            ? JsonConvert.SerializeObject(new
+        public string Body
+        {
+            get
             {
-                name = Name,
-                description = Description,
-                is_public = IsPublic,
-                beatmap_ids = BeatmapIds,
-            })
-            : JsonConvert.SerializeObject(new
-            {
-                name = Name,
-                description = Description,
-                is_public = IsPublic,
-            });
+                var payload = new Dictionary<string, object>
+                {
+                    [@"name"] = Name,
+                    [@"description"] = Description,
+                    [@"is_public"] = IsPublic,
+                };
+
+                if (BeatmapIds.Count > 0)
+                    payload[@"beatmap_ids"] = BeatmapIds;
+
+                if (AccentColour != null)
+                    payload[@"accent_colour"] = AccentColour;
+
+                return JsonConvert.SerializeObject(payload);
+            }
+        }
 
         protected override WebRequest CreateWebRequest()
         {

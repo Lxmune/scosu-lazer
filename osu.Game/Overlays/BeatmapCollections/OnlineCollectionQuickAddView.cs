@@ -9,6 +9,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -86,7 +87,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         {
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
-                            Padding = new MarginPadding { Horizontal = 24, Top = 16, Bottom = 8 },
+                            Padding = new MarginPadding { Horizontal = 16, Top = 10, Bottom = 8 },
                             Children = new Drawable[]
                             {
                                 new FillFlowContainer
@@ -131,13 +132,13 @@ namespace osu.Game.Overlays.BeatmapCollections
                         {
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
-                            Padding = new MarginPadding { Horizontal = 24, Bottom = 10 },
+                            Padding = new MarginPadding { Horizontal = 16, Bottom = 10 },
                             Child = new RoundedButton
                             {
                                 RelativeSizeAxes = Axes.X,
                                 Height = 36,
                                 Text = OnlineBeatmapCollectionStrings.QuickAddCreateNew,
-                                BackgroundColour = colours.Green3,
+                                BackgroundColour = colourProvider.Colour3,
                                 Action = () => CreateNewRequested?.Invoke(beatmap),
                             },
                         },
@@ -147,7 +148,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         errorText = new OsuSpriteText
                         {
                             RelativeSizeAxes = Axes.X,
-                            Padding = new MarginPadding { Horizontal = 24, Bottom = 6 },
+                            Padding = new MarginPadding { Horizontal = 16, Bottom = 6 },
                             Font = OsuFont.GetFont(size: 13),
                             Colour = colours.Red1,
                             Alpha = 0,
@@ -163,7 +164,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                 new OsuScrollContainer
                                 {
                                     RelativeSizeAxes = Axes.Both,
-                                    Padding = new MarginPadding { Horizontal = 24, Bottom = 16 },
+                                    Padding = new MarginPadding { Horizontal = 16, Bottom = 10 },
                                     Child = new FillFlowContainer
                                     {
                                         RelativeSizeAxes = Axes.X,
@@ -187,7 +188,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                 Height = 32,
                                                 Text = OnlineBeatmapCollectionStrings.LoadMore,
                                                 Alpha = 0,
-                                                Action = () => fetchPage(currentPage + 1),
+                                                Action = () => fetchPage(collections.Count == 0 ? 1 : currentPage + 1),
                                             },
                                         },
                                     },
@@ -240,7 +241,14 @@ namespace osu.Game.Overlays.BeatmapCollections
                 spinner.Show();
             }
 
-            loadMoreButton.Alpha = 0;
+            if (page == 1)
+                loadMoreButton.Alpha = 0;
+            else
+            {
+                errorText.Alpha = 0;
+                loadMoreButton.Text = OnlineBeatmapCollectionStrings.LoadingMore;
+                loadMoreButton.Enabled.Value = false;
+            }
 
             var request = new GetMyBeatmapCollectionsRequest(page);
             activeListRequest = request;
@@ -262,7 +270,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 rebuildRows();
             });
-            request.Failure += _ => Schedule(() =>
+            request.Failure += error => Schedule(() =>
             {
                 if (disposed || generation != requestGeneration)
                     return;
@@ -271,14 +279,16 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 if (collections.Count == 0)
                 {
-                    statusText.Text = OnlineBeatmapCollectionStrings.LoadFailed;
+                    statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(request, error, OnlineBeatmapCollectionStrings.LoadFailed);
                     statusText.Alpha = 1;
                 }
                 else
                 {
-                    errorText.Text = OnlineBeatmapCollectionStrings.ActionFailed;
+                    errorText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(request, error, OnlineBeatmapCollectionStrings.ActionFailed);
                     errorText.Alpha = 1;
                 }
+
+                showLoadMore(OnlineBeatmapCollectionStrings.Retry);
             });
 
             api.Queue(request);
@@ -301,7 +311,21 @@ namespace osu.Game.Overlays.BeatmapCollections
             foreach (var collection in collections)
                 listFlow.Add(createCollectionRow(collection));
 
-            loadMoreButton.Alpha = hasMore ? 1 : 0;
+            // Rows are also rebuilt while a page is in flight (adding a map). Leave the button alone then.
+            if (activeListRequest?.CompletionState != APIRequestCompletionState.Waiting)
+            {
+                if (hasMore)
+                    showLoadMore(OnlineBeatmapCollectionStrings.LoadMore);
+                else
+                    loadMoreButton.Alpha = 0;
+            }
+        }
+
+        private void showLoadMore(LocalisableString text)
+        {
+            loadMoreButton.Text = text;
+            loadMoreButton.Enabled.Value = true;
+            loadMoreButton.Alpha = 1;
         }
 
         private Drawable createCollectionRow(APIBeatmapCollection collection)
@@ -331,7 +355,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             return new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 56,
+                Height = 50,
                 Masking = true,
                 CornerRadius = 6,
                 Children = new Drawable[]
@@ -369,7 +393,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                         Colour = colourProvider.Content1,
                                         MaxWidth = 380,
                                     },
-                                    DrawableOnlineCollectionCard.CreatePrivacyBadge(collection.IsPublic, colourProvider, colours),
+                                    DrawableOnlineCollectionCard.CreatePrivacyBadge(collection.IsPublic, colourProvider),
                                 },
                             },
                             new OsuSpriteText
@@ -415,13 +439,13 @@ namespace osu.Game.Overlays.BeatmapCollections
                 BeatmapAddedToCollection?.Invoke(collection.Id);
                 rebuildRows();
             });
-            request.Failure += _ => Schedule(() =>
+            request.Failure += error => Schedule(() =>
             {
                 if (disposed)
                     return;
 
                 pendingCollectionIds.Remove(collection.Id);
-                errorText.Text = OnlineBeatmapCollectionStrings.ActionFailed;
+                errorText.Text = OnlineBeatmapCollectionStrings.DescribeActionError(error);
                 errorText.Alpha = 1;
                 rebuildRows();
             });

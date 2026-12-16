@@ -8,52 +8,71 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Users.Drawables;
 using osuTK;
 using osuTK.Graphics;
 
 namespace osu.Game.Overlays.BeatmapCollections
 {
     /// <summary>
-    /// A card representing an online beatmap collection in a list: cover, name, owner, description, beatmap count, and privacy.
+    /// A card representing an online beatmap collection in a list: cover, name, owner, stats, description, favourite toggle, and privacy.
     /// </summary>
     public partial class DrawableOnlineCollectionCard : CompositeDrawable
     {
-        public const float HEIGHT = 92;
+        public const float HEIGHT = 72;
 
         public readonly APIBeatmapCollection Collection;
         public readonly bool IsOwn;
+        public readonly int? InstalledCount;
+
+        internal bool IsDynamic { get; init; }
+        internal bool HasEvaluatedCount { get; init; }
 
         public readonly BindableBool Selected = new BindableBool();
 
         public Action<APIBeatmapCollection>? Open { get; init; }
         public Action<APIBeatmapCollection>? CopyShareLink { get; init; }
+        public Action<APIBeatmapCollection>? ToggleFavourite { get; init; }
         public Action<DrawableOnlineCollectionCard>? RequestSelect { get; init; }
 
+        private Box selection = null!;
         private Container border = null!;
         private Box hoverLayer = null!;
+        private FavouritePillButton? favouriteButton;
 
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
-        public DrawableOnlineCollectionCard(APIBeatmapCollection collection, bool isOwn)
+        public DrawableOnlineCollectionCard(APIBeatmapCollection collection, bool isOwn, int? installedCount = null)
         {
             Collection = collection;
             IsOwn = isOwn;
+            InstalledCount = installedCount;
 
             RelativeSizeAxes = Axes.X;
             Height = HEIGHT;
         }
 
+        public void UpdateFavourite(bool isFavourite, int favouriteCount, bool pending = false)
+        {
+            Collection.IsFavourite = isFavourite;
+            Collection.FavouriteCount = Math.Max(0, favouriteCount);
+            favouriteButton?.UpdateState(Collection.IsFavourite, Collection.FavouriteCount, pending);
+        }
+
         [BackgroundDependencyLoader]
-        private void load(OsuColour colours)
+        private void load()
         {
             var rightActions = new FillFlowContainer
             {
@@ -61,9 +80,50 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Origin = Anchor.CentreRight,
                 AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Horizontal,
-                Spacing = new Vector2(8, 0),
-                Padding = new MarginPadding { Right = 14 },
+                Spacing = new Vector2(6, 0),
+                Padding = new MarginPadding { Left = 8, Right = 12 },
             };
+
+            if (Collection.IsSubscribed && Collection.UnseenChanges is > 0)
+            {
+                rightActions.Add(new Container
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    AutoSizeAxes = Axes.Both,
+                    Masking = true,
+                    CornerRadius = 9,
+                    Children = new Drawable[]
+                    {
+                        new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = OnlineCollectionFilterEngine.MINT_GAIN_COLOUR.Opacity(0.18f),
+                        },
+                        new OsuSpriteText
+                        {
+                            Margin = new MarginPadding { Horizontal = 7, Vertical = 2 },
+                            Text = $@"+{Collection.UnseenChanges.Value} new",
+                            Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
+                            Colour = OnlineCollectionFilterEngine.MINT_GAIN_COLOUR,
+                        },
+                    },
+                });
+            }
+
+            if (ToggleFavourite != null)
+            {
+                rightActions.Add(favouriteButton = new FavouritePillButton(Collection.IsFavourite, Collection.FavouriteCount, colourProvider)
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Action = () => ToggleFavourite(Collection),
+                });
+            }
+
+            rightActions.Add(IsDynamic
+                ? CreateAutoUpdatingBadge(colourProvider)
+                : CreatePrivacyBadge(Collection.IsPublic, colourProvider));
 
             if (Collection.IsPublic && CopyShareLink != null)
             {
@@ -86,6 +146,114 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Colour = colourProvider.Content2,
             });
 
+            var statsFlow = new FillFlowContainer
+            {
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(6, 0),
+            };
+
+            if (!IsDynamic)
+            {
+                statsFlow.Add(CreateOwner(Collection, colourProvider));
+                statsFlow.Add(createSeparator());
+                statsFlow.Add(createBeatmapCountText());
+            }
+            else if (HasEvaluatedCount)
+                statsFlow.Add(createBeatmapCountText());
+
+            if (Collection.BeatmapCount > 0)
+            {
+                string avgStars = OnlineBeatmapCollectionStrings.FormatAverageStars(Collection.AverageStars);
+                if (!string.IsNullOrEmpty(avgStars))
+                {
+                    statsFlow.Add(createSeparator());
+                    statsFlow.Add(new FillFlowContainer
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(3, 0),
+                        Children = new Drawable[]
+                        {
+                            new SpriteIcon
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Size = new Vector2(10),
+                                Icon = FontAwesome.Solid.Star,
+                                Colour = Color4Extensions.FromHex(@"ffcc22"),
+                            },
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Text = avgStars,
+                                Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                                Colour = Color4Extensions.FromHex(@"ffd966"),
+                            },
+                        },
+                    });
+                }
+
+                string bpmRange = OnlineBeatmapCollectionStrings.FormatBpmRange(Collection.MinBpm, Collection.MaxBpm);
+                if (!string.IsNullOrEmpty(bpmRange))
+                {
+                    statsFlow.Add(createSeparator());
+                    statsFlow.Add(new OsuSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Text = bpmRange,
+                        Font = OsuFont.GetFont(size: 13),
+                        Colour = colourProvider.Content2,
+                    });
+                }
+
+                string duration = OnlineBeatmapCollectionStrings.FormatDuration(Collection.DurationSeconds);
+                if (!string.IsNullOrEmpty(duration))
+                {
+                    statsFlow.Add(createSeparator());
+                    statsFlow.Add(new OsuSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Text = duration,
+                        Font = OsuFont.GetFont(size: 13),
+                        Colour = colourProvider.Content2,
+                    });
+                }
+            }
+
+            if (Collection.Tags is { Count: > 0 })
+            {
+                int added = 0;
+                foreach (var tag in Collection.Tags)
+                {
+                    if (added++ >= 2) break;
+                    statsFlow.Add(new Container
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        AutoSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = 3,
+                        Children = new Drawable[]
+                        {
+                            new Box { RelativeSizeAxes = Axes.Both, Colour = colourProvider.Background3 },
+                            new OsuSpriteText
+                            {
+                                Margin = new MarginPadding { Horizontal = 5, Vertical = 1 },
+                                Text = $@"#{tag.Value}",
+                                Font = OsuFont.GetFont(size: 10, weight: FontWeight.SemiBold),
+                                Colour = OnlineCollectionFilterEngine.VIOLET_ACCENT_COLOUR,
+                            },
+                        },
+                    });
+                }
+            }
+
             var metadataFlow = new FillFlowContainer
             {
                 RelativeSizeAxes = Axes.X,
@@ -93,63 +261,22 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
                 Direction = FillDirection.Vertical,
-                Spacing = new Vector2(0, 4),
+                Spacing = new Vector2(0, 2),
                 Children = new Drawable[]
                 {
-                    new FillFlowContainer
+                    new TruncatingSpriteText
                     {
                         RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Direction = FillDirection.Horizontal,
-                        Spacing = new Vector2(8, 0),
-                        Children = new Drawable[]
-                        {
-                            new TruncatingSpriteText
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Text = Collection.Name,
-                                Font = OsuFont.GetFont(size: 17, weight: FontWeight.SemiBold),
-                                Colour = colourProvider.Content1,
-                                MaxWidth = 420,
-                            },
-                            CreatePrivacyBadge(Collection.IsPublic, colourProvider, colours),
-                        },
+                        Text = Collection.Name,
+                        Font = OsuFont.GetFont(size: 19, weight: FontWeight.Bold),
+                        Colour = Color4.White,
                     },
-                    new FillFlowContainer
+                    new Container
                     {
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
-                        Direction = FillDirection.Horizontal,
-                        Spacing = new Vector2(8, 0),
-                        Children = new Drawable[]
-                        {
-                            new TruncatingSpriteText
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Text = OnlineBeatmapCollectionStrings.OwnerBy(Collection.OwnerName),
-                                Font = OsuFont.GetFont(size: 13),
-                                Colour = colourProvider.Content2,
-                                MaxWidth = 220,
-                            },
-                            new OsuSpriteText
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Text = @"•",
-                                Font = OsuFont.GetFont(size: 13),
-                                Colour = colourProvider.Content2,
-                            },
-                            new OsuSpriteText
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Text = OnlineBeatmapCollectionStrings.BeatmapCount(Collection.BeatmapCount),
-                                Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
-                                Colour = colourProvider.Highlight1,
-                            },
-                        },
+                        Masking = true,
+                        Child = statsFlow,
                     },
                 },
             };
@@ -159,41 +286,37 @@ namespace osu.Game.Overlays.BeatmapCollections
                 metadataFlow.Add(new TruncatingSpriteText
                 {
                     RelativeSizeAxes = Axes.X,
-                    Text = Collection.Description,
-                    Font = OsuFont.GetFont(size: 12),
+                    Text = Collection.Description.Replace('\n', ' '),
+                    Font = OsuFont.GetFont(size: 13),
                     Colour = colourProvider.Content2,
                 });
             }
+
+            Color4? accentColour = OnlineCollectionFilterEngine.TryParseAccentColour(Collection.AccentColour);
 
             InternalChild = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
-                CornerRadius = 8,
+                CornerRadius = 9,
                 Children = new Drawable[]
                 {
                     new Box
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Colour = colourProvider.Background3,
+                        Colour = colourProvider.Background4,
                     },
-                    new Container
+                    new Box
                     {
-                        Width = 148,
                         RelativeSizeAxes = Axes.Y,
-                        Masking = true,
-                        Children = new Drawable[]
-                        {
-                            new OnlineCollectionCover(Collection.CoverBeatmapSetId)
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                            },
-                            new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.15f), colourProvider.Background3),
-                            },
-                        },
+                        Width = accentColour.HasValue ? 3 : 0,
+                        Colour = accentColour ?? Color4.Transparent,
+                    },
+                    selection = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = ColourInfo.GradientHorizontal(colourProvider.Highlight1.Opacity(0.04f), colourProvider.Highlight1.Opacity(0.22f)),
+                        Alpha = 0,
                     },
                     hoverLayer = new Box
                     {
@@ -201,20 +324,68 @@ namespace osu.Game.Overlays.BeatmapCollections
                         Colour = Color4.White,
                         Alpha = 0,
                     },
-                    new Container
+                    new GridContainer
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Left = 152, Right = Collection.IsPublic && CopyShareLink != null ? 84 : 40, Vertical = 8 },
-                        Child = metadataFlow,
+                        ColumnDimensions = new[]
+                        {
+                            new Dimension(GridSizeMode.Absolute, 114),
+                            new Dimension(),
+                            new Dimension(GridSizeMode.AutoSize),
+                        },
+                        Content = new[]
+                        {
+                            new Drawable[]
+                            {
+                                new Container
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Child = new Container
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        X = 6,
+                                        Width = 100,
+                                        Height = HEIGHT - 12,
+                                        CornerRadius = 7,
+                                        Masking = true,
+                                        Children = new Drawable[]
+                                        {
+                                            new OnlineCollectionCover(Collection.CoverBeatmapSetId, IsDynamic ? accentColour : null)
+                                            {
+                                                RelativeSizeAxes = Axes.Both,
+                                            },
+                                            new Box
+                                            {
+                                                RelativeSizeAxes = Axes.Both,
+                                                Colour = ColourInfo.GradientVertical(Color4.Black.Opacity(0), Color4.Black.Opacity(0.16f)),
+                                            },
+                                        },
+                                    },
+                                },
+                                new Container
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Padding = new MarginPadding { Left = 4, Right = 4, Vertical = 4 },
+                                    Masking = true,
+                                    Child = metadataFlow,
+                                },
+                                new Container
+                                {
+                                    RelativeSizeAxes = Axes.Y,
+                                    AutoSizeAxes = Axes.X,
+                                    Child = rightActions,
+                                },
+                            },
+                        },
                     },
-                    rightActions,
                     border = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
                         Masking = true,
-                        CornerRadius = 8,
-                        BorderThickness = 2.5f,
-                        BorderColour = colourProvider.Highlight1,
+                        CornerRadius = 9,
+                        BorderThickness = 1.5f,
+                        BorderColour = colourProvider.Colour0,
                         Alpha = 0,
                         Child = new Box
                         {
@@ -227,10 +398,48 @@ namespace osu.Game.Overlays.BeatmapCollections
             };
         }
 
+        private Drawable createSeparator() => new OsuSpriteText
+        {
+            Anchor = Anchor.CentreLeft,
+            Origin = Anchor.CentreLeft,
+            Text = @"•",
+            Font = OsuFont.GetFont(size: 13),
+            Colour = colourProvider.Content2,
+        };
+
+        private Drawable createBeatmapCountText()
+        {
+            if (InstalledCount.HasValue && Collection.BeatmapCount > 0)
+            {
+                bool allInstalled = InstalledCount.Value >= Collection.BeatmapCount;
+                return new OsuSpriteText
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Text = OnlineBeatmapCollectionStrings.BeatmapInstalledProgress(InstalledCount.Value, Collection.BeatmapCount),
+                    Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                    Colour = allInstalled ? Color4Extensions.FromHex(@"82eed0") : colourProvider.Colour0,
+                };
+            }
+
+            return new OsuSpriteText
+            {
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                Text = OnlineBeatmapCollectionStrings.BeatmapCount(Collection.BeatmapCount),
+                Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                Colour = colourProvider.Colour0,
+            };
+        }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            Selected.BindValueChanged(s => border.FadeTo(s.NewValue ? 1 : 0, 150, Easing.OutQuint), true);
+            Selected.BindValueChanged(s =>
+            {
+                border.FadeTo(s.NewValue ? 1 : 0, 150, Easing.OutQuint);
+                selection.FadeTo(s.NewValue ? 1 : 0, 150, Easing.OutQuint);
+            }, true);
         }
 
         protected override bool OnHover(HoverEvent e)
@@ -252,10 +461,37 @@ namespace osu.Game.Overlays.BeatmapCollections
             return true;
         }
 
-        internal static Drawable CreatePrivacyBadge(bool isPublic, OverlayColourProvider colourProvider, OsuColour colours)
+        internal static Drawable CreateAutoUpdatingBadge(OverlayColourProvider colourProvider) => new Container
         {
-            var badgeColour = isPublic ? colours.Green3 : colourProvider.Background1;
-            var contentColour = isPublic ? Color4.White : colourProvider.Content2;
+            Anchor = Anchor.CentreLeft,
+            Origin = Anchor.CentreLeft,
+            AutoSizeAxes = Axes.Both,
+            Masking = true,
+            CornerRadius = 9,
+            Children = new Drawable[]
+            {
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = OnlineCollectionFilterEngine.VIOLET_ACCENT_COLOUR.Opacity(0.18f),
+                },
+                new OsuSpriteText
+                {
+                    Margin = new MarginPadding { Horizontal = 8, Vertical = 3 },
+                    Text = @"Auto-updating",
+                    Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+                    Colour = colourProvider.Content1,
+                },
+            },
+        };
+
+        internal static Drawable CreateOwner(APIBeatmapCollection collection, OverlayColourProvider colourProvider)
+            => new OnlineCollectionOwnerDisplay(collection, colourProvider);
+
+        internal static Drawable CreatePrivacyBadge(bool isPublic, OverlayColourProvider colourProvider)
+        {
+            var contentColour = isPublic ? Color4Extensions.FromHex(@"82eed0") : colourProvider.Content2;
+            var badgeColour = isPublic ? contentColour.Opacity(0.12f) : Color4.Black.Opacity(0.25f);
 
             return new CircularContainer
             {
@@ -275,7 +511,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         AutoSizeAxes = Axes.Both,
                         Direction = FillDirection.Horizontal,
                         Spacing = new Vector2(4, 0),
-                        Padding = new MarginPadding { Horizontal = 7, Vertical = 2 },
+                        Padding = new MarginPadding { Horizontal = 9, Vertical = 5 },
                         Children = new Drawable[]
                         {
                             new SpriteIcon
@@ -291,7 +527,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
                                 Text = isPublic ? OnlineBeatmapCollectionStrings.Public : OnlineBeatmapCollectionStrings.Private,
-                                Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                                Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
                                 Colour = contentColour,
                             },
                         },
@@ -299,21 +535,238 @@ namespace osu.Game.Overlays.BeatmapCollections
                 },
             };
         }
+
+        private partial class OnlineCollectionOwnerDisplay : OsuClickableContainer
+        {
+            private readonly APIBeatmapCollection collection;
+            private readonly OverlayColourProvider colourProvider;
+            private readonly bool canOpenProfile;
+            private TruncatingSpriteText nameText = null!;
+
+            [Resolved]
+            private UserProfileOverlay? profileOverlay { get; set; }
+
+            [Resolved]
+            private OsuGame? game { get; set; }
+
+            public override LocalisableString TooltipText => canOpenProfile ? OnlineBeatmapCollectionStrings.ViewProfile : default;
+
+            public OnlineCollectionOwnerDisplay(APIBeatmapCollection collection, OverlayColourProvider colourProvider)
+            {
+                this.collection = collection;
+                this.colourProvider = colourProvider;
+                canOpenProfile = collection.OwnerId is > 0 and <= int.MaxValue;
+
+                Anchor = Anchor.CentreLeft;
+                Origin = Anchor.CentreLeft;
+                AutoSizeAxes = Axes.Both;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                var owner = new APIUser
+                {
+                    Id = canOpenProfile ? (int)collection.OwnerId : 0,
+                    Username = collection.OwnerName,
+                };
+
+                Child = new FillFlowContainer
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(5, 0),
+                    Children = new Drawable[]
+                    {
+                        new Container
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Size = new Vector2(18),
+                            Masking = true,
+                            Child = new DelayedLoadWrapper(() => new DrawableAvatar(owner) { FillMode = FillMode.Fill }, 100)
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                            },
+                        },
+                        nameText = new TruncatingSpriteText
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Text = collection.OwnerName,
+                            Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                            Colour = colourProvider.Content2,
+                            MaxWidth = 130,
+                        },
+                    },
+                };
+
+                if (canOpenProfile)
+                {
+                    Action = () =>
+                    {
+                        if (profileOverlay != null)
+                            profileOverlay.ShowUser(owner);
+                        else
+                            game?.ShowUser(owner);
+                    };
+                }
+                else
+                {
+                    Enabled.Value = false;
+                }
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                if (canOpenProfile)
+                    nameText.FadeColour(Color4.White, 120, Easing.OutQuint);
+
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                if (canOpenProfile)
+                    nameText.FadeColour(colourProvider.Content2, 120, Easing.OutQuint);
+
+                base.OnHoverLost(e);
+            }
+        }
+
+        private partial class FavouritePillButton : OsuClickableContainer, IHasTooltip
+        {
+            private static readonly Color4 favourite_colour = Color4Extensions.FromHex(@"ff66aa");
+
+            private readonly OverlayColourProvider colourProvider;
+            private bool isFavourite;
+            private int count;
+            private bool pending;
+
+            private Box background = null!;
+            private Box hoverLayer = null!;
+            private SpriteIcon icon = null!;
+            private OsuSpriteText countText = null!;
+
+            public override LocalisableString TooltipText => isFavourite ? OnlineBeatmapCollectionStrings.Unfavourite : OnlineBeatmapCollectionStrings.Favourite;
+
+            public FavouritePillButton(bool isFavourite, int count, OverlayColourProvider colourProvider)
+            {
+                this.isFavourite = isFavourite;
+                this.count = Math.Max(0, count);
+                this.colourProvider = colourProvider;
+
+                AutoSizeAxes = Axes.X;
+                Height = 24;
+                Masking = true;
+                CornerRadius = 12;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                Children = new Drawable[]
+                {
+                    background = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                    },
+                    hoverLayer = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = Color4.White,
+                        Alpha = 0,
+                    },
+                    new FillFlowContainer
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(4, 0),
+                        Padding = new MarginPadding { Horizontal = 8 },
+                        Children = new Drawable[]
+                        {
+                            icon = new SpriteIcon
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Size = new Vector2(11),
+                            },
+                            countText = new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+                            },
+                        },
+                    },
+                };
+
+                applyState();
+            }
+
+            public void UpdateState(bool isFavourite, int count, bool pending)
+            {
+                this.isFavourite = isFavourite;
+                this.count = Math.Max(0, count);
+                this.pending = pending;
+
+                if (IsLoaded)
+                    applyState();
+            }
+
+            private void applyState()
+            {
+                Enabled.Value = !pending;
+                var foreground = isFavourite ? favourite_colour : colourProvider.Content2;
+                icon.Icon = isFavourite ? FontAwesome.Solid.Heart : FontAwesome.Regular.Heart;
+                icon.Colour = foreground;
+                countText.Text = OnlineBeatmapCollectionStrings.FormatCompactCount(count);
+                countText.Colour = foreground;
+                background.Colour = isFavourite ? favourite_colour.Opacity(0.16f) : Color4.Black.Opacity(0.25f);
+                this.FadeTo(pending ? 0.6f : 1f, 100, Easing.OutQuint);
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                hoverLayer.FadeTo(0.08f, 120, Easing.OutQuint);
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                hoverLayer.FadeOut(120, Easing.OutQuint);
+                base.OnHoverLost(e);
+            }
+        }
     }
 
     /// <summary>
-    /// Displays a beatmap set card cover for an online collection or beatmap row, falling back to a subtle placeholder when empty.
+    /// Displays the background of a collection's chosen or automatic cover beatmap set,
+    /// falling back gracefully to a subtle violet placeholder when empty or unavailable.
     /// </summary>
-    internal partial class OnlineCollectionCover : CompositeDrawable
+    public partial class OnlineCollectionCover : CompositeDrawable
     {
         private readonly long beatmapSetId;
+        private readonly Color4? accent;
+
+        public bool HasLoadedTexture { get; private set; }
 
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
-        public OnlineCollectionCover(long beatmapSetId)
+        public OnlineCollectionCover(long beatmapSetId, Color4? accent = null)
         {
             this.beatmapSetId = beatmapSetId;
+            this.accent = accent;
+        }
+
+        public OnlineCollectionCover(APIBeatmapCollection collection)
+            : this(collection.CoverBeatmapSetId)
+        {
         }
 
         [BackgroundDependencyLoader]
@@ -322,23 +775,24 @@ namespace osu.Game.Overlays.BeatmapCollections
             AddInternal(new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = colourProvider.Background4,
+                Colour = accent.HasValue
+                    ? ColourInfo.GradientHorizontal(accent.Value.Darken(0.55f), colourProvider.Dark5)
+                    : ColourInfo.GradientHorizontal(colourProvider.Dark3, colourProvider.Dark5),
+            });
+
+            AddInternal(new SpriteIcon
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Size = new Vector2(22),
+                Icon = FontAwesome.Solid.CompactDisc,
+                Colour = colourProvider.Content2.Opacity(0.45f),
             });
 
             if (beatmapSetId <= 0)
-            {
-                AddInternal(new SpriteIcon
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Size = new Vector2(22),
-                    Icon = FontAwesome.Solid.LayerGroup,
-                    Colour = colourProvider.Content2.Opacity(0.45f),
-                });
                 return;
-            }
 
-            AddInternal(new DelayedLoadUnloadWrapper(() => new CoverSprite(beatmapSetId)
+            AddInternal(new DelayedLoadUnloadWrapper(() => new CoverSprite(beatmapSetId, loaded => HasLoadedTexture = loaded)
             {
                 RelativeSizeAxes = Axes.Both,
             }, 100)
@@ -350,25 +804,33 @@ namespace osu.Game.Overlays.BeatmapCollections
         private partial class CoverSprite : Sprite
         {
             private readonly long beatmapSetId;
+            private readonly Action<bool> onTextureResolved;
 
-            public CoverSprite(long beatmapSetId)
+            public CoverSprite(long beatmapSetId, Action<bool> onTextureResolved)
             {
                 this.beatmapSetId = beatmapSetId;
+                this.onTextureResolved = onTextureResolved;
                 FillMode = FillMode.Fill;
                 Anchor = Anchor.Centre;
                 Origin = Anchor.Centre;
+                AlwaysPresent = true;
             }
 
             [BackgroundDependencyLoader]
             private void load(LargeTextureStore textures)
             {
                 Texture = textures.Get($@"https://assets.ppy.sh/beatmaps/{beatmapSetId}/covers/card@2x.jpg");
+                onTextureResolved(Texture != null);
             }
 
             protected override void LoadComplete()
             {
                 base.LoadComplete();
-                this.FadeInFromZero(250, Easing.OutQuint);
+
+                if (Texture != null)
+                    this.FadeInFromZero(250, Easing.OutQuint);
+                else
+                    Alpha = 0;
             }
         }
     }

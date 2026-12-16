@@ -139,7 +139,11 @@ namespace osu.Game.Online.API
             {
                 // assume that any change from a failing state means that the previously set outage message is no longer valid.
                 if (val.NewValue != APIState.Failing)
+                {
                     userFacingOutageMessage.Value = null;
+                    failingReconnectAttempts = 0;
+                    failingRetryAfter = null;
+                }
             });
 
             thread.Start();
@@ -186,6 +190,9 @@ namespace osu.Game.Online.API
         /// </summary>
         private int failureCount;
 
+        private int failingReconnectAttempts;
+        private TimeSpan? failingRetryAfter;
+
         private readonly Stopwatch livenessStopwatch = new Stopwatch();
 
         /// <summary>
@@ -197,8 +204,13 @@ namespace osu.Game.Online.API
             {
                 if (state.Value == APIState.Failing)
                 {
-                    log.Add($@"{nameof(APIAccess)} is in a failing state, waiting a bit before we try again...");
-                    Thread.Sleep(5000);
+                    var retryDelay = APIRequestBackoff.ComputeDelay(++failingReconnectAttempts, failingRetryAfter);
+                    failingRetryAfter = null;
+
+                    log.Add($@"{nameof(APIAccess)} is in a failing state, waiting {retryDelay.TotalSeconds:0.#}s before we try again...");
+
+                    if (cancellationToken.Token.WaitHandle.WaitOne(retryDelay))
+                        break;
 
                     // if the liveness probe actively returns a failure state, there's no need to be retrying anything
                     if (!probeLiveness(out _))
@@ -461,6 +473,7 @@ namespace osu.Game.Online.API
 
                     if (!handleRequest(userReq))
                     {
+                        failingRetryAfter = userReq.RetryAfter;
                         state.Value = APIState.Failing;
                         return;
                     }

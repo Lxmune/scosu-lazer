@@ -15,6 +15,7 @@ using osu.Game.Database;
 using osu.Game.Extensions;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
@@ -37,6 +38,11 @@ namespace osu.Game.Online.Leaderboards
         private IDisposable? localScoreSubscription;
         private GetScoresRequest? inFlightOnlineRequest;
 
+        private Func<DateTimeOffset> clock = () => DateTimeOffset.UtcNow;
+        private readonly ScopedCooldownTracker<LeaderboardCooldownKey> cooldownTracker;
+        private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+        private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
+
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
@@ -46,11 +52,33 @@ namespace osu.Game.Online.Leaderboards
         [Resolved]
         private RulesetStore rulesets { get; set; } = null!;
 
+        public LeaderboardManager()
+        {
+            cooldownTracker = new ScopedCooldownTracker<LeaderboardCooldownKey>(() => clock());
+        }
+
+        internal Func<DateTimeOffset> TimeProvider
+        {
+            get => clock;
+            set => clock = value ?? (() => DateTimeOffset.UtcNow);
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            apiState.BindTo(api.State);
+            apiState.BindValueChanged(_ => cooldownTracker.Clear());
+
+            localUser.BindTo(api.LocalUser);
+            localUser.BindValueChanged(_ => cooldownTracker.Clear());
+        }
+
         /// <summary>
         /// Fetch leaderboard content with the new criteria specified in the background.
         /// On completion, <see cref="Scores"/> will be updated with the results from this call (unless a more recent call with a different criteria has completed).
         /// </summary>
-        public void FetchWithCriteria(LeaderboardCriteria newCriteria, bool forceRefresh = false)
+        public void FetchWithCriteria(LeaderboardCriteria newCriteria, bool forceRefresh = false, bool bypassCooldown = false)
         {
             if (!ThreadSafety.IsUpdateThread)
                 throw new InvalidOperationException(@$"{nameof(FetchWithCriteria)} must be called from the update thread.");
@@ -58,13 +86,12 @@ namespace osu.Game.Online.Leaderboards
             if (!forceRefresh && CurrentCriteria?.Equals(newCriteria) == true && scores.Value?.FailState == null)
                 return;
 
-            CurrentCriteria = newCriteria;
-            localScoreSubscription?.Dispose();
-            inFlightOnlineRequest?.Cancel();
-            scores.Value = null;
-
             if (newCriteria.Beatmap == null || newCriteria.Ruleset == null)
             {
+                CurrentCriteria = newCriteria;
+                localScoreSubscription?.Dispose();
+                inFlightOnlineRequest?.Cancel();
+                inFlightOnlineRequest = null;
                 scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NoneSelected);
                 return;
             }
@@ -73,6 +100,12 @@ namespace osu.Game.Online.Leaderboards
             {
                 case BeatmapLeaderboardScope.Local:
                 {
+                    CurrentCriteria = newCriteria;
+                    localScoreSubscription?.Dispose();
+                    inFlightOnlineRequest?.Cancel();
+                    inFlightOnlineRequest = null;
+                    scores.Value = null;
+
                     localScoreSubscription = realm.RegisterForNotifications(r =>
                         r.All<ScoreInfo>().Filter($"{nameof(ScoreInfo.BeatmapInfo)}.{nameof(BeatmapInfo.ID)} == $0"
                                                   + $" AND {nameof(ScoreInfo.BeatmapInfo)}.{nameof(BeatmapInfo.Hash)} == {nameof(ScoreInfo.BeatmapHash)}"
@@ -89,30 +122,50 @@ namespace osu.Game.Online.Leaderboards
 
                     if (!api.IsLoggedIn)
                     {
+                        CurrentCriteria = newCriteria;
+                        localScoreSubscription?.Dispose();
+                        inFlightOnlineRequest?.Cancel();
+                        inFlightOnlineRequest = null;
                         scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NotLoggedIn);
                         return;
                     }
 
                     if (!newCriteria.Ruleset.IsLegacyRuleset() && newCriteria.Ruleset.GetRelaxLeaderboardMod() == null)
                     {
+                        CurrentCriteria = newCriteria;
+                        localScoreSubscription?.Dispose();
+                        inFlightOnlineRequest?.Cancel();
+                        inFlightOnlineRequest = null;
                         scores.Value = LeaderboardScores.Failure(LeaderboardFailState.RulesetUnavailable);
                         return;
                     }
 
                     if (newCriteria.Beatmap.OnlineID <= 0 || newCriteria.Beatmap.Status <= BeatmapOnlineStatus.Pending)
                     {
+                        CurrentCriteria = newCriteria;
+                        localScoreSubscription?.Dispose();
+                        inFlightOnlineRequest?.Cancel();
+                        inFlightOnlineRequest = null;
                         scores.Value = LeaderboardScores.Failure(LeaderboardFailState.BeatmapUnavailable);
                         return;
                     }
 
                     if ((newCriteria.Scope.RequiresSupporter(newCriteria.ExactMods != null)) && !api.LocalUser.Value.IsSupporter)
                     {
+                        CurrentCriteria = newCriteria;
+                        localScoreSubscription?.Dispose();
+                        inFlightOnlineRequest?.Cancel();
+                        inFlightOnlineRequest = null;
                         scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NotSupporter);
                         return;
                     }
 
                     if (newCriteria.Scope == BeatmapLeaderboardScope.Team && api.LocalUser.Value.Team == null)
                     {
+                        CurrentCriteria = newCriteria;
+                        localScoreSubscription?.Dispose();
+                        inFlightOnlineRequest?.Cancel();
+                        inFlightOnlineRequest = null;
                         scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NoTeam);
                         return;
                     }
@@ -129,10 +182,41 @@ namespace osu.Game.Online.Leaderboards
                     }
 
                     var newRequest = new GetScoresRequest(newCriteria.Beatmap, newCriteria.Ruleset, newCriteria.Scope, requestMods);
+
+                    // Deduplicate identical in-flight requests instead of cancelling and re-sending them.
+                    if (inFlightOnlineRequest != null && inFlightOnlineRequest.Equals(newRequest))
+                    {
+                        CurrentCriteria = newCriteria;
+                        return;
+                    }
+
+                    CurrentCriteria = newCriteria;
+                    localScoreSubscription?.Dispose();
+                    inFlightOnlineRequest?.Cancel();
+                    inFlightOnlineRequest = null;
+
+                    var cooldownKey = new LeaderboardCooldownKey(
+                        api.SessionIdentifier,
+                        api.LocalUser.Value.Id,
+                        newCriteria.Beatmap.OnlineID,
+                        newCriteria.Ruleset.ShortName,
+                        newCriteria.Scope,
+                        buildModsKey(requestMods));
+
+                    if (!bypassCooldown && (api.State.Value == APIState.Failing || cooldownTracker.IsInCooldown(cooldownKey, out _)))
+                    {
+                        scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NetworkFailure);
+                        return;
+                    }
+
+                    scores.Value = null;
+
                     newRequest.Success += response =>
                     {
-                        if (inFlightOnlineRequest != null && !newRequest.Equals(inFlightOnlineRequest))
+                        if (!ReferenceEquals(newRequest, inFlightOnlineRequest))
                             return;
+
+                        cooldownTracker.RecordSuccess(cooldownKey);
 
                         var result = LeaderboardScores.Success
                         (
@@ -154,8 +238,22 @@ namespace osu.Game.Online.Leaderboards
                     newRequest.Failure += ex =>
                     {
                         Logger.Log($@"Failed to fetch leaderboards when displaying results: {ex}", LoggingTarget.Network);
+
+                        if (!ReferenceEquals(newRequest, inFlightOnlineRequest))
+                            return;
+
+                        inFlightOnlineRequest = null;
+
                         if (ex is not OperationCanceledException)
+                        {
+                            if (APIRequestBackoff.IsRateLimitOrUpstreamFailure(newRequest.ResponseStatusCode, ex))
+                            {
+                                var statusCode = APIRequestBackoff.ExtractStatusCode(newRequest.ResponseStatusCode, ex);
+                                cooldownTracker.RecordFailure(cooldownKey, statusCode, newRequest.RetryAfter);
+                            }
+
                             scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NetworkFailure);
+                        }
                     };
 
                     api.Queue(inFlightOnlineRequest = newRequest);
@@ -163,6 +261,22 @@ namespace osu.Game.Online.Leaderboards
                 }
             }
         }
+
+        private static string buildModsKey(IReadOnlyList<Mod>? mods)
+        {
+            if (mods == null || mods.Count == 0)
+                return string.Empty;
+
+            return string.Join(',', mods.Select(m => m.Acronym).OrderBy(a => a, StringComparer.Ordinal));
+        }
+
+        private readonly record struct LeaderboardCooldownKey(
+            Guid SessionId,
+            int UserId,
+            int BeatmapId,
+            string RulesetShortName,
+            BeatmapLeaderboardScope Scope,
+            string ModsKey);
 
         private void localScoresChanged(IRealmCollection<ScoreInfo> sender, ChangeSet? changes)
         {
@@ -204,6 +318,8 @@ namespace osu.Game.Online.Leaderboards
             base.Dispose(isDisposing);
 
             localScoreSubscription?.Dispose();
+            apiState.UnbindAll();
+            localUser.UnbindAll();
         }
     }
 
