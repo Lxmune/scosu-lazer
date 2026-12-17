@@ -257,6 +257,11 @@ namespace osu.Game.Screens.Select
             public InFlightLookup(GetBeatmapSetRequest request)
             {
                 Request = request;
+
+                // Every waiter may have given up (cancelled) before the request fails: its failure must not go unobserved then,
+                // which the runtime reports as an unhandled error. Waiters still awaiting get the exception as usual.
+                Completion.Task.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
             }
         }
 

@@ -82,7 +82,8 @@ namespace osu.Game.Tests.Visual.Multiplayer
             {
                 beatmaps.Import(TestResources.GetQuickTestBeatmapForImport()).WaitSafely();
 
-                importedSet = beatmaps.GetAllUsableBeatmapSets().First();
+                // scosu: the set just imported, not the first of the database: once a test deletes it, other sets can come first.
+                importedSet = beatmaps.GetAllUsableBeatmapSets().First(s => s.Metadata.Title == "RenatusQuick");
                 importedSet2 = beatmaps.Import(CreateBeatmap(new OsuRuleset().RulesetInfo).BeatmapInfo.BeatmapSet!)!.Value.Detach();
 
                 Realm.Write(r =>
@@ -629,7 +630,7 @@ namespace osu.Game.Tests.Visual.Multiplayer
             AddStep("restore beatmap", () =>
             {
                 beatmaps.Import(TestResources.GetQuickTestBeatmapForImport()).WaitSafely();
-                importedSet = beatmaps.GetAllUsableBeatmapSets().First();
+                importedSet = beatmaps.GetAllUsableBeatmapSets().First(s => s.Metadata.Title == "RenatusQuick");
             });
 
             AddUntilStep("play started", () => Stack.CurrentScreen is SpectatorScreen);

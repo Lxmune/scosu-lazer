@@ -33,11 +33,14 @@ namespace osu.Game.Scoring
         /// <param name="multiplier">The <see cref="ScoreMultiplier"/> of the play's mods.</param>
         /// <param name="stars">The beatmap's star rating with the play's mods, which only osu!mania's score uses.</param>
         /// <param name="judgementOrder">The order of the play's judgements (see <see cref="EncodeJudgement"/>), if known.</param>
+        /// <param name="maniaTable">For a play scored again and again as it goes on: the table that makes osu!mania's score quick to compute.</param>
+        /// <param name="orderTracker">For a play scored again and again as it goes on: its judgement order, kept as it goes (in place of <paramref name="judgementOrder"/>).</param>
         public static long Calculate(StableScoreAttributes attributes, int rulesetId, IReadOnlyDictionary<HitResult, int> statistics,
                                      IReadOnlyDictionary<HitResult, int> maximumStatistics, int maxCombo, double multiplier, double stars,
-                                     string? judgementOrder = null)
+                                     string? judgementOrder = null, ManiaScoreTable? maniaTable = null, JudgementOrderTracker? orderTracker = null)
         {
-            var play = new Play(statistics, maximumStatistics, maxCombo, parseOrder(judgementOrder, statistics, maxCombo));
+            double? comboValue = orderTracker != null ? orderTracker.ComboValue(statistics, maxCombo) : parseOrder(judgementOrder, statistics, maxCombo);
+            var play = new Play(statistics, maximumStatistics, maxCombo, comboValue);
 
             switch (rulesetId)
             {
@@ -51,7 +54,7 @@ namespace osu.Game.Scoring
                     return catchScore(attributes, play, multiplier);
 
                 case 3:
-                    return maniaScore(attributes, play, multiplier, stars);
+                    return maniaScore(attributes, play, multiplier, stars, maniaTable);
 
                 default:
                     return 0;
@@ -163,11 +166,23 @@ namespace osu.Game.Scoring
         /// The beatmap's notes are the most the play's statistics account for, and never more than the server knows of (it only knows them for beatmaps
         /// made for mania, not for converted ones).
         /// </remarks>
-        private static long maniaScore(StableScoreAttributes attributes, Play play, double multiplier, double stars)
+        private static long maniaScore(StableScoreAttributes attributes, Play play, double multiplier, double stars, ManiaScoreTable? table)
         {
-            long notes = Math.Max(mania_judgements.Sum(j => play.Maximum(j)), mania_judgements.Sum(j => play.Count(j)));
+            long maximum = 0;
+            long judged = 0;
+
+            foreach (var judgement in mania_judgements)
+            {
+                maximum += play.Maximum(judgement);
+                judged += play.Count(judgement);
+            }
+
+            long notes = Math.Max(maximum, judged);
             if (attributes.ObjectCount > 0)
                 notes = Math.Min(notes, attributes.ObjectCount);
+
+            if (table != null)
+                return table.Score(notes, play, multiplier, stars);
 
             return maniaScore(notes, mania_hits.Select(h => (play.Count(h.Result), h.Value)), multiplier, stars);
         }
@@ -186,18 +201,212 @@ namespace osu.Game.Scoring
                 for (long i = Math.Max(Math.Min(count, notes - position), 0); i > 0; i--)
                 {
                     if (position > 0)
-                    {
-                        double x = position / 1000.0;
-                        double weight = Math.Max(Math.Pow(x, 0.3), 0) + 2 / (Math.Pow(x, 3) + 1);
-                        // Truncated like the server's (and scosu-old's) cast.
-                        total += (long)(weight * (value * multiplier * difficulty) * 5);
-                    }
+                        total += maniaNoteScore(maniaWeight(position), value, multiplier, difficulty);
 
                     position++;
                 }
             }
 
             return Math.Clamp(total, 0, int.MaxValue);
+        }
+
+        /// <summary>
+        /// w(c) of the note at <paramref name="position"/> (see <see cref="maniaScore(StableScoreAttributes, Play, double, double, ManiaScoreTable)"/>).
+        /// </summary>
+        private static double maniaWeight(long position)
+        {
+            double x = position / 1000.0;
+            return Math.Max(Math.Pow(x, 0.3), 0) + 2 / (Math.Pow(x, 3) + 1);
+        }
+
+        /// <summary>
+        /// What one osu!mania note earns. <see cref="ManiaScoreTable"/> sums the very same values, so both give the same score.
+        /// </summary>
+        // Truncated like the server's (and scosu-old's) cast.
+        private static long maniaNoteScore(double weight, long value, double multiplier, double difficulty) => (long)(weight * (value * multiplier * difficulty) * 5);
+
+        /// <summary>
+        /// Makes osu!mania's score of a play in progress quick to compute: summing every note's points again on each judgement
+        /// costs more the longer the play (milliseconds a judgement, an hour into a marathon beatmap).
+        /// </summary>
+        /// <remarks>
+        /// Judgements are lined up best first, so each hit value covers one run of positions. The table holds, for each value,
+        /// the running total of what the notes up to each position earn with it (truncated note by note, as the server does):
+        /// a run then takes one subtraction, and the score is exactly the one summed note by note.
+        /// Positions are filled in as the play reaches them, and filled again if the star rating changes.
+        /// </remarks>
+        public sealed class ManiaScoreTable
+        {
+            /// <summary>
+            /// For each of <see cref="mania_hits"/>: element n is what the notes at positions 0 to n − 1 earn if all were judged so.
+            /// </summary>
+            private readonly long[][] totals = new long[mania_hits.Length][];
+
+            /// <summary>
+            /// How many elements of each of <see cref="totals"/> are filled in.
+            /// </summary>
+            private int filled;
+
+            private double multiplier;
+            private double stars;
+
+            internal long Score(long notes, Play play, double multiplier, double stars)
+            {
+                if (filled == 0 || !multiplier.Equals(this.multiplier) || !stars.Equals(this.stars))
+                {
+                    this.multiplier = multiplier;
+                    this.stars = stars;
+                    filled = 0;
+                }
+
+                long total = 0;
+                long position = 0;
+
+                for (int i = 0; i < mania_hits.Length; i++)
+                {
+                    long count = Math.Max(Math.Min(play.Count(mania_hits[i].Result), notes - position), 0);
+                    if (count == 0)
+                        continue;
+
+                    fillTo(position + count, notes);
+                    total += totals[i][position + count] - totals[i][position];
+                    position += count;
+                }
+
+                return Math.Clamp(total, 0, int.MaxValue);
+            }
+
+            /// <summary>
+            /// Fills the totals in up to element <paramref name="end"/>, making room for <paramref name="notes"/> notes at once.
+            /// </summary>
+            private void fillTo(long end, long notes)
+            {
+                if (end < filled)
+                    return;
+
+                if (totals[0] == null || totals[0].Length <= end)
+                {
+                    int length = (int)Math.Max(end + 1, notes + 1);
+
+                    for (int i = 0; i < totals.Length; i++)
+                        Array.Resize(ref totals[i], length);
+                }
+
+                double difficulty = 1 + stars / 100;
+
+                for (int n = filled; n <= end; n++)
+                {
+                    if (n == 0)
+                    {
+                        for (int i = 0; i < totals.Length; i++)
+                            totals[i][0] = 0;
+
+                        continue;
+                    }
+
+                    // The note at position n − 1 (the first one earns nothing).
+                    long position = n - 1;
+                    double weight = position > 0 ? maniaWeight(position) : 0;
+
+                    for (int i = 0; i < totals.Length; i++)
+                        totals[i][n] = totals[i][n - 1] + (position > 0 ? maniaNoteScore(weight, mania_hits[i].Value, multiplier, difficulty) : 0);
+                }
+
+                filled = (int)end + 1;
+            }
+        }
+
+        /// <summary>
+        /// Keeps a play's judgement order as the play goes on, so its score is quick to compute (osu!, osu!taiko and osu!catch):
+        /// reading the whole order again on each judgement costs more the longer the play (over half a millisecond a judgement,
+        /// and gigabytes of garbage over a marathon beatmap).
+        /// </summary>
+        /// <remarks>
+        /// It keeps what <see cref="parseOrder"/> checks and adds up (the count of each judgement, the longest run of combo, the combo value of
+        /// the runs so far, in the same order), so <see cref="Calculate"/> gives exactly the score of the order as a string.
+        /// </remarks>
+        public sealed class JudgementOrderTracker
+        {
+            /// <summary>
+            /// The judgements so far, as indices in <see cref="judgement_codes"/>.
+            /// </summary>
+            private readonly List<byte> judgements = new List<byte>();
+
+            /// <summary>
+            /// How many of each of <see cref="judgement_codes"/> there are.
+            /// </summary>
+            private readonly int[] counts = new int[judgement_codes.Length];
+
+            /// <summary>
+            /// Each run of combo that ended, in order: its length, the combo value of it and the runs before it, and the longest of them.
+            /// </summary>
+            private readonly List<(long Length, double ComboValue, long Longest)> endedRuns = new List<(long, double, long)>();
+
+            /// <summary>
+            /// The length of the run going on.
+            /// </summary>
+            private long currentRun;
+
+            /// <summary>
+            /// Adds the play's next judgement, one that changes the combo (see <see cref="EncodeJudgement"/>).
+            /// </summary>
+            public void Add(HitResult result)
+            {
+                int index = Array.FindIndex(judgement_codes, j => j.Result == result);
+                if (index < 0)
+                    throw new ArgumentException($@"{result} doesn't change the combo.", nameof(result));
+
+                judgements.Add((byte)index);
+                counts[index]++;
+
+                if (result.IncreasesCombo())
+                {
+                    currentRun++;
+                    return;
+                }
+
+                double before = endedRuns.Count > 0 ? endedRuns[^1].ComboValue : 0;
+                long longest = endedRuns.Count > 0 ? endedRuns[^1].Longest : 0;
+                endedRuns.Add((currentRun, before + runValue(currentRun), Math.Max(longest, currentRun)));
+                currentRun = 0;
+            }
+
+            /// <summary>
+            /// Takes the latest judgement back.
+            /// </summary>
+            public void RemoveLast()
+            {
+                int index = judgements[^1];
+                judgements.RemoveAt(judgements.Count - 1);
+                counts[index]--;
+
+                if (judgement_codes[index].Result.IncreasesCombo())
+                {
+                    currentRun--;
+                    return;
+                }
+
+                currentRun = endedRuns[^1].Length;
+                endedRuns.RemoveAt(endedRuns.Count - 1);
+            }
+
+            /// <summary>
+            /// What <see cref="parseOrder"/> gives for the order so far.
+            /// </summary>
+            internal double? ComboValue(IReadOnlyDictionary<HitResult, int> statistics, int maxCombo)
+            {
+                for (int i = 0; i < judgement_codes.Length; i++)
+                {
+                    if (counts[i] != Math.Max(statistics.GetValueOrDefault(judgement_codes[i].Result), 0))
+                        return null;
+                }
+
+                long longest = Math.Max(endedRuns.Count > 0 ? endedRuns[^1].Longest : 0, currentRun);
+                if (longest != maxCombo)
+                    return null;
+
+                return (endedRuns.Count > 0 ? endedRuns[^1].ComboValue : 0) + runValue(currentRun);
+            }
         }
 
         /// <summary>
@@ -354,9 +563,9 @@ namespace osu.Game.Scoring
         /// The share of a perfect play's combo bonus that the play earned: exact when the order of its judgements is known.
         /// </summary>
         private static double comboProgress(long mapMaxCombo, Play play, long comboHits, long breaks)
-            => play.Order == null
-                ? ComboProgress(mapMaxCombo, play.MaxCombo, comboHits, breaks)
-                : ExactComboProgress(mapMaxCombo, comboRuns(play.Order));
+            => play.ComboValue is double comboValue
+                ? exactComboProgress(mapMaxCombo, comboValue)
+                : ComboProgress(mapMaxCombo, play.MaxCombo, comboHits, breaks);
 
         /// <summary>
         /// The code of a judgement that changes the combo in the order sent to the server, or <c>null</c> for other judgements.
@@ -413,10 +622,10 @@ namespace osu.Game.Scoring
         public static bool IsValidOrder(string order, IReadOnlyDictionary<HitResult, int> statistics, int maxCombo) => parseOrder(order, statistics, maxCombo) != null;
 
         /// <summary>
-        /// The judgements of <paramref name="order"/>, or <c>null</c> unless it holds exactly the play's judgements
+        /// The combo value (see <see cref="comboValue"/>) of <paramref name="order"/>, or <c>null</c> unless it holds exactly the play's judgements
         /// that change the combo, with the play's max combo as its longest combo (as the server checks).
         /// </summary>
-        private static HitResult[]? parseOrder(string? order, IReadOnlyDictionary<HitResult, int> statistics, int maxCombo)
+        private static double? parseOrder(string? order, IReadOnlyDictionary<HitResult, int> statistics, int maxCombo)
         {
             if (order == null)
                 return null;
@@ -438,7 +647,8 @@ namespace osu.Game.Scoring
                     return null;
             }
 
-            return comboRuns(results).Max() == maxCombo ? results : null;
+            var runs = comboRuns(results);
+            return runs.Max() == maxCombo ? comboValue(runs) : null;
         }
 
         /// <summary>
@@ -505,13 +715,16 @@ namespace osu.Game.Scoring
         /// The share (0 to 1) of a perfect play's combo bonus earned by a play whose runs of combo are known.
         /// </summary>
         public static double ExactComboProgress(long mapMaxCombo, IEnumerable<long> runs)
-        {
-            if (mapMaxCombo <= 0)
-                return 1;
+            => mapMaxCombo <= 0 ? 1 : exactComboProgress(mapMaxCombo, comboValue(runs));
 
-            double earned = runs.Sum(run => runValue(run));
-            return Math.Clamp(earned / runValue(mapMaxCombo), 0, 1);
-        }
+        private static double exactComboProgress(long mapMaxCombo, double comboValue)
+            => mapMaxCombo <= 0 ? 1 : Math.Clamp(comboValue / runValue(mapMaxCombo), 0, 1);
+
+        /// <summary>
+        /// The combo bonus that runs of combo earn: the sum of their <see cref="runValue"/>, added up in order
+        /// (as <see cref="JudgementOrderTracker"/> does, so both give the same value to the last bit).
+        /// </summary>
+        private static double comboValue(IEnumerable<long> runs) => runs.Sum(run => runValue(run));
 
         /// <summary>
         /// The combo bonus of a run of <paramref name="length"/> hits: each hit's bonus grows with the combo (the sum of combo − 1 over the run),
@@ -529,8 +742,8 @@ namespace osu.Game.Scoring
         /// </summary>
         private static long round(double value) => (long)Math.Round(value, MidpointRounding.AwayFromZero);
 
-        private readonly record struct Play(IReadOnlyDictionary<HitResult, int> Statistics, IReadOnlyDictionary<HitResult, int> MaximumStatistics, long MaxCombo,
-                                            HitResult[]? Order)
+        internal readonly record struct Play(IReadOnlyDictionary<HitResult, int> Statistics, IReadOnlyDictionary<HitResult, int> MaximumStatistics, long MaxCombo,
+                                             double? ComboValue)
         {
             public long Count(HitResult result) => Math.Max(Statistics.GetValueOrDefault(result), 0);
 

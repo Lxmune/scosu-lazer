@@ -253,7 +253,7 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestDescribeActionErrorDistinguishesTemporaryFromPermanentAndStaysSafe()
         {
-            var inner = new Exception("internal");
+            var inner = new InvalidOperationException("internal");
 
             // Temporary upstream unavailability (502 / 503 / 504) must NOT claim beatmap not found.
             foreach (var status in new[] { HttpStatusCode.BadGateway, HttpStatusCode.ServiceUnavailable, HttpStatusCode.GatewayTimeout })

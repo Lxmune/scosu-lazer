@@ -2,7 +2,10 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
+using System.IO;
 using Newtonsoft.Json;
+using osu.Game.Replays.Legacy;
 
 namespace osu.Game.Online.Solo
 {
@@ -55,5 +58,39 @@ namespace osu.Game.Online.Solo
         /// </summary>
         [JsonProperty("attempts")]
         public int Attempts { get; set; }
+
+        /// <summary>
+        /// <paramref name="frames"/> as scosu's replay upload takes them (<c>{"frames":[[time,x,y,buttons],…]}</c>), for <see cref="ReplayJson"/>.
+        /// </summary>
+        /// <remarks>
+        /// Written value by value: an hour-long play has hundreds of thousands of frames, and building objects for them first
+        /// would allocate several times the replay's size just as the play ends.
+        /// </remarks>
+        public static string SerializeReplay(IEnumerable<LegacyReplayFrame> frames)
+        {
+            var text = new StringWriter();
+
+            using (var writer = new JsonTextWriter(text))
+            {
+                writer.WriteStartObject();
+                writer.WritePropertyName("frames");
+                writer.WriteStartArray();
+
+                foreach (var frame in frames)
+                {
+                    writer.WriteStartArray();
+                    writer.WriteValue(frame.Time);
+                    writer.WriteValue(frame.MouseX);
+                    writer.WriteValue(frame.MouseY);
+                    writer.WriteValue((int)frame.ButtonState);
+                    writer.WriteEndArray();
+                }
+
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+
+            return text.ToString();
+        }
     }
 }

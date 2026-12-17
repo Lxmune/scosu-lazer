@@ -26,7 +26,7 @@ namespace osu.Game.Tests.Online
     /// The scosu server's online beatmap collection API (<c>/api/v2</c>) and medal art.
     /// </summary>
     [TestFixture]
-    public class TestBeatmapCollectionContract
+    public partial class TestBeatmapCollectionContract
     {
         private const string summary_json = @"{
             ""id"": 42,
@@ -488,7 +488,7 @@ namespace osu.Game.Tests.Online
             }
         }
 
-        private sealed class LoopbackAPIProvider : DummyAPIAccess, IAPIProvider
+        private sealed partial class LoopbackAPIProvider : DummyAPIAccess, IAPIProvider
         {
             private readonly string token;
 

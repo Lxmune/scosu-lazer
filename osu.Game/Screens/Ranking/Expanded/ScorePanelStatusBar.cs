@@ -96,6 +96,10 @@ namespace osu.Game.Screens.Ranking.Expanded
             return new Pill(LocalisableString.Interpolate($@"#{rank.ToLocalisableString(@"N0")}"), first ? FontAwesome.Solid.Crown : null, colour, colour, tooltip, gained);
         }
 
+        private void showPlace(int? position) => placeContainer.Child = position is int rank
+            ? createPlace(rank, default)
+            : Empty();
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
@@ -103,9 +107,9 @@ namespace osu.Game.Screens.Ranking.Expanded
             // Other players' scores: their place on the leaderboard, as the contracted panel shows it.
             if (score.ScosuOutcome == null)
             {
-                ScorePosition.BindValueChanged(position => placeContainer.Child = position.NewValue is int rank
-                    ? createPlace(rank, default)
-                    : Empty(), true);
+                // Playlist results change positions from their fetching task, off the update thread.
+                ScorePosition.BindValueChanged(position => Schedule(() => showPlace(position.NewValue)));
+                showPlace(ScorePosition.Value);
             }
 
             // A play just set: once the score has counted up, like the rest of what it did.

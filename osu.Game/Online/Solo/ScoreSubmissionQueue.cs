@@ -75,10 +75,24 @@ namespace osu.Game.Online.Solo
         /// </summary>
         private readonly SemaphoreSlim processing = new SemaphoreSlim(1, 1);
 
+        /// <summary>
+        /// When each saved submission is due, without its score and replay: checking the queue reads nothing from disk,
+        /// so it costs nothing during a play however long the play and however large its saved replays. Guarded by <see cref="fileLock"/>.
+        /// </summary>
+        private readonly Dictionary<long, PendingScoreSubmission> schedules = new Dictionary<long, PendingScoreSubmission>();
+
         [BackgroundDependencyLoader]
         private void load()
         {
             pending = storage.GetStorageForDirectory(DIRECTORY);
+
+            var saved = GetPending();
+
+            lock (fileLock)
+            {
+                foreach (var submission in saved)
+                    schedules[submission.Token] = scheduleOf(submission);
+            }
         }
 
         protected override void LoadComplete()
@@ -124,7 +138,10 @@ namespace osu.Game.Online.Solo
             try
             {
                 lock (fileLock)
+                {
+                    schedules.Remove(token);
                     pending.Delete(fileName(token));
+                }
             }
             catch (Exception e)
             {
@@ -145,13 +162,9 @@ namespace osu.Game.Online.Solo
                 {
                     try
                     {
-                        using (var stream = pending.GetStream(file))
-                        using (var reader = new StreamReader(stream!))
-                        {
-                            var submission = JsonConvert.DeserializeObject<PendingScoreSubmission>(reader.ReadToEnd());
-                            if (submission != null)
-                                submissions.Add(submission);
-                        }
+                        var submission = read(file);
+                        if (submission != null)
+                            submissions.Add(submission);
                     }
                     catch (Exception e)
                     {
@@ -178,11 +191,7 @@ namespace osu.Game.Online.Solo
 
                 try
                 {
-                    PendingScoreSubmission? submission;
-
-                    using (var stream = pending.GetStream(file))
-                    using (var reader = new StreamReader(stream!))
-                        submission = JsonConvert.DeserializeObject<PendingScoreSubmission>(reader.ReadToEnd());
+                    var submission = read(file);
 
                     if (submission == null)
                         return;
@@ -210,26 +219,36 @@ namespace osu.Game.Online.Solo
 
             try
             {
-                foreach (var submission in GetPending())
+                List<PendingScoreSubmission> waiting;
+
+                lock (fileLock)
+                    waiting = schedules.Values.OrderBy(s => s.CreatedAt).ToList();
+
+                foreach (var schedule in waiting)
                 {
                     if (api.State.Value != APIState.Online)
                         return;
 
                     // Another player's play waits for their own login.
-                    if (submission.UserId != api.LocalUser.Value.OnlineID)
+                    if (schedule.UserId != api.LocalUser.Value.OnlineID)
                         continue;
 
                     var now = DateTimeOffset.Now;
 
-                    if (now - submission.CreatedAt > GIVE_UP_AFTER)
+                    if (now - schedule.CreatedAt > GIVE_UP_AFTER)
                     {
-                        Remove(submission.Token);
-                        notifyFailure(submission, "The play is too old to be submitted.");
+                        Remove(schedule.Token);
+                        notifyFailure(schedule, "The play is too old to be submitted.");
                         continue;
                     }
 
-                    bool due = now >= submission.NextAttemptAt || (retryNow && submission.Attempts > 0);
+                    bool due = now >= schedule.NextAttemptAt || (retryNow && schedule.Attempts > 0);
                     if (!due)
+                        continue;
+
+                    // Only a submission that is due is read whole.
+                    var submission = readDue(schedule.Token);
+                    if (submission == null)
                         continue;
 
                     if (!await attempt(submission).ConfigureAwait(false))
@@ -344,12 +363,66 @@ namespace osu.Game.Online.Solo
         private void notifyFailure(PendingScoreSubmission submission, string reason) =>
             Schedule(() => notifications?.Post(new ScoreSubmissionFailureNotification($"Play on {submission.BeatmapTitle} not submitted", reason)));
 
+        /// <summary>
+        /// Streams the submission to disk, rather than first making one string of it (with its replay, it can be large).
+        /// </summary>
         private void write(PendingScoreSubmission submission)
         {
             using (var stream = pending.CreateFileSafely(fileName(submission.Token)))
             using (var writer = new StreamWriter(stream))
-                writer.Write(JsonConvert.SerializeObject(submission));
+                JsonSerializer.CreateDefault().Serialize(writer, submission);
+
+            schedules[submission.Token] = scheduleOf(submission);
         }
+
+        /// <summary>
+        /// Reads a saved submission. Throws if it is unreadable.
+        /// </summary>
+        private PendingScoreSubmission? read(string file)
+        {
+            using (var stream = pending.GetStream(file))
+            using (var reader = new JsonTextReader(new StreamReader(stream!)))
+                return JsonSerializer.CreateDefault().Deserialize<PendingScoreSubmission>(reader);
+        }
+
+        /// <summary>
+        /// Reads a submission that is due, unless the player screen dropped it meanwhile. One that is unreadable is removed.
+        /// </summary>
+        private PendingScoreSubmission? readDue(long token)
+        {
+            lock (fileLock)
+            {
+                string file = fileName(token);
+
+                try
+                {
+                    if (pending.Exists(file) && read(file) is PendingScoreSubmission submission)
+                        return submission;
+                }
+                catch (Exception e)
+                {
+                    Logger.Error(e, $"Saved score submission {file} is unreadable and was removed");
+                    pending.Delete(file);
+                }
+
+                schedules.Remove(token);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The parts of <paramref name="submission"/> that say when it is due, and for whom.
+        /// </summary>
+        private static PendingScoreSubmission scheduleOf(PendingScoreSubmission submission) => new PendingScoreSubmission
+        {
+            Token = submission.Token,
+            UserId = submission.UserId,
+            BeatmapId = submission.BeatmapId,
+            BeatmapTitle = submission.BeatmapTitle,
+            CreatedAt = submission.CreatedAt,
+            NextAttemptAt = submission.NextAttemptAt,
+            Attempts = submission.Attempts,
+        };
 
         private static string fileName(long token) => $@"{token}.json";
     }

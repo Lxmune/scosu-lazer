@@ -27,11 +27,24 @@ namespace osu.Game.Screens.Play
         /// </summary>
         public readonly BindableLong TotalScore = new BindableLong();
 
+        private const int mania_ruleset_id = 3;
+
         private readonly ScoreProcessor scoreProcessor;
         private readonly int rulesetId;
         private readonly double multiplier;
 
         private readonly StringBuilder judgementOrder = new StringBuilder();
+
+        /// <summary>
+        /// Keeps osu!mania's score quick to compute however long the play (see <see cref="StableScoreCalculator.ManiaScoreTable"/>).
+        /// </summary>
+        private readonly StableScoreCalculator.ManiaScoreTable? maniaTable;
+
+        /// <summary>
+        /// Keeps the score of the other rulesets quick to compute however long the play (see <see cref="StableScoreCalculator.JudgementOrderTracker"/>).
+        /// osu!mania's score doesn't depend on the order.
+        /// </summary>
+        private readonly StableScoreCalculator.JudgementOrderTracker? orderTracker;
 
         private StableScoreAttributes? attributes;
         private double stars;
@@ -42,6 +55,11 @@ namespace osu.Game.Screens.Play
             this.scoreProcessor = scoreProcessor;
             rulesetId = ruleset.RulesetInfo.OnlineID;
             multiplier = StableScoreCalculator.ScoreMultiplier(ruleset, difficulty, mods);
+
+            if (rulesetId == mania_ruleset_id)
+                maniaTable = new StableScoreCalculator.ManiaScoreTable();
+            else
+                orderTracker = new StableScoreCalculator.JudgementOrderTracker();
 
             // Judgements are followed below, once the order includes them.
             scoreProcessor.TotalScore.BindValueChanged(_ =>
@@ -61,7 +79,10 @@ namespace osu.Game.Screens.Play
         private void onNewJudgement(JudgementResult result)
         {
             if (countsTowardsScore(result) && StableScoreCalculator.EncodeJudgement(result.Type) is char code)
+            {
                 judgementOrder.Append(code);
+                orderTracker?.Add(result.Type);
+            }
 
             // Misses can change the stable score without changing the play's own.
             update();
@@ -71,7 +92,10 @@ namespace osu.Game.Screens.Play
         {
             // Judgements are reverted latest first.
             if (countsTowardsScore(result) && StableScoreCalculator.EncodeJudgement(result.Type) != null)
+            {
                 judgementOrder.Length--;
+                orderTracker?.RemoveLast();
+            }
 
             update();
         }
@@ -147,7 +171,9 @@ namespace osu.Game.Screens.Play
             TotalScore.Value = attributes == null
                 ? scoreProcessor.TotalScore.Value
                 : StableScoreCalculator.Calculate(attributes, rulesetId, scoreProcessor.Statistics, scoreProcessor.MaximumStatistics, scoreProcessor.HighestCombo.Value, multiplier,
-                    stars, judgementOrder.ToString());
+                    // The order isn't copied and read again on every judgement: that would cost more the longer the play
+                    // (the trackers keep what the score needs as it goes; the order is still kept for submission).
+                    stars, null, maniaTable, orderTracker);
         }
     }
 }

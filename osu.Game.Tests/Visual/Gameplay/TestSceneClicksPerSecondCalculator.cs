@@ -81,6 +81,39 @@ namespace osu.Game.Tests.Visual.Gameplay
             checkClicksPerSecondValue(6);
         }
 
+        /// <summary>
+        /// scosu: presses while a replay is rewound (the clock's rate is negative) are discarded as they are rewound past, as before the count stopped early.
+        /// </summary>
+        [Test]
+        public void TestInputsDuringRewindDiscarded()
+        {
+            seek(1000);
+            AddStep("add inputs in past", () => addInputs(new double[] { 0, 100, 200, 300, 400, 500, 600, 700, 800, 900 }));
+            checkClicksPerSecondValue(10);
+
+            AddStep("rewind", () => manualGameplayClock.Rate = -1);
+            AddStep("press at 900", () => pressAt(900));
+            AddStep("press at 850", () => pressAt(850));
+            AddStep("press at 820", () => pressAt(820));
+
+            // A seek forward: the first frame going forward is already past the presses that were rewound past.
+            AddStep("play forward to 1000", () =>
+            {
+                manualGameplayClock.Rate = 1;
+                seekClockImmediately(1000);
+            });
+            // 0 to 800, and the press at 820: the ones at 850 and 900 were rewound past.
+            checkClicksPerSecondValue(10);
+            seek(1500);
+            checkClicksPerSecondValue(5);
+        }
+
+        private void pressAt(double time)
+        {
+            seekClockImmediately(time);
+            controller.AddInputTimestamp();
+        }
+
         private void checkClicksPerSecondValue(int i) => AddAssert("clicks/s is correct", () => controller.Value, () => Is.EqualTo(i));
 
         private void seekClockImmediately(double time) => manualGameplayClock.CurrentTime = time;
@@ -104,7 +137,7 @@ namespace osu.Game.Tests.Visual.Gameplay
         {
             public double CurrentTime { get; set; }
 
-            public double Rate => 1;
+            public double Rate { get; set; } = 1;
 
             public bool IsRunning => true;
 

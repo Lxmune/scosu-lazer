@@ -8,7 +8,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
-using Newtonsoft.Json;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
@@ -419,16 +418,13 @@ namespace osu.Game.Screens.Play
         {
             try
             {
-                var frames = score.Replay.Frames
-                                  .OfType<IConvertibleReplayFrame>()
-                                  .Select(f => f.ToLegacy(GameplayState.Beatmap))
-                                  .Select(f => new object[] { f.Time, f.MouseX, f.MouseY, (int)f.ButtonState })
-                                  .ToList();
+                var frames = score.Replay.Frames.OfType<IConvertibleReplayFrame>();
+                int count = frames.Count();
 
-                if (frames.Count == 0 || frames.Count > max_replay_frames)
+                if (count == 0 || count > max_replay_frames)
                     return null;
 
-                return JsonConvert.SerializeObject(new { frames });
+                return PendingScoreSubmission.SerializeReplay(frames.Select(f => f.ToLegacy(GameplayState.Beatmap)));
             }
             catch (Exception e)
             {

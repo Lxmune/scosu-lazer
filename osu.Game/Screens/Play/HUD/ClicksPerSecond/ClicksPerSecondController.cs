@@ -35,6 +35,7 @@ namespace osu.Game.Screens.Play.HUD.ClicksPerSecond
 
             double latestValidTime = clock.CurrentTime;
             double earliestTimeValid = latestValidTime - 1000 * gameplayClock.GetTrueGameplayRate();
+            bool rewinding = earliestTimeValid > latestValidTime;
 
             int count = 0;
 
@@ -47,8 +48,17 @@ namespace osu.Game.Screens.Play.HUD.ClicksPerSecond
                     continue;
                 }
 
-                if (timestamps[i] >= earliestTimeValid)
-                    count++;
+                if (timestamps[i] < earliestTimeValid)
+                {
+                    // scosu: the ones before are older still, so stop here rather than go through the whole play every frame.
+                    // Not while rewinding (the window is then ahead of the current time): every future timestamp has to go.
+                    if (rewinding)
+                        continue;
+
+                    break;
+                }
+
+                count++;
             }
 
             Value = count;

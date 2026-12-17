@@ -51,10 +51,10 @@ namespace osu.Game.Tests.Visual.Online
         [Test]
         public void TestRelaxLeaderboardIsNamed()
         {
-            // scosu: "osurx" is shown as the ruleset selector names it.
+            // scosu: "osurx" is shown as the ruleset selector names it ("standard (RX)").
             // The text flow splits words into separate sprites.
             AddUntilStep("relax rank shown", () => this.ChildrenOfType<DrawableRecentActivity>().Any(activity =>
-                string.Concat(activity.ChildrenOfType<SpriteText>().Select(t => t.Text.ToString())).Replace(" ", "").Contains("(osu!(RX))")));
+                string.Concat(activity.ChildrenOfType<SpriteText>().Select(t => t.Text.ToString())).Replace(" ", "").Contains("(standard(RX))")));
         }
 
         private IEnumerable<APIRecentActivity> createDummyActivities()

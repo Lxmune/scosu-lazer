@@ -262,8 +262,9 @@ namespace osu.Game.Tests.Visual.Menus
             AddUntilStep("accuracy shown", () => shows("98.45%"));
             AddUntilStep("country rank shown", () => shows("#12"));
             AddUntilStep("medals shown", () => shows("Latest:"));
-            AddUntilStep("best play shown", () => shows("Best Song") && shows("346pp"));
-            AddUntilStep("recent plays shown", () => tileShows<HubRecentTile>("Best Song") && tileShows<HubRecentTile>("98.76%") && tileShows<HubRecentTile>("346pp"));
+            // On servers that rank by stable score, plays show their score rather than their pp.
+            AddUntilStep("best play shown", () => shows("Best Song") && shows("1,234,567"));
+            AddUntilStep("recent plays shown", () => tileShows<HubRecentTile>("Best Song") && tileShows<HubRecentTile>("98.76%") && tileShows<HubRecentTile>("1.2M"));
 
             AddUntilStep("bar shows today", () => barShows("+4,812,330") && barShows("PlayerY"));
             AddUntilStep("bar shows event and friends", () => barShows("Advent Rush 2026") && barShows("starts in") && barShows("1 of 2 online"));

@@ -7,6 +7,7 @@ using NUnit.Framework;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Online.API;
@@ -25,6 +26,8 @@ namespace osu.Game.Tests.Visual.SongSelect
         [Test]
         public void TestLeaderboardScoresBlockBackgroundPreview()
         {
+            // scosu: song select opens on the global leaderboard (OsuSetting.BeatmapDetailTab); these scores are local ones.
+            AddStep("show local leaderboard", () => Config.SetValue(OsuSetting.BeatmapDetailTab, BeatmapDetailTab.Local));
             LoadSongSelect();
             ImportBeatmapForRuleset(0);
 
@@ -209,6 +212,8 @@ namespace osu.Game.Tests.Visual.SongSelect
         [Test]
         public void TestLeaderboardWedgeEmptySpaceBlocksBackgroundPreview()
         {
+            // scosu: song select opens on the global leaderboard (OsuSetting.BeatmapDetailTab); these scores are local ones.
+            AddStep("show local leaderboard", () => Config.SetValue(OsuSetting.BeatmapDetailTab, BeatmapDetailTab.Local));
             LoadSongSelect();
             ImportBeatmapForRuleset(0);
 

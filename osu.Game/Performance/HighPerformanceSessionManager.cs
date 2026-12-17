@@ -34,7 +34,9 @@ namespace osu.Game.Performance
             Logger.Log("Starting high performance session");
 
             originalGCMode = GCSettings.LatencyMode;
-            GCSettings.LatencyMode = GCLatencyMode.LowLatency;
+            // scosu: SustainedLowLatency rather than LowLatency, which never collects gen 2 unless memory runs low:
+            // over an hour-long play, garbage then piles up until a blocking full collection (a freeze) or an out of memory crash.
+            GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
 
             // Without doing this, the new GC mode won't kick in until the next GC, which could be at a more noticeable point in time.
             GC.Collect(0);
@@ -50,7 +52,7 @@ namespace osu.Game.Performance
 
             Logger.Log("Ending high performance session");
 
-            if (GCSettings.LatencyMode == GCLatencyMode.LowLatency)
+            if (GCSettings.LatencyMode == GCLatencyMode.SustainedLowLatency)
                 GCSettings.LatencyMode = originalGCMode;
 
             // No GC.Collect() as we were already collecting at a higher frequency in the old mode.

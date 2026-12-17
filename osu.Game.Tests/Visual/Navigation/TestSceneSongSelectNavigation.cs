@@ -166,6 +166,8 @@ namespace osu.Game.Tests.Visual.Navigation
             AddUntilStep("wait for selection", () => !Game.Beatmap.IsDefault);
 
             AddStep("open mod select", () => InputManager.Key(Key.F1));
+            // scosu: mod select opens with its search box unfocused (OsuSetting.ModSelectTextSearchStartsActive), Tab focuses it.
+            AddStep("focus search", () => InputManager.Key(Key.Tab));
             AddStep("search magnetised", () => this.ChildrenOfType<ModSelectOverlay>().Single().SearchTerm = "MG");
             AddStep("select", () => InputManager.Key(Key.Enter));
 
