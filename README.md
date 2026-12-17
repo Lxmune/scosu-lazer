@@ -5,9 +5,16 @@ tasks and community.
 
 ## Playing
 
-Download the latest release from [scosu.net](https://scosu.net), log in or register from the game, and play.
+[Download scosu-lazer for Windows, macOS or Linux](https://scosu.net/download). The client connects to scosu
+automatically. [Create a scosu account](https://scosu.net/register) or register in the game. Your official
+osu! account stays separate.
+
+See [Getting started](https://scosu.net/wiki/en/Getting_started) for installation help and the
+[FAQ](https://scosu.net/wiki/en/FAQ) for troubleshooting. The [scoring guide](https://scosu.net/wiki/en/Scoring)
+explains how improving your best play changes your ranked score.
 
 Questions, bug reports and server status: join the [Discord](https://discord.gg/zXvV8Mm8JY).
+Lead developer: [Lxmune on X](https://x.com/Lxmune).
 
 ## Licence
 
