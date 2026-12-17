@@ -58,6 +58,49 @@ namespace osu.Game.Tests.Database
             }
         }
 
+        /// <summary>
+        /// Released scosu 2026.1204.1 only opens schema 52. Whatever state the shared library was in,
+        /// the file scosu leaves behind must be stored at schema 52 exactly.
+        /// </summary>
+        [TestCase(null)]
+        [TestCase("shared.realm")]
+        [TestCase("shared_newer_version.realm")]
+        public void TestStoredDatabaseIsSchema52(string? officialSchema53File)
+        {
+            RunTestWithRealm((unused, storage) =>
+            {
+                if (officialSchema53File != null)
+                {
+                    var original = new RealmConfiguration(storage.GetFullPath(officialSchema53File)) { SchemaVersion = 52 };
+                    using (var realm = Realm.GetInstance(original))
+                        populate(realm);
+                    using (Realm.GetInstance(createNewerConfiguration(original)))
+                    {
+                    }
+
+                    Assert.That(storedSchemaVersion(storage.GetFullPath(officialSchema53File)), Is.EqualTo(53));
+                }
+
+                using (var client = new RealmAccess(storage, filename))
+                    client.Write(r => r.Add(new BeatmapCollection("Written by scosu")));
+
+                Assert.That(storedSchemaVersion(storage.GetFullPath(filename)), Is.EqualTo(52),
+                    "client.realm must stay at schema 52 so released scosu 2026.1204.1 can open it.");
+            });
+        }
+
+        /// <summary>
+        /// Reads the schema version recorded in the file, independent of the version the client requests.
+        /// Dynamic Realms skip the version check, so this opens a typed, read-only view at version 0.
+        /// </summary>
+        private static ulong storedSchemaVersion(string path)
+        {
+            var e = Assert.Throws<RealmException>(() => Realm.GetInstance(new RealmConfiguration(path) { SchemaVersion = 0, IsReadOnly = true, Schema = new[] { typeof(BeatmapCollection) } }).Dispose());
+            var match = System.Text.RegularExpressions.Regex.Match(e!.Message, @"last set version (\d+)");
+            Assert.That(match.Success, Is.True, e.Message);
+            return ulong.Parse(match.Groups[1].Value);
+        }
+
         [Test]
         public void TestSchema52RoundTrip()
         {

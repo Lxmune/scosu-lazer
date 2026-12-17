@@ -135,10 +135,6 @@ namespace osu.Game.Overlays.BeatmapCollections
         }
 
         /// <summary>
-        /// A rounded map artwork thumbnail: the local background when the map is installed (<paramref name="local"/>),
-        /// otherwise its online cover.
-        /// </summary>
-        /// <summary>
         /// The installed difficulty with this online id, to show its own background, or null.
         /// </summary>
         internal static BeatmapInfo? FindLocal(RealmAccess? realm, long onlineId)
@@ -158,6 +154,10 @@ namespace osu.Game.Overlays.BeatmapCollections
             }
         }
 
+        /// <summary>
+        /// A rounded map artwork thumbnail: the local background when the map is installed (<paramref name="local"/>),
+        /// otherwise its online cover.
+        /// </summary>
         internal static Drawable CreateCover(APIBeatmapCollectionBeatmap map, float width, float height, IBeatmapInfo? local = null)
         {
             Drawable art;

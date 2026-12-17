@@ -12,4 +12,6 @@ run_realm_tests() {
 }
 
 run_realm_tests 'FullyQualifiedName=osu.Game.Tests.Database.RealmCompatibilityTests.TestMatchesOfficialRealmSchema' "$@"
-run_realm_tests '(FullyQualifiedName~osu.Game.Tests.Database.RealmCompatibilityTests&FullyQualifiedName!~TestMatchesOfficialRealmSchema)|FullyQualifiedName~osu.Game.Tests.Database.GeneralUsageTests.TestDatabaseAccessFailurePreservesExistingRealm' --no-build
+# Released scosu 2026.1204.1 only opens schema 52: fail the build if client.realm is stored at any other version.
+run_realm_tests 'FullyQualifiedName~osu.Game.Tests.Database.RealmCompatibilityTests.TestStoredDatabaseIsSchema52' --no-build
+run_realm_tests '(FullyQualifiedName~osu.Game.Tests.Database.RealmCompatibilityTests&FullyQualifiedName!~TestMatchesOfficialRealmSchema&FullyQualifiedName!~TestStoredDatabaseIsSchema52)|FullyQualifiedName~osu.Game.Tests.Database.GeneralUsageTests.TestDatabaseAccessFailurePreservesExistingRealm' --no-build
