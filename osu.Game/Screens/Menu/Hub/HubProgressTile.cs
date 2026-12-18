@@ -34,7 +34,9 @@ namespace osu.Game.Screens.Menu.Hub
 
         private const float play_height = 32;
         private const float play_spacing = 4;
-        private bool expanded;
+        private HubScrollContainer? recentList;
+        private FillFlowContainer? recentRows;
+        private GridContainer? profileStats;
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -46,16 +48,6 @@ namespace osu.Game.Screens.Menu.Hub
         {
             this.profile = profile;
             Eyebrow.Text = MenuHubStrings.PersonalProgress.ToUpper();
-        }
-
-        internal void SetExpanded(bool value)
-        {
-            if (expanded == value)
-                return;
-
-            expanded = value;
-            if (IsLoaded)
-                refresh();
         }
 
         protected override void LoadComplete()
@@ -70,6 +62,10 @@ namespace osu.Game.Screens.Menu.Hub
 
         private void refresh()
         {
+            recentList = null;
+            recentRows = null;
+            profileStats = null;
+
             if (!api.IsLoggedIn || apiState.Value != APIState.Online || (profile.User.Value == null && profile.Recent.Value == null))
             {
                 ShowPlaceholder(FontAwesome.Solid.History, api.IsLoggedIn ? MenuHubStrings.ProfileUnavailable : MenuHubStrings.LogInForProfile);
@@ -82,21 +78,19 @@ namespace osu.Game.Screens.Menu.Hub
 
             if (profile.Recent.Value is { Count: > 0 } recent)
             {
-                int visibleCount = Math.Min(recent.Count, expanded ? 3 : 2);
-                var plays = new FillFlowContainer
+                recentRows = new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Right = recent.Count > visibleCount ? 8 : 0 },
                     Spacing = new Vector2(0, play_spacing),
                     ChildrenEnumerable = recent.Select(recentPlay),
                 };
-                Body.Add(new HubScrollContainer
+                Body.Add(recentList = new HubScrollContainer
                 {
                     RelativeSizeAxes = Axes.X,
-                    Height = visibleCount * play_height + (visibleCount - 1) * play_spacing,
-                    Child = plays,
+                    Height = play_height,
+                    Child = recentRows,
                 });
             }
             else
@@ -113,7 +107,7 @@ namespace osu.Game.Screens.Menu.Hub
                 Margin = new MarginPadding { Top = 4 },
                 Colour = ScosuMenuStyle.OUTLINE,
             });
-            Body.Add(new GridContainer
+            Body.Add(profileStats = new GridContainer
             {
                 RelativeSizeAxes = Axes.X,
                 Height = 28,
@@ -128,6 +122,23 @@ namespace osu.Game.Screens.Menu.Hub
                     },
                 },
             });
+        }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            if (recentList == null || recentRows == null)
+                return;
+
+            float top = Body.ToSpaceOfOtherDrawable(Vector2.Zero, this).Y;
+            float footerHeight = profileStats != null ? profileStats.Height + 5 + 2 * Body.Spacing.Y : 0;
+            float available = DrawHeight - top - footerHeight - 12;
+            int capacity = Math.Max(1, (int)((available + play_spacing) / (play_height + play_spacing)));
+            int visibleCount = Math.Min(recentRows.Count, capacity);
+
+            recentList.Height = visibleCount * (play_height + play_spacing) - play_spacing;
+            recentRows.Padding = new MarginPadding { Right = recentRows.Count > visibleCount ? 14 : 0 };
         }
 
         private Drawable recentPlay(SoloScoreInfo score)

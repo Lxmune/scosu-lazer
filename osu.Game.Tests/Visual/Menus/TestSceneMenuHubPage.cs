@@ -358,7 +358,7 @@ namespace osu.Game.Tests.Visual.Menus
                 eventAvailable = false;
                 eventProvider.Refresh();
             });
-            AddUntilStep("progress replaces the event", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.72f));
+            AddUntilStep("progress gets a wider column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.46f).Within(0.0001f));
             AddAssert("event slot collapsed", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.Zero);
         }
 
@@ -386,6 +386,10 @@ namespace osu.Game.Tests.Visual.Menus
                         score.TriggerSuccess(new APIScoreSummary { Week = new APIScoreSummary.Period { RankedScore = 123_456 } });
                         return true;
 
+                    case GetUserScoresRequest scores:
+                        scores.TriggerSuccess(Enumerable.Range(1, 10).Select(id => new SoloScoreInfo { BeatmapID = id }).ToList());
+                        return true;
+
                     case GetUserRequest user:
                         user.TriggerSuccess(new APIUser
                         {
@@ -400,7 +404,11 @@ namespace osu.Game.Tests.Visual.Menus
 
             createPage();
 
-            AddUntilStep("progress fills the event space", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.72f));
+            AddUntilStep("progress gets a wider column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.46f).Within(0.0001f));
+            AddUntilStep("tall progress column fits more than three rows", () =>
+                this.ChildrenOfType<HubProgressTile>().Single().ChildrenOfType<HubScrollContainer>().SingleOrDefault()?.DrawHeight,
+                () => Is.GreaterThan(104));
+            AddAssert("daily challenge is beside progress", () => this.ChildrenOfType<HubDailyTile>().Single().Parent!.Y, () => Is.Zero);
             AddAssert("empty cards collapse", () =>
                 this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha == 0
                 && this.ChildrenOfType<HubReportTile>().Single().Parent!.Alpha == 0

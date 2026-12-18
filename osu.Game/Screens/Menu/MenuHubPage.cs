@@ -27,9 +27,11 @@ namespace osu.Game.Screens.Menu
 
         private const float cell_gap = 8;
         private const float main_row_height = 168;
-        private const float expanded_row_height = 194;
         private const float daily_row_height = 150;
         private const float community_row_height = 154;
+        private const float compact_online_height = 116;
+        private const float compact_supporter_height = 154;
+        private const float min_column_height = main_row_height + compact_online_height + compact_supporter_height;
 
         /// <summary>
         /// Called when the daily challenge tile is clicked, with the challenge's room.
@@ -44,14 +46,19 @@ namespace osu.Game.Screens.Menu
         private readonly Container panel;
         private readonly HubScrollContainer scroll;
         private readonly Container gridHolder;
-        private readonly (HubTile tile, Container cell)[] primary;
-        private readonly (HubTile tile, Container cell)[] activity;
+        private readonly Container scoreCell;
+        private readonly Container progressCell;
+        private readonly Container eventCell;
+        private readonly Container dailyCell;
+        private readonly Container onlineCell;
+        private readonly Container tasksCell;
+        private readonly Container supporterCell;
         private readonly (HubTile tile, Container cell)[] community;
         private readonly HubOnlineTile online;
         private readonly HubFriendsTile friends;
-        private readonly HubProgressTile progress;
         private readonly HubEventTile eventTile;
         private bool layoutDirty = true;
+        private float lastViewHeight;
         private readonly HubDailyTile dailyTile;
         private readonly HubNewsTile newsTile;
         private readonly HubTasksTile tasksTile;
@@ -69,7 +76,7 @@ namespace osu.Game.Screens.Menu
             friends = new HubFriendsTile();
             online = new HubOnlineTile();
             newsTile = new HubNewsTile();
-            progress = new HubProgressTile(profile);
+            var progress = new HubProgressTile(profile);
             eventTile = new HubEventTile();
             supporterTile = new HubSupporterTile();
             tasksTile = new HubTasksTile { TasksChanged = tasks => supporterTile.SetTasks(tasks) };
@@ -80,9 +87,14 @@ namespace osu.Game.Screens.Menu
                 Padding = new MarginPadding(-cell_gap / 2),
             };
 
-            primary = new HubTile[] { new HubScoreTile(profile), progress, eventTile }.Select(addCell).ToArray();
-            activity = new HubTile[] { dailyTile, online, tasksTile, supporterTile }.Select(addCell).ToArray();
-            community = new HubTile[] { friends, new HubReportTile(), newsTile }.Select(addCell).ToArray();
+            scoreCell = addCell(new HubScoreTile(profile));
+            progressCell = addCell(progress);
+            eventCell = addCell(eventTile);
+            dailyCell = addCell(dailyTile);
+            onlineCell = addCell(online);
+            tasksCell = addCell(tasksTile);
+            supporterCell = addCell(supporterTile);
+            community = new HubTile[] { friends, new HubReportTile(), newsTile }.Select(tile => (tile, addCell(tile))).ToArray();
 
             InternalChildren = new Drawable[]
             {
@@ -111,7 +123,7 @@ namespace osu.Game.Screens.Menu
         }
 
         // Keep collapsed tiles updating so their data can arrive while their row has no height.
-        private (HubTile, Container) addCell(HubTile tile)
+        private Container addCell(HubTile tile)
         {
             var cell = new HubCell
             {
@@ -125,7 +137,7 @@ namespace osu.Game.Screens.Menu
             };
 
             gridHolder.Add(cell);
-            return (tile, cell);
+            return cell;
         }
 
         protected override void LoadComplete()
@@ -142,38 +154,62 @@ namespace osu.Game.Screens.Menu
         {
             base.Update();
 
-            if (!layoutDirty)
+            bool showEvent = eventTile.HasContent.Value;
+            if (!layoutDirty && (showEvent || lastViewHeight == scroll.DrawHeight))
                 return;
 
             layoutDirty = false;
-            bool showEvent = eventTile.HasContent.Value;
-            float topHeight = showEvent ? main_row_height : expanded_row_height;
-            progress.SetExpanded(!showEvent);
-
-            if (showEvent)
-                placeRow(primary, 0, topHeight, new[] { 0.28f, 0.39f, 0.33f });
-            else
-            {
-                collapse(primary[2].cell);
-                placeRow(primary[..2], 0, topHeight, new[] { 0.28f, 0.72f });
-            }
+            lastViewHeight = scroll.DrawHeight;
 
             online.ShowFriendsShortcut(!friends.HasContent.Value);
-            placeRow(activity, topHeight, daily_row_height, new[] { 0.25f, 0.23f, 0.29f, 0.23f });
-
             foreach (var (tile, cell) in community)
             {
                 if (!tile.HasContent.Value)
                     collapse(cell);
             }
 
-            gridHolder.Height = topHeight + daily_row_height;
-            var visible = community.Where(c => c.tile.HasContent.Value).ToArray();
-            if (visible.Length == 0)
-                return;
+            var visible = community.Where(c => c.tile.HasContent.Value).Select(c => c.cell).ToArray();
+            float communityHeight = visible.Length > 0 ? community_row_height : 0;
 
-            placeRow(visible, gridHolder.Height, community_row_height, Enumerable.Repeat(1f / visible.Length, visible.Length).ToArray());
-            gridHolder.Height += community_row_height;
+            if (showEvent)
+            {
+                placeRow(new[] { scoreCell, progressCell, eventCell }, 0, main_row_height, new[] { 0.28f, 0.39f, 0.33f });
+                placeRow(new[] { dailyCell, onlineCell, tasksCell, supporterCell }, main_row_height, daily_row_height,
+                    new[] { 0.25f, 0.23f, 0.29f, 0.23f });
+                gridHolder.Height = main_row_height + daily_row_height;
+            }
+            else
+            {
+                collapse(eventCell);
+                float height = Math.Max(lastViewHeight - communityHeight, min_column_height);
+                placeColumnsWithoutEvent(height);
+                gridHolder.Height = height;
+            }
+
+            if (visible.Length > 0)
+            {
+                placeRow(visible, gridHolder.Height, communityHeight, Enumerable.Repeat(1f / visible.Length, visible.Length).ToArray());
+                gridHolder.Height += communityHeight;
+            }
+        }
+
+        // Let the recent plays and beatmap showcase use the height freed up by the event.
+        private void placeColumnsWithoutEvent(float height)
+        {
+            const float sideWidth = 0.27f;
+            float extra = height - min_column_height;
+            float scoreHeight = main_row_height + extra * 0.25f;
+            float onlineHeight = compact_online_height + extra * 0.5f;
+            float challengeHeight = height - daily_row_height;
+
+            place(scoreCell, 0, 0, sideWidth, scoreHeight);
+            place(onlineCell, 0, scoreHeight, sideWidth, onlineHeight);
+            place(supporterCell, 0, scoreHeight + onlineHeight, sideWidth, height - scoreHeight - onlineHeight);
+
+            place(progressCell, sideWidth, 0, 1 - 2 * sideWidth, height);
+
+            place(dailyCell, 1 - sideWidth, 0, sideWidth, challengeHeight);
+            place(tasksCell, 1 - sideWidth, challengeHeight, sideWidth, daily_row_height);
         }
 
         private static void collapse(Container cell)
@@ -182,17 +218,21 @@ namespace osu.Game.Screens.Menu
             cell.Position = Vector2.Zero;
         }
 
-        private static void placeRow((HubTile tile, Container cell)[] cards, float y, float height, float[] widths)
+        private static void placeRow(Container[] cards, float y, float height, float[] widths)
         {
             float x = 0;
             for (int i = 0; i < cards.Length; i++)
             {
-                var cell = cards[i].cell;
-                cell.Position = new Vector2(x, y);
-                cell.Size = new Vector2(widths[i], height);
-                cell.Alpha = 1;
+                place(cards[i], x, y, widths[i], height);
                 x += widths[i];
             }
+        }
+
+        private static void place(Container cell, float x, float y, float width, float height)
+        {
+            cell.Position = new Vector2(x, y);
+            cell.Size = new Vector2(width, height);
+            cell.Alpha = 1;
         }
 
         protected override void PopIn()
