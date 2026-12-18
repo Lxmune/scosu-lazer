@@ -3,14 +3,21 @@
 
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Game.Configuration;
+using osu.Game.Database;
+using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
 using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Menu.Hub;
+using osu.Game.Screens.Ranking;
+using osu.Game.Screens.Select;
+using osu.Game.Tests.Resources;
 using osuTK;
 using osuTK.Input;
 
@@ -142,6 +149,34 @@ namespace osu.Game.Tests.Visual.Menus
             AddAssert("hub closed with the band", () => hub().State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddAssert("band undocked with it", () => dock().State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddAssert("bar hidden with the band", () => bar().State.Value, () => Is.EqualTo(Visibility.Hidden));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestOpenHubPlay(bool retry)
+        {
+            SoloScoreInfo play = null!;
+
+            AddStep("import online beatmap", () =>
+            {
+                var importedSet = Game.BeatmapManager.Import(new ImportTask(TestResources.GetTestBeatmapForImport())).GetResultSafely();
+                var beatmap = importedSet!.Value.Beatmaps.First(b => b.OnlineID > 0);
+                play = SoloScoreInfo.ForSubmission(TestResources.CreateTestScoreInfo(beatmap));
+                play.User = API.LocalUser.Value;
+                play.BeatmapID = beatmap.OnlineID;
+                play.RulesetID = beatmap.Ruleset.OnlineID;
+                play.Mods = new[] { new APIMod { Acronym = @"HD" } };
+                Game.LocalConfig.SetValue(OsuSetting.UseResultsV2, false);
+            });
+
+            AddStep("open recent play", () => Game.OpenHubPlay(play, retry));
+            AddUntilStep("destination opened", () => retry
+                ? Game.ScreenStack.CurrentScreen is SoloSongSelect { IsLoaded: true }
+                : Game.ScreenStack.CurrentScreen is SoloResultsScreen { IsLoaded: true });
+            AddAssert("exact difficulty selected", () => Game.Beatmap.Value.BeatmapInfo.OnlineID, () => Is.EqualTo(play.BeatmapID));
+
+            if (retry)
+                AddAssert("mods restored", () => Game.SelectedMods.Value.Select(mod => mod.Acronym).Contains(@"HD"));
         }
 
         [Test]

@@ -16,8 +16,8 @@ using osu.Game.Online.API.Requests.Responses;
 namespace osu.Game.Screens.Menu.Hub
 {
     /// <summary>
-    /// scosu: today's daily tasks, each with its progress, and how many are done, with the supporter hearts they earn (see
-    /// <see cref="SupporterHeartsRow"/>). Opens the Daily tasks page on the website (where one task a day can be swapped). Plays complete
+    /// scosu: today's daily tasks, each with its progress, and how many are done (the supporter hearts they earn have their own tile,
+    /// <see cref="HubSupporterTile"/>). Opens the Daily tasks page on the website (where one task a day can be swapped). Plays complete
     /// the tasks on the server, so it asks again whenever the hub opens.
     /// </summary>
     public partial class HubTasksTile : HubTile
@@ -33,13 +33,16 @@ namespace osu.Game.Screens.Menu.Hub
         [Resolved]
         private OsuGame? game { get; set; }
 
+        /// <summary>
+        /// Called with today's tasks whenever they arrive, and with none once they are gone.
+        /// </summary>
+        public Action<APIDailyTasks?>? TasksChanged;
+
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
 
         private GetDailyTasksRequest? request;
-        private GetSupporterStatusRequest? supporterRequest;
         private DateTimeOffset? lastFetch;
         private APIDailyTasks? lastTasks;
-        private APISupporterStatus? lastSupporter;
 
         public HubTasksTile()
         {
@@ -63,9 +66,6 @@ namespace osu.Game.Screens.Menu.Hub
                 {
                     request?.Cancel();
                     request = null;
-                    supporterRequest?.Cancel();
-                    supporterRequest = null;
-                    lastSupporter = null;
                     showPlaceholder(api.IsLoggedIn ? ScosuDailyStrings.TasksUnavailable : ScosuDailyStrings.LogInForTasks);
                 }
             }), true);
@@ -94,7 +94,6 @@ namespace osu.Game.Screens.Menu.Hub
                 lastFetch = DateTimeOffset.Now;
                 lastTasks = tasks;
                 display(tasks);
-                fetchSupporter();
             });
             req.Failure += _ => Schedule(() =>
             {
@@ -108,39 +107,10 @@ namespace osu.Game.Screens.Menu.Hub
             api.Queue(req);
         }
 
-        /// <summary>
-        /// The supporter hearts, shown under the tasks once they arrive (the tile works without them).
-        /// </summary>
-        private void fetchSupporter()
-        {
-            if (supporterRequest != null)
-                return;
-
-            var req = supporterRequest = new GetSupporterStatusRequest();
-
-            req.Success += status => Schedule(() =>
-            {
-                if (req != supporterRequest)
-                    return;
-
-                supporterRequest = null;
-                lastSupporter = status;
-
-                if (lastTasks != null)
-                    display(lastTasks);
-            });
-            req.Failure += _ => Schedule(() =>
-            {
-                if (req == supporterRequest)
-                    supporterRequest = null;
-            });
-
-            api.Queue(req);
-        }
-
         private void showPlaceholder(LocalisableString text)
         {
             lastTasks = null;
+            TasksChanged?.Invoke(null);
             TooltipText = default;
             ShowPlaceholder(FontAwesome.Solid.CheckSquare, text);
         }
@@ -165,13 +135,11 @@ namespace osu.Game.Screens.Menu.Hub
             foreach (var task in tasks.Tasks)
                 Body.Add(new DailyTaskRow(task));
 
-            if (lastSupporter != null)
-                Body.Add(new SupporterHeartsRow(lastSupporter) { Margin = new MarginPadding { Top = 6 } });
+            TasksChanged?.Invoke(tasks);
 
             SetFoot(null, default);
             SetAction(() => game?.OpenUrlExternally($@"{api.Endpoints.WebsiteUrl}/daily-tasks"));
 
-            // (The supporter hearts have their own tooltip.)
             TooltipText = tasks.DayComplete
                 ? LocalisableString.Interpolate($@"{ScosuDailyStrings.DayCounts} · {ScosuDailyStrings.DayStreak(tasks.Streaks.Daily)}")
                 : ScosuDailyStrings.DayStreak(tasks.Streaks.Daily);
@@ -180,7 +148,6 @@ namespace osu.Game.Screens.Menu.Hub
         protected override void Dispose(bool isDisposing)
         {
             request?.Cancel();
-            supporterRequest?.Cancel();
             base.Dispose(isDisposing);
         }
     }

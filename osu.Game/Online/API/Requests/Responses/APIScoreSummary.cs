@@ -30,6 +30,27 @@ namespace osu.Game.Online.API.Requests.Responses
         [JsonProperty("next")]
         public NextRank? Next { get; set; }
 
+        [JsonProperty("total_score_history")]
+        public TotalScoreHistory? History { get; set; }
+
+        public class TotalScoreHistory
+        {
+            [JsonProperty("total_score")]
+            public long TotalScore { get; set; }
+
+            [JsonProperty("daily")]
+            public List<DailyTotal> Daily { get; set; } = new List<DailyTotal>();
+        }
+
+        public class DailyTotal
+        {
+            [JsonProperty("day")]
+            public DateTime Day { get; set; }
+
+            [JsonProperty("score")]
+            public long Score { get; set; }
+        }
+
         public class Period
         {
             /// <summary>

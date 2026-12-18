@@ -2,15 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using osu.Framework.Allocation;
-using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
-using osu.Game.Online;
-using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Rooms;
 using osu.Game.Screens.Menu.Hub;
 using osuTK;
@@ -18,9 +12,8 @@ using osuTK;
 namespace osu.Game.Screens.Menu
 {
     /// <summary>
-    /// scosu: the main menu's hub, its second screen: "On scosu now" and a grid of tiles (your score, the event, the daily challenge,
-    /// friends, the weekly report, news, then your profile's plays, accuracy, country rank, medals, best and recent plays, and
-    /// today's daily tasks).
+    /// scosu: the main menu's second screen, showing social activity, personal progress and events above
+    /// the daily challenge, daily tasks, supporter hearts and news.
     /// The menu scrolls down to it (the band, the logo and the corner cards leave at the top while it comes in from below),
     /// and back up (see MainMenu.setHub()).
     /// </summary>
@@ -39,7 +32,7 @@ namespace osu.Game.Screens.Menu
         private const float cell_gap = 12;
 
         private const int columns = 6;
-        private const int rows = 4;
+        private const int rows = 3;
 
         /// <summary>
         /// Called when the daily challenge tile is clicked, with the challenge's room.
@@ -56,115 +49,45 @@ namespace osu.Game.Screens.Menu
         private readonly Container gridHolder;
         private readonly HubTile[] tiles;
         private readonly HubDailyTile dailyTile;
-        private readonly HubEventTile eventTile;
-        private readonly IBindable<IReadOnlyList<APIWeeklyReport>?> reports = new Bindable<IReadOnlyList<APIWeeklyReport>?>();
-        private readonly Dictionary<HubTile, Container> cells = new Dictionary<HubTile, Container>();
-        private readonly (HubTile tile, int column, int row, int columns, int rows)[] withEvent;
-        private readonly (HubTile tile, int column, int row, int columns, int rows)[] withEventNoReport;
-        private readonly (HubTile tile, int column, int row, int columns, int rows)[] withoutEvent;
-        private readonly (HubTile tile, int column, int row, int columns, int rows)[] withoutEventNoReport;
-        private readonly IBindable<APIScosuEvent?> currentEvent = new Bindable<APIScosuEvent?>();
-
-        [Resolved]
-        private ScosuEventProvider? eventProvider { get; set; }
-
-        [Resolved]
-        private WeeklyReportProvider? reportProvider { get; set; }
         private readonly HubNewsTile newsTile;
         private readonly HubTasksTile tasksTile;
+        private readonly HubSupporterTile supporterTile;
         private readonly HubProfileProvider profile;
 
         public MenuHubPage()
         {
             RelativeSizeAxes = Axes.Both;
 
-            profile = new HubProfileProvider();
+            profile = new HubProfileProvider(State);
 
             dailyTile = new HubDailyTile { OnDailyChallenge = room => OnDailyChallenge?.Invoke(room) };
 
-            eventTile = new HubEventTile();
+            var eventTile = new HubEventTile();
 
             var score = new HubScoreTile(profile);
             var friends = new HubFriendsTile();
+            var online = new HubOnlineTile();
             var report = new HubReportTile();
             newsTile = new HubNewsTile();
-            var plays = new HubPlaysTile(profile);
-            var accuracy = new HubAccuracyTile(profile);
-            var country = new HubCountryTile(profile);
-            var medals = new HubMedalsTile(profile);
-            var best = new HubBestTile(profile);
-            var recent = new HubRecentTile(profile);
-            tasksTile = new HubTasksTile();
+            var progress = new HubProgressTile(profile);
+            supporterTile = new HubSupporterTile();
+            tasksTile = new HubTasksTile { TasksChanged = tasks => supporterTile.SetTasks(tasks) };
 
-            // Six columns by four rows, all on the page unless the window is too small for them.
-            // With an event, its tile takes a 2×2 block in the middle of the first two rows.
-            withEvent = new (HubTile, int, int, int, int)[]
+            // Keep the main tiles in place when an event ends or a new report arrives.
+            var layout = new (HubTile tile, int column, int row, int width)[]
             {
-                (score, 0, 0, 3, 1),
-                (eventTile, 3, 0, 2, 2),
-                (dailyTile, 5, 0, 1, 1),
-                (friends, 0, 1, 1, 1),
-                (report, 1, 1, 2, 1),
-                (newsTile, 5, 1, 1, 1),
-                (plays, 0, 2, 2, 1),
-                (accuracy, 2, 2, 2, 1),
-                (country, 4, 2, 1, 1),
-                (medals, 5, 2, 1, 1),
-                (best, 0, 3, 2, 1),
-                (recent, 2, 3, 2, 1),
-                (tasksTile, 4, 3, 2, 1),
+                (friends, 0, 0, 2),
+                (score, 2, 0, 2),
+                (eventTile, 4, 0, 2),
+                (online, 0, 1, 2),
+                (progress, 2, 1, 2),
+                (report, 4, 1, 2),
+                (dailyTile, 0, 2, 2),
+                (tasksTile, 2, 2, 2),
+                (supporterTile, 4, 2, 1),
+                (newsTile, 5, 2, 1),
             };
-
-            // Without one, its tile is gone and the others close up: the plays get wider, and the recent plays most of the last row.
-            withoutEvent = new (HubTile, int, int, int, int)[]
-            {
-                (score, 0, 0, 3, 1),
-                (dailyTile, 3, 0, 1, 1),
-                (newsTile, 4, 0, 2, 1),
-                (friends, 0, 1, 1, 1),
-                (report, 1, 1, 2, 1),
-                (plays, 3, 1, 3, 1),
-                (accuracy, 0, 2, 2, 1),
-                (country, 2, 2, 1, 1),
-                (medals, 3, 2, 1, 1),
-                (best, 4, 2, 2, 1),
-                (recent, 0, 3, 4, 1),
-                (tasksTile, 4, 3, 2, 1),
-            };
-
-            // Without a weekly report, its tile is left out too (an empty tile only takes room), and its neighbours widen.
-            withEventNoReport = new (HubTile, int, int, int, int)[]
-            {
-                (score, 0, 0, 3, 1),
-                (eventTile, 3, 0, 2, 2),
-                (dailyTile, 5, 0, 1, 1),
-                (friends, 0, 1, 1, 1),
-                (newsTile, 1, 1, 2, 1),
-                (medals, 5, 1, 1, 1),
-                (plays, 0, 2, 2, 1),
-                (accuracy, 2, 2, 2, 1),
-                (country, 4, 2, 2, 1),
-                (best, 0, 3, 2, 1),
-                (recent, 2, 3, 2, 1),
-                (tasksTile, 4, 3, 2, 1),
-            };
-
-            withoutEventNoReport = new (HubTile, int, int, int, int)[]
-            {
-                (score, 0, 0, 3, 1),
-                (dailyTile, 3, 0, 1, 1),
-                (newsTile, 4, 0, 2, 1),
-                (friends, 0, 1, 2, 1),
-                (plays, 2, 1, 4, 1),
-                (accuracy, 0, 2, 2, 1),
-                (country, 2, 2, 1, 1),
-                (medals, 3, 2, 1, 1),
-                (best, 4, 2, 2, 1),
-                (recent, 0, 3, 4, 1),
-                (tasksTile, 4, 3, 2, 1),
-            };
-
-            tiles = withEvent.Select(l => l.tile).ToArray();
+            tiles = new HubTile[layout.Length];
 
             gridHolder = new Container
             {
@@ -172,22 +95,20 @@ namespace osu.Game.Screens.Menu
                 Padding = new MarginPadding(-cell_gap / 2),
             };
 
-            foreach (var tile in tiles)
+            for (int i = 0; i < layout.Length; i++)
             {
-                var cell = new Container
+                var (tile, column, row, width) = layout[i];
+                tiles[i] = tile;
+                gridHolder.Add(new Container
                 {
                     RelativeSizeAxes = Axes.Both,
                     RelativePositionAxes = Axes.Both,
+                    Position = new Vector2((float)column / columns, (float)row / rows),
+                    Size = new Vector2((float)width / columns, 1f / rows),
                     Padding = new MarginPadding(cell_gap / 2),
                     Child = tile,
-                };
-
-                cells[tile] = cell;
-                gridHolder.Add(cell);
+                });
             }
-
-            // Laid out without the event and the report until they are known.
-            applyLayout(false);
 
             InternalChildren = new Drawable[]
             {
@@ -215,56 +136,6 @@ namespace osu.Game.Screens.Menu
             };
         }
 
-        protected override void LoadComplete()
-        {
-            base.LoadComplete();
-
-            if (eventProvider != null)
-                currentEvent.BindTo(eventProvider.Event);
-
-            // Asked of the providers, not the tiles: a tile left out isn't updated, so it couldn't say it has something again.
-            if (reportProvider != null)
-                reports.BindTo(reportProvider.Reports);
-
-            currentEvent.BindValueChanged(_ => applyLayout(true));
-            reports.BindValueChanged(_ => applyLayout(true));
-            applyLayout(false);
-        }
-
-        /// <summary>
-        /// Places the tiles for whether there is an event and a weekly report: they glide to their new places when either
-        /// changes while the hub is open.
-        /// </summary>
-        private void applyLayout(bool animate)
-        {
-            bool hasEvent = currentEvent.Value != null;
-            // The report tile shows the latest report when there is no new one, so any report will do.
-            bool hasReport = reports.Value?.Count > 0;
-
-            var layout = hasEvent
-                ? hasReport ? withEvent : withEventNoReport
-                : hasReport ? withoutEvent : withoutEventNoReport;
-            double duration = animate && State.Value == Visibility.Visible ? 500 : 0;
-
-            foreach (var (tile, cell) in cells)
-            {
-                int index = Array.FindIndex(layout, l => l.tile == tile);
-
-                if (index < 0)
-                {
-                    // Out of the layout: hidden, so it takes no input either.
-                    cell.FadeOut(duration / 2, Easing.OutQuint);
-                    continue;
-                }
-
-                var l = layout[index];
-
-                cell.FadeIn(duration, Easing.OutQuint);
-                cell.MoveTo(new Vector2((float)l.column / columns, (float)l.row / rows), duration, Easing.OutQuint);
-                cell.ResizeTo(new Vector2((float)l.columns / columns, (float)l.rows / rows), duration, Easing.OutQuint);
-            }
-        }
-
         protected override void Update()
         {
             base.Update();
@@ -281,6 +152,7 @@ namespace osu.Game.Screens.Menu
             scroll.ScrollToStart(false);
             newsTile.RefreshIfStale();
             tasksTile.RefreshIfStale();
+            supporterTile.RefreshIfStale();
             profile.RefreshIfStale();
 
             // The tiles settle in with the page, a touch after one another (all within ~0.4s).

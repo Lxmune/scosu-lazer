@@ -133,6 +133,51 @@ namespace osu.Game.Screens.Menu.Hub
         public static LocalisableString EventEndsIn(string name, string time) => new TranslatableString(getKey(@"event_ends_in"), @"{0} ends in {1}", name, time);
 
         /// <summary>
+        /// "Online now"
+        /// </summary>
+        public static LocalisableString OnlineNow => new TranslatableString(getKey(@"online_now"), @"Online now");
+
+        /// <summary>
+        /// "{0} online"
+        /// </summary>
+        public static LocalisableString OnlineCount(string count) => new TranslatableString(getKey(@"online_count"), @"{0} online", count);
+
+        /// <summary>
+        /// "Log in to see who's online"
+        /// </summary>
+        public static LocalisableString LogInForOnline => new TranslatableString(getKey(@"log_in_for_online"), @"Log in to see who's online");
+
+        /// <summary>
+        /// "Can't see who's online right now"
+        /// </summary>
+        public static LocalisableString OnlineUnavailable => new TranslatableString(getKey(@"online_unavailable"), @"Can't see who's online right now");
+
+        /// <summary>
+        /// "You"
+        /// </summary>
+        public static LocalisableString OnlineYou => new TranslatableString(getKey(@"online_you"), @"You");
+
+        /// <summary>
+        /// "Online"
+        /// </summary>
+        public static LocalisableString OnlineIdle => new TranslatableString(getKey(@"online_idle"), @"Online");
+
+        /// <summary>
+        /// "Friend"
+        /// </summary>
+        public static LocalisableString OnlineFriend => new TranslatableString(getKey(@"online_friend"), @"Friend");
+
+        /// <summary>
+        /// "Log in to see your supporter hearts"
+        /// </summary>
+        public static LocalisableString LogInForSupporter => new TranslatableString(getKey(@"log_in_for_supporter"), @"Log in to see your supporter hearts");
+
+        /// <summary>
+        /// "Supporter hearts aren't available right now"
+        /// </summary>
+        public static LocalisableString SupporterUnavailable => new TranslatableString(getKey(@"supporter_unavailable"), @"Supporter hearts aren't available right now");
+
+        /// <summary>
         /// "On scosu now"
         /// </summary>
         public static LocalisableString OnScosuNow => new TranslatableString(getKey(@"on_scosu_now"), @"On scosu now");
@@ -281,6 +326,96 @@ namespace osu.Game.Screens.Menu.Hub
         /// "avg. grade"
         /// </summary>
         public static LocalisableString AverageGrade => new TranslatableString(getKey(@"average_grade"), @"avg. grade");
+
+        /// <summary>
+        /// "Total score"
+        /// </summary>
+        public static LocalisableString TotalScore => new TranslatableString(getKey(@"total_score"), @"Total score");
+
+        /// <summary>
+        /// "{0} days"
+        /// </summary>
+        public static LocalisableString ScoreHistoryDays(int days) => new TranslatableString(getKey(@"score_history_days"), @"{0} days", days);
+
+        /// <summary>
+        /// "{0} UTC · +{1}"
+        /// </summary>
+        public static LocalisableString ScoreHistoryPoint(string date, string score) => new TranslatableString(getKey(@"score_history_point"), @"{0} UTC · +{1}", date, score);
+
+        /// <summary>
+        /// "Browse online players"
+        /// </summary>
+        public static LocalisableString BrowseOnline => new TranslatableString(getKey(@"browse_online"), @"Browse online players");
+
+        /// <summary>
+        /// "Join"
+        /// </summary>
+        public static LocalisableString Join => new TranslatableString(getKey(@"join"), @"Join");
+
+        /// <summary>
+        /// "Personal progress"
+        /// </summary>
+        public static LocalisableString PersonalProgress => new TranslatableString(getKey(@"personal_progress"), @"Personal progress");
+
+        /// <summary>
+        /// "Personal best"
+        /// </summary>
+        public static LocalisableString PersonalBest => new TranslatableString(getKey(@"personal_best"), @"Personal best");
+
+        /// <summary>
+        /// "Result"
+        /// </summary>
+        public static LocalisableString Result => new TranslatableString(getKey(@"result"), @"Result");
+
+        /// <summary>
+        /// "Retry"
+        /// </summary>
+        public static LocalisableString Retry => new TranslatableString(getKey(@"retry"), @"Retry");
+
+        /// <summary>
+        /// "{0} misses"
+        /// </summary>
+        public static LocalisableString Misses(int count) => new TranslatableString(getKey(@"misses"), @"{0} misses", count);
+
+        /// <summary>
+        /// "{0} / {1} objectives complete"
+        /// </summary>
+        public static LocalisableString EventProgress(int completed, int total) => new TranslatableString(getKey(@"event_progress"), @"{0} / {1} objectives complete", completed, total);
+
+        /// <summary>
+        /// "Continue event"
+        /// </summary>
+        public static LocalisableString ContinueEvent => new TranslatableString(getKey(@"continue_event"), @"Continue event");
+
+        /// <summary>
+        /// "Event details"
+        /// </summary>
+        public static LocalisableString EventDetails => new TranslatableString(getKey(@"event_details"), @"Event details");
+
+        /// <summary>
+        /// "View results"
+        /// </summary>
+        public static LocalisableString EventResults => new TranslatableString(getKey(@"event_results"), @"View results");
+
+        /// <summary>
+        /// "Standings"
+        /// </summary>
+        public static LocalisableString Standings => new TranslatableString(getKey(@"standings"), @"Standings");
+
+        /// <summary>
+        /// "Read weekly report"
+        /// </summary>
+        public static LocalisableString ReadWeeklyReport => new TranslatableString(getKey(@"read_weekly_report"), @"Read weekly report");
+
+        /// <summary>
+        /// "Personal bests"
+        /// </summary>
+        public static LocalisableString PersonalBests => new TranslatableString(getKey(@"personal_bests"), @"Personal bests");
+
+        /// <summary>
+        /// "Rank places · {0}"
+        /// </summary>
+        public static LocalisableString ReportRankPlaces(string mode) => new TranslatableString(getKey(@"report_rank_places"), @"Rank places · {0}", mode);
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

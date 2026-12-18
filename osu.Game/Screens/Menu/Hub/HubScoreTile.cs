@@ -1,33 +1,26 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Colour;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
-using osu.Game.Graphics.UserInterface;
-using osu.Game.Online.API.Requests;
-using osu.Game.Rulesets;
-using System;
-using System.Linq;
 using osu.Framework.Localisation;
-using osu.Game.Localisation;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
-using osu.Game.Graphics.Sprites;
 using osuTK;
 using osuTK.Graphics;
-using osu.Framework.Extensions.Color4Extensions;
 
 namespace osu.Game.Screens.Menu.Hub
 {
-    /// <summary>
-    /// The ranked score gained today and this week, the global rank and what it takes to pass the next player. Opens the local user's profile.
-    /// </summary>
     public partial class HubScoreTile : HubTile
     {
         [Resolved]
@@ -40,14 +33,19 @@ namespace osu.Game.Screens.Menu.Hub
         private OsuGame? game { get; set; }
 
         private readonly HubProfileProvider profile;
-
         private readonly IBindable<APIScoreSummary?> summary = new Bindable<APIScoreSummary?>();
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+
+        private int days = 7;
+
+        private OsuSpriteText? totalText;
+        private OsuSpriteText? gainText;
+        private Drawable? rangeControls;
 
         public HubScoreTile(HubProfileProvider profile)
         {
             this.profile = profile;
-            Eyebrow.Text = MenuHubStrings.ScoreGained.ToUpper();
+            Eyebrow.Text = MenuHubStrings.TotalScore.ToUpper();
         }
 
         protected override void LoadComplete()
@@ -57,7 +55,6 @@ namespace osu.Game.Screens.Menu.Hub
             if (provider != null)
                 summary.BindTo(provider.Summary);
 
-            // The API's state changes on its own thread.
             apiState.BindTo(api.State);
             apiState.BindValueChanged(_ => Schedule(refresh));
             summary.BindValueChanged(_ => refresh(), true);
@@ -72,67 +69,139 @@ namespace osu.Game.Screens.Menu.Hub
 
         private void refresh()
         {
-            if (summary.Value is not APIScoreSummary s)
+            totalText = null;
+            gainText = null;
+            rangeControls = null;
+
+            var history = summary.Value?.History;
+            long? total = history?.TotalScore ?? profile.User.Value?.Statistics.TotalScore;
+
+            if (!api.IsLoggedIn || apiState.Value != APIState.Online || total == null)
             {
                 ShowPlaceholder(FontAwesome.Solid.ChartLine, api.IsLoggedIn ? MenuHubStrings.ScoreUnavailable : MenuHubStrings.LogInForScore);
                 return;
             }
 
             ShowContent();
-            showGraph();
-            Body.Add(new FillFlowContainer
+            SetBackground(new Box { RelativeSizeAxes = Axes.Both, Colour = ScosuMenuStyle.VIOLET.Opacity(0.07f) }, 0);
+            SetAction(() => game?.ShowUser(api.LocalUser.Value));
+
+            Body.Add(totalText = new OsuSpriteText
             {
-                AutoSizeAxes = Axes.Both,
-                Direction = FillDirection.Horizontal,
-                Spacing = new Vector2(36, 0),
+                Text = total.Value.ToString(@"N0"),
+                Font = ScosuMenuStyle.Display(34),
+            });
+
+            if (history?.Daily is not { Count: > 0 } daily)
+                return;
+
+            var window = daily.TakeLast(days).ToArray();
+            long gain = window.Sum(day => day.Score);
+
+            Body.Add(new Container
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 23,
                 Children = new Drawable[]
                 {
-                    stat($@"+{s.Today.RankedScore:N0}", LocalisableString.Interpolate($@"{ScoreSummaryStrings.Today} · {ScoreSummaryStrings.PlayCount(s.Today.PlayCount.ToLocalisableString(@"N0"))}"), Color4.White),
-                    stat(s.Rank is int rank ? $@"#{rank:N0}" : @"-", MenuHubStrings.GlobalRank, Color4.White),
-                    stat($@"+{ScosuMenuFormatting.CompactScore(s.Week.RankedScore)}", LocalisableString.Interpolate($@"{ScoreSummaryStrings.ThisWeek} · {ScoreSummaryStrings.PlayCount(s.Week.PlayCount.ToLocalisableString(@"N0"))}"), ScosuMenuStyle.TEXT_DIM),
+                    gainText = new OsuSpriteText
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Text = $@"+{gain:N0}",
+                        Font = ScosuMenuStyle.Body(14),
+                        Colour = HubTileButton.Mint,
+                    },
+                    rangeControls = new FillFlowContainer
+                    {
+                        Anchor = Anchor.CentreRight,
+                        Origin = Anchor.CentreRight,
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(4, 0),
+                        Children = new Drawable[]
+                        {
+                            rangeButton(7),
+                            rangeButton(30),
+                        },
+                    },
                 },
             });
 
-            // What it takes to pass the next player is in the bar under the hub.
-            SetFoot(null, default);
+            var chart = new Container { RelativeSizeAxes = Axes.X, Height = 34, Margin = new MarginPadding { Top = 3 } };
+            long max = Math.Max(1, window.Max(day => day.Score));
 
-            SetAction(() => game?.ShowUser(api.LocalUser.Value));
+            for (int i = 0; i < window.Length; i++)
+            {
+                chart.Add(new ScoreBar(window[i], i == window.Length - 1 ? HubTileButton.Mint : ScosuMenuStyle.VIOLET)
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    RelativePositionAxes = Axes.X,
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    X = (i + 0.12f) / window.Length,
+                    Width = 0.76f / window.Length,
+                    Height = Math.Max(0.055f, (float)window[i].Score / max),
+                });
+            }
+
+            Body.Add(chart);
+            Body.Add(new Box { RelativeSizeAxes = Axes.X, Height = 1, Colour = ScosuMenuStyle.OUTLINE });
+            Body.Add(new Container
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 14,
+                Children = new[] { dateLabel(window[0].Day, Anchor.TopLeft), dateLabel(window[^1].Day, Anchor.TopRight) },
+            });
         }
 
-        /// <summary>
-        /// The rank history as a faint area at the bottom of the tile, a better rank higher up.
-        /// </summary>
-        private void showGraph()
+        protected override void UpdateAfterChildren()
         {
-            // Days without a rank are zeros.
-            float[]? rankHistory = profile.User.Value?.Statistics?.RankHistory?.Data?.Where(r => r > 0).Select(r => (float)r).ToArray();
+            base.UpdateAfterChildren();
 
-            if (rankHistory == null || rankHistory.Length < 2)
+            fitText(totalText, Body.DrawWidth);
+            if (rangeControls != null)
+                fitText(gainText, Body.DrawWidth - rangeControls.DrawWidth - 8);
+        }
+
+        private static void fitText(OsuSpriteText? text, float width)
+        {
+            if (text == null || text.DrawWidth <= 0)
                 return;
 
-            SetBackground(HubGraphs.Area(rankHistory.Select(r => -r), ScosuMenuStyle.VIOLET), 0);
+            var scale = new Vector2(Math.Clamp(width / text.DrawWidth, 0.1f, 1));
+            if (text.Scale != scale)
+                text.Scale = scale;
         }
 
-        private static Drawable stat(string value, LocalisableString caption, Color4 colour) => new FillFlowContainer
+        private Drawable rangeButton(int range) => new HubTileButton(MenuHubStrings.ScoreHistoryDays(range), () =>
         {
-            AutoSizeAxes = Axes.Both,
-            Direction = FillDirection.Vertical,
-            Spacing = new Vector2(0, 2),
-            Children = new Drawable[]
-            {
-                new OsuSpriteText
-                {
-                    Text = value,
-                    Font = ScosuMenuStyle.Display(36),
-                    Colour = colour,
-                },
-                new OsuSpriteText
-                {
-                    Text = caption,
-                    Font = ScosuMenuStyle.Body(12),
-                    Colour = ScosuMenuStyle.TEXT_DIM,
-                },
-            },
+            days = range;
+            refresh();
+        }, highlighted: days == range);
+
+        private static OsuSpriteText dateLabel(DateTime date, Anchor anchor) => new OsuSpriteText
+        {
+            Anchor = anchor,
+            Origin = anchor,
+            Text = date.ToString(@"MMM d"),
+            Font = ScosuMenuStyle.Body(10),
+            Colour = ScosuMenuStyle.TEXT_DIM,
         };
+
+        private partial class ScoreBar : CompositeDrawable, IHasTooltip
+        {
+            public LocalisableString TooltipText { get; }
+
+            public ScoreBar(APIScoreSummary.DailyTotal day, Color4 colour)
+            {
+                TooltipText = MenuHubStrings.ScoreHistoryPoint(day.Day.ToString(@"MMM d"), day.Score.ToString(@"N0"));
+                InternalChild = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = colour.Opacity(0.76f),
+                };
+            }
+        }
     }
 }

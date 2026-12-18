@@ -2,17 +2,13 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
-using osu.Game.Graphics;
-using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
 using osu.Game.Online;
@@ -23,7 +19,7 @@ using osuTK;
 namespace osu.Game.Screens.Menu.Hub
 {
     /// <summary>
-    /// The scosu event: its name, a countdown to its start or end and what to do first. Opens the event overlay.
+    /// The current event and the player's next objective, with direct access to play and standings.
     /// </summary>
     public partial class HubEventTile : HubTile
     {
@@ -34,9 +30,6 @@ namespace osu.Game.Screens.Menu.Hub
         private ScosuEventOverlay? eventOverlay { get; set; }
 
         private readonly IBindable<APIScosuEvent?> currentEvent = new Bindable<APIScosuEvent?>();
-
-        private APIScosuEvent? shown;
-        private CountBox[] boxes = Array.Empty<CountBox>();
 
         public HubEventTile()
             : base(ScosuMenuStyle.ICE)
@@ -51,15 +44,11 @@ namespace osu.Game.Screens.Menu.Hub
                 currentEvent.BindTo(provider.Event);
 
             currentEvent.BindValueChanged(e => refresh(e.NewValue), true);
-
-            Scheduler.AddDelayed(tick, 1000, true);
+            Scheduler.AddDelayed(updateCountdown, 1000, true);
         }
 
         private void refresh(APIScosuEvent? ev)
         {
-            shown = ev;
-            boxes = Array.Empty<CountBox>();
-
             if (ev == null)
             {
                 Eyebrow.Text = ScosuEventStrings.Label.ToUpper();
@@ -68,15 +57,11 @@ namespace osu.Game.Screens.Menu.Hub
             }
 
             Eyebrow.Text = LocalisableString.Interpolate($@"{ScosuEventStrings.Label} · {EventDisplay.StatusText(ev.Status)}").ToUpper();
-
-            string description = string.IsNullOrWhiteSpace(ev.Tagline) ? ev.Description : ev.Tagline;
-
             ShowContent();
 
             string? picture = ev.Appearance.BannerUrl ?? ev.Appearance.MenuImageUrl;
-
             if (!string.IsNullOrEmpty(picture))
-                SetBackground(EventDisplay.Picture(picture, 0), Math.Max(ev.Appearance.MenuDim, 0.55f));
+                SetCoverBackground(EventDisplay.Picture(picture, Math.Max(ev.Appearance.MenuDim, 0.25f)));
 
             Body.Add(new TruncatingSpriteText
             {
@@ -84,128 +69,74 @@ namespace osu.Game.Screens.Menu.Hub
                 Text = ev.Title,
                 Font = ScosuMenuStyle.Display(24),
             });
-            Body.Add(new Container
+
+            if (!string.IsNullOrWhiteSpace(ev.Tagline))
+                Body.Add(line(ev.Tagline));
+
+            if (ev.Objectives.Count > 0)
+            {
+                Body.Add(line(MenuHubStrings.EventProgress(ev.Me?.Completed ?? 0, ev.Objectives.Count)));
+                Body.Add(line(goal(ev)));
+            }
+
+            Action openDetails = () => eventOverlay?.Show();
+            Body.Add(new FillFlowContainer
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 52,
-                Masking = true,
-                Child = new OsuTextFlowContainer(t =>
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Full,
+                Spacing = new Vector2(6, 4),
+                Margin = new MarginPadding { Top = 4 },
+                Children = new Drawable[]
                 {
-                    t.Font = ScosuMenuStyle.Body(12);
-                    t.Colour = ScosuMenuStyle.TEXT_DIM;
-                })
-                {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Text = description,
+                    ev.Status == ScosuEventStatus.Live
+                        ? new HubTileButton(MenuHubStrings.ContinueEvent, () => eventOverlay?.PlayNow(), highlighted: true)
+                        : new HubTileButton(ev.Status == ScosuEventStatus.Ended ? MenuHubStrings.EventResults : MenuHubStrings.EventDetails, openDetails),
+                    new HubTileButton(MenuHubStrings.Standings, () => eventOverlay?.ShowStandings()),
                 },
             });
 
-            if (EventDisplay.CountdownTarget(ev) != null)
-            {
-                boxes = new[] { new CountBox(), new CountBox(), new CountBox() };
-
-                Body.Add(new FillFlowContainer
-                {
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Horizontal,
-                    Spacing = new Vector2(8, 0),
-                    Margin = new MarginPadding { Top = 8 },
-                    Children = boxes,
-                });
-            }
-
-            SetFoot(FontAwesome.Solid.Flag, goal(ev));
-            SetAction(() => eventOverlay?.Show());
-            tick();
+            SetAction(openDetails);
+            updateCountdown();
         }
 
-        /// <summary>
-        /// The objective to work on: the next one that isn't done when the user takes part, else the first.
-        /// </summary>
+        private static Drawable line(LocalisableString text) => new TruncatingSpriteText
+        {
+            RelativeSizeAxes = Axes.X,
+            Text = text,
+            Font = ScosuMenuStyle.Body(12),
+            Colour = ScosuMenuStyle.TEXT_DIM,
+        };
+
         private static LocalisableString goal(APIScosuEvent ev)
         {
-            if (ev.Objectives.Count == 0)
-                return default;
+            if (ev.Me?.Objectives.Count != ev.Objectives.Count)
+                return MenuHubStrings.FirstGoal(ev.Objectives[0].Label);
 
-            if (ev.Me != null && ev.Me.Objectives.Count == ev.Objectives.Count)
-            {
-                int next = ev.Me.Objectives.FindIndex(p => !p.Done);
-
-                return next < 0
-                    ? ScosuEventStrings.AllObjectivesDone
-                    : ScosuEventStrings.NextObjective(ev.Objectives[next].Label, $@"{ev.Me.Objectives[next].Text} / {ev.Objectives[next].TargetText}");
-            }
-
-            return MenuHubStrings.FirstGoal(ev.Objectives[0].Label);
+            int next = ev.Me.Objectives.FindIndex(p => !p.Done);
+            return next < 0
+                ? ScosuEventStrings.AllObjectivesDone
+                : ScosuEventStrings.NextObjective(ev.Objectives[next].Label, $@"{ev.Me.Objectives[next].Text} / {ev.Objectives[next].TargetText}");
         }
 
-        private void tick()
+        private void updateCountdown()
         {
-            if (shown == null || boxes.Length == 0 || EventDisplay.CountdownTarget(shown) is not DateTimeOffset target)
+            var ev = currentEvent.Value;
+            if (ev == null || EventDisplay.CountdownTarget(ev) is not DateTimeOffset target)
+            {
+                SetEyebrowDetail(default);
                 return;
+            }
 
             var left = target - DateTimeOffset.Now;
-
-            if (left < TimeSpan.Zero)
-                left = TimeSpan.Zero;
-
-            // Days are only worth counting while there are some.
-            if (left.TotalDays >= 1)
+            if (left <= TimeSpan.Zero)
             {
-                boxes[0].Set((int)left.TotalDays, ScosuEventStrings.Days);
-                boxes[1].Set(left.Hours, ScosuEventStrings.Hours);
-                boxes[2].Set(left.Minutes, ScosuEventStrings.Minutes);
-            }
-            else
-            {
-                boxes[0].Set(left.Hours, ScosuEventStrings.Hours);
-                boxes[1].Set(left.Minutes, ScosuEventStrings.Minutes);
-                boxes[2].Set(left.Seconds, ScosuEventStrings.Seconds);
-            }
-        }
-
-        private partial class CountBox : CompositeDrawable
-        {
-            private readonly OsuSpriteText value;
-            private readonly OsuSpriteText unit;
-
-            public CountBox()
-            {
-                Size = new Vector2(66, 58);
-                Masking = true;
-                CornerRadius = 8;
-
-                InternalChildren = new Drawable[]
-                {
-                    new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = ScosuMenuStyle.FILL,
-                    },
-                    value = new OsuSpriteText
-                    {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopCentre,
-                        Y = 5,
-                        Font = ScosuMenuStyle.Display(26),
-                    },
-                    unit = new OsuSpriteText
-                    {
-                        Anchor = Anchor.BottomCentre,
-                        Origin = Anchor.BottomCentre,
-                        Y = -5,
-                        Font = OsuFont.GetFont(size: 10, weight: FontWeight.SemiBold),
-                        Colour = ScosuMenuStyle.TEXT_DIM,
-                    },
-                };
+                SetEyebrowDetail(default);
+                return;
             }
 
-            public void Set(int number, LocalisableString label)
-            {
-                value.Text = number.ToString(@"00");
-                unit.Text = label.ToUpper();
-            }
+            string time = left.TotalDays >= 1 ? $@"{(int)left.TotalDays}d {left.Hours}h" : $@"{left.Hours}h {left.Minutes:00}m";
+            SetEyebrowDetail(ev.Status == ScosuEventStatus.Upcoming ? MenuHubStrings.StartsIn(time) : MenuHubStrings.EndsInTime(time));
         }
     }
 }

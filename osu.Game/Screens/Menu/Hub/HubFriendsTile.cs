@@ -8,14 +8,18 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Localisation;
+using osu.Framework.Screens;
+using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Metadata;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dashboard;
+using osu.Game.Screens.Play;
 using osu.Game.Users;
 using osu.Game.Users.Drawables;
 using osuTK;
@@ -23,13 +27,10 @@ using osuTK;
 namespace osu.Game.Screens.Menu.Hub
 {
     /// <summary>
-    /// How many of the user's friends are online, and some of them. Opens the friends list.
+    /// A preview of online friends, with live activity and shortcuts to play together.
     /// </summary>
     public partial class HubFriendsTile : HubTile
     {
-        private const int max_avatars = 5;
-        private const float avatar_size = 40;
-
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
@@ -38,6 +39,9 @@ namespace osu.Game.Screens.Menu.Hub
 
         [Resolved]
         private DashboardOverlay? dashboard { get; set; }
+
+        [Resolved]
+        private OsuGame? game { get; set; }
 
         private readonly IBindableList<APIRelation> friends = new BindableList<APIRelation>();
         private readonly IBindableDictionary<int, UserPresence> presences = new BindableDictionary<int, UserPresence>();
@@ -55,7 +59,6 @@ namespace osu.Game.Screens.Menu.Hub
             friends.BindTo(api.LocalUserState.Friends);
             friends.BindCollectionChanged((_, _) => Scheduler.AddOnce(refresh));
 
-            // Friends' presence is sent without asking for it, unlike everyone's.
             if (metadataClient != null)
             {
                 presences.BindTo(metadataClient.FriendPresences);
@@ -66,12 +69,6 @@ namespace osu.Game.Screens.Menu.Hub
             apiState.BindValueChanged(_ => Schedule(refresh));
 
             refresh();
-        }
-
-        protected override void OnAccentHueChanged()
-        {
-            if (IsLoaded)
-                refresh();
         }
 
         private void refresh()
@@ -85,60 +82,86 @@ namespace osu.Game.Screens.Menu.Hub
             if (friends.Count == 0)
             {
                 ShowPlaceholder(FontAwesome.Solid.UserFriends, MenuHubStrings.NoFriends);
+                SetAction(openFriends);
                 return;
             }
 
             var online = friends.Where(f => presences.ContainsKey(f.TargetID)).ToArray();
 
             ShowContent();
-            Body.Add(new OsuSpriteText
-            {
-                Text = MenuHubStrings.FriendsOnline(online.Length.ToString(@"N0"), friends.Count.ToString(@"N0")),
-                Font = ScosuMenuStyle.Display(20),
-            });
+            SetEyebrowDetail(MenuHubStrings.FriendsOnline(online.Length.ToString(@"N0"), friends.Count.ToString(@"N0")));
 
-            var avatars = online.Where(f => f.TargetUser != null).Take(max_avatars).Select(f => f.TargetUser!).ToArray();
+            foreach (var friend in online.Where(f => f.TargetUser != null)
+                                         .OrderBy(f => activityOrder(presences[f.TargetID].Activity))
+                                         .ThenBy(f => f.TargetUser!.Username, StringComparer.OrdinalIgnoreCase)
+                                         .Take(2))
+                Body.Add(friendRow(friend.TargetUser!, presences[friend.TargetID].Activity));
 
-            if (avatars.Length > 0)
+            SetFoot(FontAwesome.Solid.UserFriends, MenuHubStrings.OpenFriends, ScosuMenuStyle.VIOLET);
+            SetAction(openFriends);
+        }
+
+        private static bool canSpectate(UserActivity? activity) => activity is UserActivity.InSoloGame or UserActivity.InMultiplayerGame
+            or UserActivity.PlayingDailyChallenge or UserActivity.InPlaylistGame;
+
+        private static int activityOrder(UserActivity? activity) => activity switch
+        {
+            UserActivity.InLobby { RoomID: > 0 } => 0,
+            _ when canSpectate(activity) => 1,
+            _ => 2,
+        };
+
+        private Drawable friendRow(APIUser user, UserActivity? activity)
+        {
+            LocalisableString activityText = activity == null ? MenuHubStrings.OnlineNow
+                : string.IsNullOrWhiteSpace(activity.GetDetails()) ? activity.GetStatus()
+                : LocalisableString.Interpolate($@"{activity.GetStatus()} · {activity.GetDetails()}");
+
+            Drawable button = activity switch
             {
-                Body.Add(new FillFlowContainer
+                UserActivity.InLobby { RoomID: > 0 } lobby => new HubTileButton(MenuHubStrings.Join, () => game?.JoinRoom(lobby.RoomID), highlighted: true),
+                _ when canSpectate(activity) => new HubTileButton(ContextMenuStrings.SpectatePlayer, () => game?.PerformFromScreen(s => s.Push(new SoloSpectatorScreen(user)))),
+                _ => Empty(),
+            };
+
+            button.Anchor = Anchor.CentreRight;
+            button.Origin = Anchor.CentreRight;
+
+            return new GridContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 32,
+                ColumnDimensions = new[] { new Dimension(GridSizeMode.Absolute, 36), new Dimension(), new Dimension(GridSizeMode.AutoSize) },
+                Content = new[]
                 {
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Horizontal,
-                    // Overlapping, like a stack of faces.
-                    Spacing = new Vector2(-10, 0),
-                    Margin = new MarginPadding { Top = 4 },
-                    ChildrenEnumerable = avatars.Select(u => new CircularContainer
+                    new Drawable[]
                     {
-                        Size = new Vector2(avatar_size),
-                        Masking = true,
-                        BorderThickness = 2,
-                        BorderColour = ScosuMenuStyle.BAND,
-                        Children = new Drawable[]
+                        new CircularContainer
                         {
-                            new Box
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Size = new Vector2(28),
+                            Masking = true,
+                            Child = new UpdateableAvatar(user, false) { RelativeSizeAxes = Axes.Both },
+                        },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Padding = new MarginPadding { Right = 6 },
+                            Children = new Drawable[]
                             {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = ScosuMenuStyle.FILL,
-                            },
-                            new UpdateableAvatar(u, false)
-                            {
-                                RelativeSizeAxes = Axes.Both,
+                                new TruncatingSpriteText { RelativeSizeAxes = Axes.X, Text = user.Username, Font = ScosuMenuStyle.Body(13, FontWeight.SemiBold) },
+                                new TruncatingSpriteText { RelativeSizeAxes = Axes.X, Text = activityText, Font = ScosuMenuStyle.Body(10), Colour = ScosuMenuStyle.TEXT_DIM },
                             },
                         },
-                    }),
-                });
-            }
-
-            // Who they are, or where to find them when nobody is on.
-            string names = string.Join(@", ", avatars.Take(3).Select(u => u.Username));
-            int more = online.Length - Math.Min(avatars.Length, 3);
-
-            if (names.Length > 0 && more > 0)
-                names += $@" +{more}";
-
-            SetFoot(FontAwesome.Solid.Comments, names.Length > 0 ? names : MenuHubStrings.OpenFriends);
-            SetAction(openFriends);
+                        button,
+                    },
+                },
+            };
         }
 
         private void openFriends()

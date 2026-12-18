@@ -99,6 +99,16 @@ namespace osu.Game.Overlays.ScosuEvent
             };
         }
 
+        internal void ShowStandings()
+        {
+            Show();
+            ScheduleAfterChildren(() =>
+            {
+                if (shown != null && State.Value == Visibility.Visible)
+                    ScrollFlow.ScrollIntoView(rankingSlot);
+            });
+        }
+
         protected override ScosuEventHeader CreateHeader() => new ScosuEventHeader();
 
         protected override void LoadComplete()
@@ -654,7 +664,7 @@ namespace osu.Game.Overlays.ScosuEvent
                                     Height = 32,
                                     Text = ScosuEventStrings.PlayNow,
                                     BackgroundColour = accent,
-                                    Action = playNow,
+                                    Action = PlayNow,
                                 },
                                 new RoundedButton
                                 {
@@ -1561,7 +1571,7 @@ namespace osu.Game.Overlays.ScosuEvent
 
         #endregion
 
-        private void playNow()
+        internal void PlayNow()
         {
             Hide();
             game?.PerformFromScreen(screen => screen.Push(new SoloSongSelect()), new[] { typeof(MainMenu) });

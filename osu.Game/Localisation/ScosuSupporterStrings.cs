@@ -114,6 +114,51 @@ namespace osu.Game.Localisation
         public static LocalisableString TasksFullDay(string left) => new TranslatableString(getKey(@"tasks_full_day"), @"Today is a full day. New tasks in {0}.", left);
 
         /// <summary>
+        /// "TODAY"
+        /// </summary>
+        public static LocalisableString TimelineToday => new TranslatableString(getKey(@"timeline_today"), @"TODAY");
+
+        /// <summary>
+        /// "MONDAY"
+        /// </summary>
+        public static LocalisableString TimelineMonday => new TranslatableString(getKey(@"timeline_monday"), @"MONDAY");
+
+        /// <summary>
+        /// "Do every daily task to make today a full day."
+        /// </summary>
+        public static LocalisableString RuleToday => new TranslatableString(getKey(@"rule_today"), @"Do every daily task to make today a full day.");
+
+        /// <summary>
+        /// "Every task done: today counts as a full day."
+        /// </summary>
+        public static LocalisableString RuleTodayDone => new TranslatableString(getKey(@"rule_today_done"), @"Every task done: today counts as a full day.");
+
+        /// <summary>
+        /// "{0} full days from Monday to Sunday (UTC) keep the week."
+        /// </summary>
+        public static LocalisableString RuleWeek(int needed) => new TranslatableString(getKey(@"rule_week"), @"{0} full days from Monday to Sunday (UTC) keep the week.", needed);
+
+        /// <summary>
+        /// "A kept week adds a heart and supporter time for your level. A missed week takes 2 hearts."
+        /// </summary>
+        public static LocalisableString RuleMonday => new TranslatableString(getKey(@"rule_monday"), @"A kept week adds a heart and supporter time for your level. A missed week takes 2 hearts.");
+
+        /// <summary>
+        /// "in {0}"
+        /// </summary>
+        public static LocalisableString MondayIn(string left) => new TranslatableString(getKey(@"monday_in"), @"in {0}", left);
+
+        /// <summary>
+        /// "New tasks in {0}"
+        /// </summary>
+        public static LocalisableString NewTasksIn(string left) => new TranslatableString(getKey(@"new_tasks_in"), @"New tasks in {0}", left);
+
+        /// <summary>
+        /// "Full day"
+        /// </summary>
+        public static LocalisableString FullDay => new TranslatableString(getKey(@"full_day"), @"Full day");
+
+        /// <summary>
         /// "Supporter hearts"
         /// </summary>
         public static LocalisableString Title => new TranslatableString(getKey(@"title"), @"Supporter hearts");

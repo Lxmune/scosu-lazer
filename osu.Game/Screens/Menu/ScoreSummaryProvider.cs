@@ -36,6 +36,7 @@ namespace osu.Game.Screens.Menu
 
         private readonly Bindable<APIScoreSummary?> summary = new Bindable<APIScoreSummary?>();
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+        private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
 
         private GetScoreSummaryRequest? request;
 
@@ -43,6 +44,7 @@ namespace osu.Game.Screens.Menu
         /// The leaderboard of the last fetch, so that a change of mods only fetches again when it moves to another one.
         /// </summary>
         private string? fetchedLeaderboard;
+        private int fetchedUserId;
 
         /// <summary>
         /// The leaderboard the selected ruleset and mods play on ("osurx" with Relax, ...).
@@ -55,6 +57,12 @@ namespace osu.Game.Screens.Menu
 
             // The API's state changes on its own thread.
             apiState.BindTo(api.State);
+            localUser.BindTo(api.LocalUser);
+            localUser.BindValueChanged(e =>
+            {
+                if (e.OldValue?.Id != e.NewValue?.Id)
+                    Schedule(Refresh);
+            });
             apiState.BindValueChanged(_ => Schedule(Refresh));
             ruleset.BindValueChanged(_ => Refresh(), true);
             mods.BindValueChanged(_ =>
@@ -83,7 +91,13 @@ namespace osu.Game.Screens.Menu
             }
 
             var board = leaderboard;
+            int userId = localUser.Value.Id;
+
+            if (fetchedLeaderboard != board.ShortName || fetchedUserId != userId)
+                summary.Value = null;
+
             fetchedLeaderboard = board.ShortName;
+            fetchedUserId = userId;
 
             var req = request = new GetScoreSummaryRequest(board, GetScoreSummaryRequest.LocalMidnight());
 

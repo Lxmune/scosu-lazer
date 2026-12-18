@@ -19,6 +19,7 @@ using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Metadata;
 using osu.Game.Online.Rooms;
+using osu.Game.Overlays.Toolbar;
 using osu.Game.Scoring;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Menu.Hub;
@@ -50,7 +51,13 @@ namespace osu.Game.Tests.Visual.Menus
         [SetUpSteps]
         public void SetUpSteps()
         {
-            AddStep("go online", () => dummyAPI.SetState(APIState.Online));
+            // Logged in for real: a test that logged out leaves a guest behind, who isn't counted online.
+            AddStep("log in", () =>
+            {
+                dummyAPI.Login(@"user", @"password");
+                dummyAPI.AuthenticateSecondFactor(@"abcdefgh");
+            });
+            AddUntilStep("online", () => dummyAPI.State.Value == APIState.Online);
             AddStep("rank by stable score", () => dummyAPI.Endpoints.RanksByStableScore = true);
             AddStep("forget opened room", () => openedRoom = null);
         }
@@ -101,6 +108,13 @@ namespace osu.Game.Tests.Visual.Menus
                         Children = new Drawable[]
                         {
                             // As in the menu: the page is drawn behind the bar.
+                            new ToolbarServerStatus
+                            {
+                                RelativeSizeAxes = Axes.None,
+                                Height = 32,
+                                Anchor = Anchor.TopRight,
+                                Origin = Anchor.TopRight,
+                            },
                             page = new MenuHubPage
                             {
                                 OnDailyChallenge = room => openedRoom = room,
@@ -131,6 +145,13 @@ namespace osu.Game.Tests.Visual.Menus
                         {
                             Today = new APIScoreSummary.Period { RankedScore = 4_812_330, PlayCount = 23, RankStart = 45 },
                             Week = new APIScoreSummary.Period { RankedScore = 18_204_112, PlayCount = 97 },
+                            History = new APIScoreSummary.TotalScoreHistory
+                            {
+                                TotalScore = 12_487_236_519,
+                                Daily = Enumerable.Range(0, 30)
+                                                  .Select(i => new APIScoreSummary.DailyTotal { Day = DateTime.UtcNow.Date.AddDays(-29 + i), Score = 2_000_000 })
+                                                  .ToList(),
+                            },
                             Rank = 41,
                             Next = new APIScoreSummary.NextRank { Rank = 40, UserId = 7, Username = "PlayerY", RankedScoreNeeded = 1_203_442 },
                         });
@@ -142,6 +163,7 @@ namespace osu.Game.Tests.Visual.Menus
                             new APIWeeklyReport
                             {
                                 WeekStart = lastMonday(),
+                                HubMetrics = new APIWeeklyReport.Metrics { Plays = 38, PersonalBests = 5, MainMode = "osu", RankChange = 12 },
                                 Highlights = new List<APIWeeklyReport.Highlight>
                                 {
                                     new APIWeeklyReport.Highlight { Measure = "ranked_score", Change = "improved", Value = 4_200_000, Before = 1_000_000 },
@@ -192,6 +214,7 @@ namespace osu.Game.Tests.Visual.Menus
                             new SoloScoreInfo
                             {
                                 BeatmapID = 77,
+                                ScosuPersonalBest = true,
                                 TotalScore = 1_234_567,
                                 Accuracy = 0.9876,
                                 PP = 345.6,
@@ -237,6 +260,13 @@ namespace osu.Game.Tests.Visual.Menus
                         });
                         return true;
 
+                    case LookupUsersRequest lookup:
+                        lookup.TriggerSuccess(new GetUsersResponse
+                        {
+                            Users = lookup.UserIds.Select(id => new APIUser { Id = id, Username = id == 3003 ? "Three" : $"Player{id}" }).ToList(),
+                        });
+                        return true;
+
                     case GetRoomRequest room:
                         room.TriggerSuccess(new Room
                         {
@@ -268,29 +298,43 @@ namespace osu.Game.Tests.Visual.Menus
 
             createPage();
 
-            AddStep("friend online", () => metadataClient.FriendPresenceUpdated(3001, new UserPresence { Status = UserStatus.Online }));
+            AddStep("friend online", () => metadataClient.FriendPresenceUpdated(3001, new UserPresence
+            {
+                Status = UserStatus.Online,
+                Activity = new UserActivity.InLobby { RoomID = 42, RoomName = "Chill room" },
+            }));
+            AddStep("other player online", () => metadataClient.UserPresenceUpdated(3003, new UserPresence { Status = UserStatus.Online }));
             AddStep("daily challenge starts", () => metadataClient.DailyChallengeUpdated(new DailyChallengeInfo { RoomID = 1234 }));
 
-            AddUntilStep("score shown", () => shows("+4,812,330") && shows("#41"));
+            AddUntilStep("score shown", () => tileShows<HubScoreTile>("12,487,236,519") && tileShows<HubScoreTile>("+14,000,000"));
+            AddStep("show 30 days of score history", () =>
+            {
+                var button = this.ChildrenOfType<HubScoreTile>().Single().ChildrenOfType<HubTileButton>()
+                                 .Single(b => b.ChildrenOfType<OsuSpriteText>().Single().Text.ToString() == "30 days");
+                InputManager.MoveMouseTo(button);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("30 day gain", () => tileShows<HubScoreTile>("+60,000,000"));
             AddUntilStep("event shown", () => shows("Advent Rush 2026") && shows("Gain 200M"));
             AddAssert("event tile in the grid", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.EqualTo(1));
             AddUntilStep("daily challenge shown", () => shows("Innocent Sorrow") && shows("Insane"));
             // The cover fades from dark under the text (left) to visible (right).
             AddAssert("daily cover faded", () => this.ChildrenOfType<HubDailyTile>().Single().ChildrenOfType<Box>()
                                                      .Any(b => b.Colour.TopLeft.SRGB.A > 0.9f && b.Colour.TopRight.SRGB.A < 0.5f));
-            AddUntilStep("friends shown", () => shows("1 of 2 online"));
-            AddUntilStep("report shown", () => shows("Your week is ready"));
+            AddUntilStep("friends shown", () => tileShows<HubFriendsTile>("1 of 2 online") && tileShows<HubFriendsTile>("Chill room") && tileShows<HubFriendsTile>("Join"));
+            AddUntilStep("report shown", () => tileShows<HubReportTile>("Read weekly report") && tileShows<HubReportTile>("4.2M") && tileShows<HubReportTile>("+12"));
             AddAssert("report tile in the grid", () => this.ChildrenOfType<HubReportTile>().Single().Parent!.Alpha, () => Is.EqualTo(1));
             AddUntilStep("news shown", () => shows("Welcome to scosu"));
-            AddUntilStep("supporter hearts shown", () => this.ChildrenOfType<SupporterHeartsRow>().Any(r => r.IsPresent) && shows("Week kept") && shows("12 days left"));
+            AddUntilStep("online count", () => tileShows<HubOnlineTile>("2 online"));
+            AddUntilStep("player listed", () => tileShows<HubOnlineTile>("YOU"));
+            AddUntilStep("other player listed", () => tileShows<HubOnlineTile>("Three"));
+            AddAssert("two columns", () => this.ChildrenOfType<HubOnlineTile.OnlineRow>().All(r => r.Width == 0.5f));
+            AddUntilStep("supporter hearts in their own tile", () => tileShows<HubSupporterTile>("Week kept") && tileShows<HubSupporterTile>("12 days left"));
+            AddAssert("not under the tasks", () => !this.ChildrenOfType<HubTasksTile>().Single().ChildrenOfType<SupporterHeartsRow>().Any());
 
-            AddUntilStep("plays shown", () => shows("1,234") && shows("321 this month"));
-            AddUntilStep("accuracy shown", () => shows("98.45%"));
-            AddUntilStep("country rank shown", () => shows("#12"));
-            AddUntilStep("medals shown", () => shows("Latest:"));
-            // On servers that rank by stable score, plays show their score rather than their pp.
-            AddUntilStep("best play shown", () => shows("Best Song") && shows("1,234,567"));
-            AddUntilStep("recent plays shown", () => tileShows<HubRecentTile>("Best Song") && tileShows<HubRecentTile>("98.76%") && tileShows<HubRecentTile>("1.2M"));
+            AddUntilStep("profile stats shown", () => tileShows<HubProgressTile>("1,234") && tileShows<HubProgressTile>("98.45%") && tileShows<HubProgressTile>("#12"));
+            AddUntilStep("recent plays shown", () => tileShows<HubProgressTile>("Best Song") && tileShows<HubProgressTile>("98.76%") && tileShows<HubProgressTile>("Personal best"));
+            AddAssert("online roster shortcut", () => tileShows<HubOnlineTile>("Browse online players"));
 
             AddUntilStep("bar shows today", () => barShows("+4,812,330") && barShows("PlayerY"));
             AddUntilStep("bar shows event and friends", () => barShows("Advent Rush 2026") && barShows("starts in") && barShows("1 of 2 online"));
@@ -312,10 +356,10 @@ namespace osu.Game.Tests.Visual.Menus
             createPage();
 
             AddUntilStep("score placeholder", () => shows("Log in to see your score"));
-            AddUntilStep("no event tile without an event", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.Zero);
+            AddUntilStep("event placeholder", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.EqualTo(1));
             AddUntilStep("daily challenge placeholder", () => shows("No daily challenge today"));
             AddUntilStep("friends placeholder", () => shows("Log in to see your friends"));
-            AddUntilStep("no report tile without a report", () => this.ChildrenOfType<HubReportTile>().Single().Parent!.Alpha, () => Is.Zero);
+            AddUntilStep("report placeholder", () => tileShows<HubReportTile>("Log in to see your weekly report"));
             AddUntilStep("news placeholder", () => shows("No news right now"));
             AddAssert("bar has no friends line", () => !barShows("of 2 online"));
 
@@ -326,13 +370,15 @@ namespace osu.Game.Tests.Visual.Menus
         }
 
         [Test]
-        public void TestNoOnlineCountInBar()
+        public void TestOnlineCountInToolbar()
         {
             createPage();
 
             // The toolbar shows how many players are online: the bar doesn't repeat it.
             AddStep("other player online", () => metadataClient.UserPresenceUpdated(3001, new UserPresence { Status = UserStatus.Online }));
-            AddWaitStep("let the bar update", 5);
+            AddUntilStep("count in toolbar", () => this.ChildrenOfType<ToolbarServerStatus>().Single().ChildrenOfType<OsuSpriteText>()
+                                                      .Any(t => t.IsPresent && t.Text.ToString() == ToolbarServerStatus.FormatOnlineLabel(
+                                                          ToolbarServerStatus.CountOnline(1, false, dummyAPI.LocalUser.Value.OnlineID))));
             AddAssert("no online count in the bar", () => !barShows("1 online"));
         }
     }

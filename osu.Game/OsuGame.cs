@@ -52,6 +52,7 @@ using osu.Game.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Chat;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Online.Rooms;
@@ -610,6 +611,47 @@ namespace osu.Game
         /// </summary>
         /// <param name="user">The user to display.</param>
         public void ShowUser(IUser user) => waitForReady(() => userProfile, _ => userProfile.ShowUser(user));
+
+        /// <summary>
+        /// Opens a recent play from the hub, or selects its exact difficulty and mods for a retry.
+        /// </summary>
+        internal void OpenHubPlay(SoloScoreInfo score, bool retry)
+        {
+            int id = score.BeatmapID;
+            if (id <= 0)
+                return;
+
+            var beatmap = BeatmapManager.QueryBeatmap(b => b.OnlineID == id);
+
+            if (beatmap == null || RulesetStore.GetRuleset(score.RulesetID) == null)
+            {
+                if (!retry && score.OnlineID > 0)
+                    OpenUrlExternally($@"/scores/{score.OnlineID}");
+                else
+                    ShowBeatmap(id);
+
+                return;
+            }
+
+            var result = score.ToScoreInfo(RulesetStore, beatmap);
+            var workingBeatmap = BeatmapManager.GetWorkingBeatmap(beatmap);
+
+            PerformFromScreen(screen =>
+            {
+                Ruleset.Value = result.Ruleset;
+                Beatmap.Value = workingBeatmap;
+
+                if (retry)
+                {
+                    SelectedMods.Value = result.Mods;
+                    screen.Push(new SoloSongSelect());
+                }
+                else if (LocalConfig.Get<bool>(OsuSetting.UseResultsV2))
+                    screen.Push(new SoloResultsScreenV2(result));
+                else
+                    screen.Push(new SoloResultsScreen(result) { AllowRetry = false });
+            }, validScreens: new[] { typeof(MainMenu) });
+        }
 
         /// <summary>
         /// Show a beatmap's set as an overlay, displaying the given beatmap.

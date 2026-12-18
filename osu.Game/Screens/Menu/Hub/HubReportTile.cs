@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -10,18 +11,17 @@ using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
-using osuTK;
 using osu.Framework.Localisation;
 using osu.Game.Configuration;
+using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 
 namespace osu.Game.Screens.Menu.Hub
 {
     /// <summary>
-    /// The latest weekly report: "your week is ready" while the user hasn't seen it, else its headline. Opens it on the website.
+    /// A preview of the newest unread report, or the latest report once it has been read.
     /// </summary>
     public partial class HubReportTile : HubTile
     {
@@ -88,52 +88,66 @@ namespace osu.Game.Screens.Menu.Hub
 
             ShowContent();
 
+            if (DateTime.TryParseExact(report.WeekStart, @"yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+                SetEyebrowDetail($@"{start:MMM d} – {start.AddDays(6):MMM d}");
+
             var highlights = ScosuMenuFormatting.PickHighlights(report);
             var highlight = highlights.FirstOrDefault();
 
             Body.Add(new TruncatingSpriteText
             {
                 RelativeSizeAxes = Axes.X,
-                Text = unseen != null || highlight == null ? MenuHubStrings.WeekIsReady : ScosuMenuFormatting.HighlightText(highlight),
-                Font = ScosuMenuStyle.Display(20),
+                Text = highlight == null ? MenuHubStrings.WeekIsReady : ScosuMenuFormatting.HighlightText(highlight),
+                Font = ScosuMenuStyle.Display(22),
+                Colour = ScosuMenuStyle.VIOLET_INK,
             });
 
-            // The headline is the first highlight once the report was seen; the rest are listed under it.
-            foreach (var h in highlights.Skip(unseen != null || highlight == null ? 0 : 1).Take(2))
+            foreach (var h in highlights.Skip(1).Take(report.HubMetrics == null ? 2 : 1))
             {
-                bool improved = h.Change == @"improved";
-
-                Body.Add(new FillFlowContainer
+                Body.Add(new TruncatingSpriteText
                 {
                     RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Direction = FillDirection.Horizontal,
-                    Spacing = new Vector2(6, 0),
-                    Children = new Drawable[]
-                    {
-                        new SpriteIcon
-                        {
-                            Anchor = Anchor.CentreLeft,
-                            Origin = Anchor.CentreLeft,
-                            Icon = improved ? FontAwesome.Solid.ArrowUp : FontAwesome.Solid.ArrowDown,
-                            Size = new Vector2(9),
-                            Colour = improved ? ScosuMenuStyle.VIOLET : ScosuMenuStyle.TEXT_DIM,
-                        },
-                        new TruncatingSpriteText
-                        {
-                            Anchor = Anchor.CentreLeft,
-                            Origin = Anchor.CentreLeft,
-                            Text = ScosuMenuFormatting.HighlightText(h),
-                            Font = ScosuMenuStyle.Body(12),
-                            Colour = ScosuMenuStyle.TEXT_DIM,
-                        },
-                    },
+                    Text = ScosuMenuFormatting.HighlightText(h),
+                    Font = ScosuMenuStyle.Body(13),
+                    Colour = ScosuMenuStyle.TEXT_DIM,
                 });
             }
 
-            SetFoot(FontAwesome.Solid.FileAlt, MenuHubStrings.ReadOnWebsite);
+            if (report.HubMetrics is APIWeeklyReport.Metrics metrics)
+            {
+                var stats = new List<Drawable>
+                {
+                    stat(MenuHubStrings.PlayCount, metrics.Plays.ToString(@"N0")),
+                    stat(MenuHubStrings.PersonalBests, metrics.PersonalBests.ToString(@"N0")),
+                };
+
+                if (metrics.RankChange is long change && !string.IsNullOrEmpty(metrics.MainMode))
+                    stats.Add(stat(MenuHubStrings.ReportRankPlaces(metrics.MainMode), change.ToString(@"+#,0;-#,0;0")));
+
+                Body.Add(new GridContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    Height = 32,
+                    Margin = new MarginPadding { Top = 3 },
+                    Content = new[] { stats.ToArray() },
+                });
+            }
+
+            SetFoot(FontAwesome.Solid.FileAlt, MenuHubStrings.ReadWeeklyReport, ScosuMenuStyle.VIOLET);
             SetAction(() => open(report, unseen != null));
         }
+
+        private static Drawable stat(LocalisableString caption, string value) => new FillFlowContainer
+        {
+            RelativeSizeAxes = Axes.X,
+            AutoSizeAxes = Axes.Y,
+            Direction = FillDirection.Vertical,
+            Children = new Drawable[]
+            {
+                new TruncatingSpriteText { RelativeSizeAxes = Axes.X, Text = value, Font = ScosuMenuStyle.Body(15, FontWeight.SemiBold) },
+                new TruncatingSpriteText { RelativeSizeAxes = Axes.X, Text = caption, Font = ScosuMenuStyle.Body(10), Colour = ScosuMenuStyle.TEXT_DIM },
+            },
+        };
 
         private void open(APIWeeklyReport report, bool wasUnseen)
         {

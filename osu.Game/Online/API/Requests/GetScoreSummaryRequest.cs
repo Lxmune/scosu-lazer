@@ -41,6 +41,7 @@ namespace osu.Game.Online.API.Requests
             var req = base.CreateWebRequest();
 
             req.AddParameter("mode", Ruleset.ShortName);
+            req.AddParameter("include_total_score_history", "true");
             // Sent in UTC: the server only needs the instant, and a "+hh:mm" offset could be read as a space in a query string.
             req.AddParameter("today", Today.UtcDateTime.ToString(@"yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
 

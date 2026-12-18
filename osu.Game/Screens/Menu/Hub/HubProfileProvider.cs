@@ -7,6 +7,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -16,7 +17,7 @@ using osu.Game.Rulesets.Mods;
 namespace osu.Game.Screens.Menu.Hub
 {
     /// <summary>
-    /// The local user's profile, best play and recent plays for the hub's tiles: one request each, shared by every tile that shows part of them.
+    /// The local user's profile and recent plays for the hub's tiles: one request each, shared by every tile that shows part of them.
     /// Asked for again when the hub opens, but not more often than <see cref="refresh_interval"/> (or when the leaderboard or the user changed).
     /// On the leaderboard the selected ruleset and mods play on: Relax and Autopilot have their own (see <see cref="RelaxLeaderboards"/>).
     /// </summary>
@@ -24,10 +25,7 @@ namespace osu.Game.Screens.Menu.Hub
     {
         private static readonly TimeSpan refresh_interval = TimeSpan.FromMinutes(5);
 
-        /// <summary>
-        /// How many recent plays are fetched.
-        /// </summary>
-        public const int RECENT_COUNT = 25;
+        private const int recent_count = 25;
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -43,28 +41,60 @@ namespace osu.Game.Screens.Menu.Hub
         /// </summary>
         public IBindable<APIUser?> User => user;
 
-        public IBindable<IReadOnlyList<SoloScoreInfo>?> Best => best;
-
         public IBindable<IReadOnlyList<SoloScoreInfo>?> Recent => recent;
 
         private readonly Bindable<APIUser?> user = new Bindable<APIUser?>();
-        private readonly Bindable<IReadOnlyList<SoloScoreInfo>?> best = new Bindable<IReadOnlyList<SoloScoreInfo>?>();
         private readonly Bindable<IReadOnlyList<SoloScoreInfo>?> recent = new Bindable<IReadOnlyList<SoloScoreInfo>?>();
 
         private APIRequest? userRequest;
-        private APIRequest? bestRequest;
         private APIRequest? recentRequest;
 
         private DateTimeOffset? lastFetch;
         private int lastRuleset = -1;
         private long lastUser = -1;
 
+        private readonly IBindable<Visibility> hubState;
+        private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+        private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
+        private readonly IBindable<RulesetInfo> currentRuleset = new Bindable<RulesetInfo>();
+        private readonly IBindable<IReadOnlyList<Mod>> currentMods = new Bindable<IReadOnlyList<Mod>>();
+
+        public HubProfileProvider(IBindable<Visibility> hubState)
+        {
+            this.hubState = hubState;
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            apiState.BindTo(api.State);
+            localUser.BindTo(api.LocalUser);
+            currentRuleset.BindTo(ruleset);
+            currentMods.BindTo(mods);
+
+            apiState.BindValueChanged(_ => Schedule(refreshIfVisible));
+            localUser.BindValueChanged(e =>
+            {
+                if (e.OldValue?.Id != e.NewValue?.Id)
+                    Schedule(refreshIfVisible);
+            });
+            currentRuleset.BindValueChanged(_ => Scheduler.AddOnce(refreshIfVisible));
+            currentMods.BindValueChanged(_ => Scheduler.AddOnce(refreshIfVisible));
+        }
+
+        private void refreshIfVisible()
+        {
+            if (hubState.Value == Visibility.Visible)
+                RefreshIfStale();
+        }
+
         public void RefreshIfStale()
         {
             if (!api.IsLoggedIn || api.State.Value != APIState.Online)
             {
+                cancel();
                 user.Value = null;
-                best.Value = null;
                 recent.Value = null;
                 lastFetch = null;
                 return;
@@ -80,7 +110,6 @@ namespace osu.Game.Screens.Menu.Hub
             if (!same)
             {
                 user.Value = null;
-                best.Value = null;
                 recent.Value = null;
             }
 
@@ -99,16 +128,7 @@ namespace osu.Game.Screens.Menu.Hub
             userRequest = userReq;
             api.Queue(userReq);
 
-            var bestReq = new GetUserScoresRequest(userId, ScoreType.Best, new PaginationParameters(1), rulesetInfo);
-            bestReq.Success += s => Schedule(() =>
-            {
-                if (bestReq == bestRequest)
-                    best.Value = s;
-            });
-            bestRequest = bestReq;
-            api.Queue(bestReq);
-
-            var recentReq = new GetUserScoresRequest(userId, ScoreType.Recent, new PaginationParameters(RECENT_COUNT), rulesetInfo);
+            var recentReq = new GetUserScoresRequest(userId, ScoreType.Recent, new PaginationParameters(recent_count), rulesetInfo);
             recentReq.Success += s => Schedule(() =>
             {
                 if (recentReq == recentRequest)
@@ -121,8 +141,9 @@ namespace osu.Game.Screens.Menu.Hub
         private void cancel()
         {
             userRequest?.Cancel();
-            bestRequest?.Cancel();
+            userRequest = null;
             recentRequest?.Cancel();
+            recentRequest = null;
         }
 
         protected override void Dispose(bool isDisposing)

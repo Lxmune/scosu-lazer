@@ -24,6 +24,24 @@ namespace osu.Game.Online.API.Requests.Responses
         [JsonProperty("highlights")]
         public List<Highlight> Highlights { get; set; } = new List<Highlight>();
 
+        [JsonProperty("hub_metrics")]
+        public Metrics? HubMetrics { get; set; }
+
+        public class Metrics
+        {
+            [JsonProperty("plays")]
+            public long Plays { get; set; }
+
+            [JsonProperty("personal_bests")]
+            public long PersonalBests { get; set; }
+
+            [JsonProperty("main_mode")]
+            public string? MainMode { get; set; }
+
+            [JsonProperty("rank_change")]
+            public long? RankChange { get; set; }
+        }
+
         public class Highlight
         {
             /// <summary>

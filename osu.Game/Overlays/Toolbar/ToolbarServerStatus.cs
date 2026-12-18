@@ -17,6 +17,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Metadata;
 using osu.Game.Users;
 using osuTK;
@@ -25,9 +26,8 @@ using osuTK.Graphics;
 namespace osu.Game.Overlays.Toolbar
 {
     /// <summary>
-    /// scosu: compact server connection indicator in the toolbar, shown only while the server isn't reachable (connecting, unreachable,
-    /// offline). Once online it takes no room: the live player count is in the menu's "On scosu now" (<see cref="Screens.Menu.Hub.HubHint"/>).
-    /// It still watches who is online while hidden, which keeps the counts in the menu and the hub up to date.
+    /// scosu: a status dot and live player count beside the toolbar account.
+    /// Clicking it opens the online roster, or the login overlay when disconnected.
     /// </summary>
     public partial class ToolbarServerStatus : OsuClickableContainer
     {
@@ -48,6 +48,7 @@ namespace osu.Game.Overlays.Toolbar
         private LoginOverlay? login { get; set; }
 
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+        private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
         private readonly IBindableDictionary<int, UserPresence> presences = new BindableDictionary<int, UserPresence>();
 
         private Container content = null!;
@@ -110,7 +111,7 @@ namespace osu.Game.Overlays.Toolbar
                             AutoSizeAxes = Axes.X,
                             Direction = FillDirection.Horizontal,
                             Spacing = new Vector2(6, 0),
-                            Padding = new MarginPadding { Horizontal = 10 },
+                            Padding = new MarginPadding { Horizontal = 5 },
                             Children = new Drawable[]
                             {
                                 statusDot = new Circle
@@ -138,6 +139,8 @@ namespace osu.Game.Overlays.Toolbar
             base.LoadComplete();
 
             apiState.BindTo(api.State);
+            localUser.BindTo(api.LocalUser);
+            localUser.BindValueChanged(_ => Schedule(updateDisplay));
             apiState.BindValueChanged(state => Schedule(() => onApiStateChanged(state.NewValue)), true);
 
             if (metadataClient != null)
@@ -168,12 +171,13 @@ namespace osu.Game.Overlays.Toolbar
             {
                 case APIState.Online:
                 {
-                    int onlineCount = CountOnline(presences.Count, presences.ContainsKey(api.LocalUser.Value.OnlineID), api.LocalUser.Value.OnlineID);
+                    int userId = api.LocalUser.Value.OnlineID;
+                    int onlineCount = CountOnline(presences.Count, presences.ContainsKey(userId), userId);
                     statusDot.FadeColour(online_colour, 200, Easing.OutQuint);
                     label.Colour = Color4.White;
                     label.Text = FormatOnlineLabel(onlineCount);
                     TooltipText = $@"{host} · {onlineCount} online";
-                    content.FadeOut(200, Easing.OutQuint);
+                    content.FadeIn(200, Easing.OutQuint);
                     return;
                 }
 

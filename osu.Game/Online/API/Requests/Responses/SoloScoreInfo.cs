@@ -97,6 +97,11 @@ namespace osu.Game.Online.API.Requests.Responses
         [JsonProperty("judgement_order", NullValueHandling = NullValueHandling.Ignore)]
         public string? JudgementOrder { get; set; }
 
+        [JsonProperty("scosu_personal_best")]
+        public bool ScosuPersonalBest { get; set; }
+
+        public bool ShouldSerializeScosuPersonalBest() => false;
+
         #region osu-web API additions (not stored to database).
 
         [JsonProperty("id")]
