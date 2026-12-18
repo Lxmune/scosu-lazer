@@ -320,7 +320,7 @@ namespace osu.Game.Tests.Visual.Menus
             AddUntilStep("30 day gain", () => tileShows<HubScoreTile>("+60,000,000"));
             AddUntilStep("event shown", () => shows("Advent Rush 2026") && shows("Gain 200M"));
             AddAssert("event tile in the grid", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.EqualTo(1));
-            AddAssert("progress shares its row with the event", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.39f));
+            AddAssert("progress occupies one third of the grid", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(1f / 3));
             AddUntilStep("daily challenge shown", () => shows("Innocent Sorrow") && shows("Insane"));
             // The cover fades from dark under the text (left) to visible (right).
             AddAssert("daily cover faded", () => this.ChildrenOfType<HubDailyTile>().Single().ChildrenOfType<Box>()
@@ -358,12 +358,12 @@ namespace osu.Game.Tests.Visual.Menus
                 eventAvailable = false;
                 eventProvider.Refresh();
             });
-            AddUntilStep("progress gets a wider column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.40f));
-            AddAssert("event slot collapsed", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.Zero);
+            AddUntilStep("event placeholder replaces the event", () => tileShows<HubEventTile>("There is no event right now."));
+            AddAssert("progress stays in its column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(1f / 3));
         }
 
         [Test]
-        public void TestSparseHubExpandsPersonalProgress()
+        public void TestSparseHubKeepsTheOriginalGrid()
         {
             AddStep("clear friends", () => dummyAPI.LocalUserState.Friends.Clear());
             AddStep("respond without an event or score history", () => dummyAPI.HandleRequest = request =>
@@ -404,21 +404,19 @@ namespace osu.Game.Tests.Visual.Menus
 
             createPage();
 
-            AddUntilStep("progress gets a wider column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.40f));
-            AddUntilStep("progress displays three rows of a longer list", () =>
+            AddUntilStep("progress previews two rows of a longer list", () =>
                 this.ChildrenOfType<HubProgressTile>().Single().ChildrenOfType<HubScrollContainer>().SingleOrDefault()?.DrawHeight,
-                () => Is.EqualTo(104));
-            AddAssert("daily challenge is beside progress", () =>
-                this.ChildrenOfType<HubDailyTile>().Single().Parent!.DrawHeight, () => Is.EqualTo(200));
-            AddAssert("daily tasks and supporter share the second row", () =>
-                this.ChildrenOfType<HubTasksTile>().Single().Parent!.Y == 200
-                && this.ChildrenOfType<HubSupporterTile>().Single().Parent!.Y == 200);
-            AddAssert("empty cards collapse", () =>
-                this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha == 0
-                && this.ChildrenOfType<HubReportTile>().Single().Parent!.Alpha == 0
-                && this.ChildrenOfType<HubNewsTile>().Single().Parent!.Alpha == 0
-                && this.ChildrenOfType<HubFriendsTile>().Single().Parent!.Alpha == 0);
-            AddUntilStep("friends stay accessible", () => tileShows<HubOnlineTile>("Friends"));
+                () => Is.EqualTo(68));
+            AddAssert("ten cards occupy the three rows", () =>
+            {
+                var cells = page.ChildrenOfType<HubTile>().Select(tile => tile.Parent!).ToArray();
+                return cells.Length == 10 && cells.All(cell => cell.Alpha == 1)
+                       && cells.GroupBy(cell => cell.Y).OrderBy(row => row.Key).Select(row => row.Count()).SequenceEqual(new[] { 3, 3, 4 });
+            });
+            AddUntilStep("empty friends card", () => tileShows<HubFriendsTile>("No friends added yet"));
+            AddUntilStep("empty event card", () => tileShows<HubEventTile>("There is no event right now."));
+            AddUntilStep("empty report card", () => tileShows<HubReportTile>("No weekly report yet"));
+            AddUntilStep("empty news card", () => tileShows<HubNewsTile>("No news right now"));
             AddUntilStep("ranked score fills the score history fallback", () =>
                 tileShows<HubScoreTile>("2,500,000") && tileShows<HubScoreTile>("1,750,000") && tileShows<HubScoreTile>("+123,456"));
         }
@@ -431,11 +429,11 @@ namespace osu.Game.Tests.Visual.Menus
             createPage();
 
             AddUntilStep("score placeholder", () => shows("Log in to see your score"));
-            AddUntilStep("event collapsed", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.Zero);
+            AddUntilStep("event placeholder", () => tileShows<HubEventTile>("There is no event right now."));
             AddUntilStep("daily challenge placeholder", () => shows("No daily challenge today"));
-            AddUntilStep("friends collapsed", () => this.ChildrenOfType<HubFriendsTile>().Single().Parent!.Alpha, () => Is.Zero);
-            AddUntilStep("report collapsed", () => this.ChildrenOfType<HubReportTile>().Single().Parent!.Alpha, () => Is.Zero);
-            AddUntilStep("news collapsed", () => this.ChildrenOfType<HubNewsTile>().Single().Parent!.Alpha, () => Is.Zero);
+            AddUntilStep("friends placeholder", () => shows("Log in to see your friends"));
+            AddUntilStep("report placeholder", () => tileShows<HubReportTile>("Log in to see your weekly report"));
+            AddUntilStep("news placeholder", () => shows("No news right now"));
             AddAssert("bar has no friends line", () => !barShows("of 2 online"));
 
             AddStep("hide bar", () => bar.Hide());

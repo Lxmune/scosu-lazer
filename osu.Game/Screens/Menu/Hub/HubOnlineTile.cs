@@ -23,7 +23,6 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Metadata;
 using osu.Game.Overlays;
-using osu.Game.Overlays.Dashboard;
 using osu.Game.Overlays.Toolbar;
 using osu.Game.Users;
 using osu.Game.Users.Drawables;
@@ -39,7 +38,7 @@ namespace osu.Game.Screens.Menu.Hub
     public partial class HubOnlineTile : HubTile
     {
         /// <summary>
-        /// The list shows as many whole rows as fit at this height.
+        /// The shortest a row gets: the list shows as many rows as fit at this height, stretched to fill it exactly.
         /// </summary>
         private const float min_row_height = 34;
 
@@ -65,8 +64,6 @@ namespace osu.Game.Screens.Menu.Hub
 
         private readonly HubScrollContainer list;
         private readonly FillFlowContainer<OnlineRow> rows;
-        private readonly HubTileButton friendsShortcut;
-        private bool canShowFriendsShortcut;
 
         private readonly IBindableDictionary<int, UserPresence> presences = new BindableDictionary<int, UserPresence>();
         private readonly IBindableList<APIRelation> friends = new BindableList<APIRelation>();
@@ -105,31 +102,6 @@ namespace osu.Game.Screens.Menu.Hub
                     Padding = new MarginPadding { Right = 8 },
                 },
             });
-
-            Add(friendsShortcut = new HubTileButton(MenuHubStrings.Friends, openFriends)
-            {
-                Alpha = 0,
-                Anchor = Anchor.BottomRight,
-                Origin = Anchor.BottomRight,
-                Position = new Vector2(-CONTENT_PADDING, -10),
-            });
-        }
-
-        internal void ShowFriendsShortcut(bool show)
-        {
-            canShowFriendsShortcut = show;
-            updateFriendsShortcut();
-        }
-
-        private void updateFriendsShortcut() => friendsShortcut.Alpha = canShowFriendsShortcut && HasContent.Value ? 1 : 0;
-
-        private void openFriends()
-        {
-            if (dashboard == null)
-                return;
-
-            dashboard.Header.Current.Value = friends.Count > 0 ? DashboardOverlayTabs.Friends : DashboardOverlayTabs.UserSearch;
-            dashboard.Show();
         }
 
         protected override void LoadComplete()
@@ -226,12 +198,10 @@ namespace osu.Game.Screens.Menu.Hub
 
                 bool self = user.Id == localId;
                 row.SetPresence(self ? metadataClient.LocalUserPresence : presences.TryGetValue(user.Id, out var presence) ? presence : null, self, friendIds.Contains(user.Id));
-                row.Width = ordered.Length > 1 ? 0.5f : 1f;
                 rows.SetLayoutPosition(row, i);
             }
 
             list.Show();
-            updateFriendsShortcut();
         }
 
         /// <summary>
@@ -266,16 +236,23 @@ namespace osu.Game.Screens.Menu.Hub
             list.Hide();
             rows.Clear();
             shown.Clear();
-            updateFriendsShortcut();
         }
 
         protected override void UpdateAfterChildren()
         {
             base.UpdateAfterChildren();
 
-            int capacity = Math.Max(1, (int)((DrawHeight - list_top - 37) / min_row_height));
-            int rowCount = (rows.Count + 1) / 2;
-            list.Height = min_row_height * Math.Min(rowCount, capacity);
+            // Only whole rows show, stretched to fill the list (as in the recent plays).
+            float available = Math.Max(min_row_height, DrawHeight - list_top - 37);
+            float rowHeight = available / Math.Max(1, (int)(available / min_row_height));
+
+            list.Height = available;
+
+            foreach (var row in rows)
+            {
+                if (row.Height != rowHeight)
+                    row.Height = rowHeight;
+            }
         }
 
         protected override void Dispose(bool isDisposing)

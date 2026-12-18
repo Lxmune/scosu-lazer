@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -32,13 +31,6 @@ namespace osu.Game.Screens.Menu.Hub
         private readonly HubProfileProvider profile;
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
 
-        private const float play_height = 32;
-        private const float play_spacing = 4;
-        private const int max_visible_plays = 3;
-        private HubScrollContainer? recentList;
-        private FillFlowContainer? recentRows;
-        private GridContainer? profileStats;
-
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
@@ -63,10 +55,6 @@ namespace osu.Game.Screens.Menu.Hub
 
         private void refresh()
         {
-            recentList = null;
-            recentRows = null;
-            profileStats = null;
-
             if (!api.IsLoggedIn || apiState.Value != APIState.Online || (profile.User.Value == null && profile.Recent.Value == null))
             {
                 ShowPlaceholder(FontAwesome.Solid.History, api.IsLoggedIn ? MenuHubStrings.ProfileUnavailable : MenuHubStrings.LogInForProfile);
@@ -79,19 +67,20 @@ namespace osu.Game.Screens.Menu.Hub
 
             if (profile.Recent.Value is { Count: > 0 } recent)
             {
-                recentRows = new FillFlowContainer
+                var plays = new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Spacing = new Vector2(0, play_spacing),
+                    Padding = new MarginPadding { Right = recent.Count > 2 ? 14 : 0 },
+                    Spacing = new Vector2(0, 4),
                     ChildrenEnumerable = recent.Select(recentPlay),
                 };
-                Body.Add(recentList = new HubScrollContainer
+                Body.Add(new HubScrollContainer
                 {
                     RelativeSizeAxes = Axes.X,
-                    Height = play_height,
-                    Child = recentRows,
+                    Height = recent.Count == 1 ? 32 : 68,
+                    Child = plays,
                 });
             }
             else
@@ -108,7 +97,7 @@ namespace osu.Game.Screens.Menu.Hub
                 Margin = new MarginPadding { Top = 4 },
                 Colour = ScosuMenuStyle.OUTLINE,
             });
-            Body.Add(profileStats = new GridContainer
+            Body.Add(new GridContainer
             {
                 RelativeSizeAxes = Axes.X,
                 Height = 28,
@@ -125,23 +114,6 @@ namespace osu.Game.Screens.Menu.Hub
             });
         }
 
-        protected override void UpdateAfterChildren()
-        {
-            base.UpdateAfterChildren();
-
-            if (recentList == null || recentRows == null)
-                return;
-
-            float top = Body.ToSpaceOfOtherDrawable(Vector2.Zero, this).Y;
-            float footerHeight = profileStats != null ? profileStats.Height + 5 + 2 * Body.Spacing.Y : 0;
-            float available = DrawHeight - top - footerHeight - 12;
-            int capacity = Math.Clamp((int)((available + play_spacing) / (play_height + play_spacing)), 1, max_visible_plays);
-            int visibleCount = Math.Min(recentRows.Count, capacity);
-
-            recentList.Height = visibleCount * (play_height + play_spacing) - play_spacing;
-            recentRows.Padding = new MarginPadding { Right = recentRows.Count > visibleCount ? 14 : 0 };
-        }
-
         private Drawable recentPlay(SoloScoreInfo score)
         {
             var set = score.Beatmap?.BeatmapSet;
@@ -156,7 +128,7 @@ namespace osu.Game.Screens.Menu.Hub
             return new GridContainer
             {
                 RelativeSizeAxes = Axes.X,
-                Height = play_height,
+                Height = 32,
                 ColumnDimensions = new[]
                 {
                     new Dimension(GridSizeMode.Absolute, 52),

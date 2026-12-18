@@ -37,10 +37,6 @@ namespace osu.Game.Screens.Menu.Hub
         /// </summary>
         public const double HOVER_DURATION = 120;
 
-        internal IBindable<bool> HasContent => hasContent;
-
-        private readonly BindableBool hasContent = new BindableBool();
-
         protected OsuSpriteText Eyebrow { get; }
 
         /// <summary>
@@ -280,7 +276,6 @@ namespace osu.Game.Screens.Menu.Hub
         protected void ShowContent()
         {
             placeholder.Hide();
-            hasContent.Value = true;
             Body.Clear();
             SetBackground(null);
             SetEyebrowDetail(default);
@@ -336,7 +331,6 @@ namespace osu.Game.Screens.Menu.Hub
         /// </summary>
         protected void ShowPlaceholder(IconUsage icon, LocalisableString text)
         {
-            hasContent.Value = false;
             Body.Clear();
             SetBackground(null);
 
