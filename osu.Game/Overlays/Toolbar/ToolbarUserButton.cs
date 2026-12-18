@@ -48,11 +48,37 @@ namespace osu.Game.Overlays.Toolbar
         {
             Flow.AddRange(new Drawable[]
             {
-                usernameText = new OsuSpriteText
+                // scosu: the ranked score on the left, then the name with the supporter hearts under it (each hidden, taking no
+                // room, while there is nothing to show), rather than as pieces of their own in the toolbar.
+                new ToolbarRankedScore
                 {
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
-                    Margin = new MarginPadding { Right = 5 },
+                    Margin = new MarginPadding { Right = 8 },
+                },
+                new FillFlowContainer
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Vertical,
+                    Margin = new MarginPadding { Right = 7 },
+                    Children = new Drawable[]
+                    {
+                        usernameText = new OsuSpriteText
+                        {
+                            Anchor = Anchor.TopRight,
+                            Origin = Anchor.TopRight,
+                            Font = OsuFont.GetFont(size: 15, weight: FontWeight.SemiBold),
+                        },
+                        new ToolbarSupporterHearts
+                        {
+                            Anchor = Anchor.TopRight,
+                            Origin = Anchor.TopRight,
+                            // (Its hover background's padding keeps the text clear of the name's right edge.)
+                            Margin = new MarginPadding { Right = -4 },
+                        },
+                    },
                 },
                 new Container
                 {

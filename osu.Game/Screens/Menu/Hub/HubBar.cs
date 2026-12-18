@@ -38,8 +38,7 @@ using osuTK.Graphics;
 namespace osu.Game.Screens.Menu.Hub
 {
     /// <summary>
-    /// The menu's bar along the bottom of the screen, shown whenever the band is out: today's gain, the event, who is online,
-    /// your friends, and the song playing with its controls (the now playing card in the corner is hidden while the hub is open).
+    /// The menu's bar along the bottom of the screen, shown whenever the band is out: today's gain, the event, your friends, and the song playing with its controls (the now playing card in the corner is hidden while the hub is open).
     /// Pieces without data are hidden together with their divider. The hub scrolls in from behind it.
     /// </summary>
     public partial class HubBar : VisibilityContainer
@@ -75,7 +74,6 @@ namespace osu.Game.Screens.Menu.Hub
 
         private readonly IBindable<APIScoreSummary?> summary = new Bindable<APIScoreSummary?>();
         private readonly IBindable<APIScosuEvent?> currentEvent = new Bindable<APIScosuEvent?>();
-        private readonly IBindableDictionary<int, UserPresence> presences = new BindableDictionary<int, UserPresence>();
         private readonly IBindableDictionary<int, UserPresence> friendPresences = new BindableDictionary<int, UserPresence>();
         private readonly IBindableList<APIRelation> friends = new BindableList<APIRelation>();
         private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
@@ -87,7 +85,6 @@ namespace osu.Game.Screens.Menu.Hub
         private Item today = null!;
         private Item next = null!;
         private Item eventItem = null!;
-        private Item online = null!;
         private Item friendsItem = null!;
 
         private Line todayLine = null!;
@@ -95,8 +92,6 @@ namespace osu.Game.Screens.Menu.Hub
         private Line eventLine = null!;
         private Line friendsLine = null!;
 
-        private OnlinePlayersDisplay? onlineDisplay;
-        private IDisposable? presenceWatch;
         private FillFlowContainer itemFlow = null!;
 
         private Container cover = null!;
@@ -121,33 +116,12 @@ namespace osu.Game.Screens.Menu.Hub
         [BackgroundDependencyLoader]
         private void load()
         {
-            if (metadataClient != null)
-            {
-                // Its list opens upward from the bar, since the display is anchored to the bottom.
-                onlineDisplay = new OnlinePlayersDisplay
-                {
-                    // Just the dot and the count, like the bar's other text.
-                    Flat = true,
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Y = -6,
-                };
-            }
-
             today = new Item(todayLine = new Line(FontAwesome.Solid.Trophy));
             next = new Item(nextLine = new Line(FontAwesome.Solid.ArrowUp) { Colour = ScosuMenuStyle.VIOLET });
             eventItem = new Item(eventLine = new Line(FontAwesome.Solid.CalendarAlt) { Colour = ScosuMenuStyle.ICE });
-            online = new Item(new Container
-            {
-                Anchor = Anchor.CentreLeft,
-                Origin = Anchor.CentreLeft,
-                AutoSizeAxes = Axes.X,
-                Height = HEIGHT,
-                Child = (Drawable?)onlineDisplay ?? Empty(),
-            });
             friendsItem = new Item(new BarButton(openFriends, friendsLine = new Line(FontAwesome.Solid.UserFriends)));
 
-            items = new[] { today, next, eventItem, online, friendsItem };
+            items = new[] { today, next, eventItem, friendsItem };
 
             InternalChildren = new Drawable[]
             {
@@ -266,16 +240,12 @@ namespace osu.Game.Screens.Menu.Hub
                 currentEvent.BindTo(eventProvider.Event);
 
             if (metadataClient != null)
-            {
-                presences.BindTo(metadataClient.UserPresences);
                 friendPresences.BindTo(metadataClient.FriendPresences);
-            }
 
             friends.BindTo(api.LocalUserState.Friends);
 
             summary.BindValueChanged(_ => updateSummary(), true);
             currentEvent.BindValueChanged(_ => updateEvent(), true);
-            presences.BindCollectionChanged((_, _) => updateOnline(), true);
             friendPresences.BindCollectionChanged((_, _) => updateFriends());
             friends.BindCollectionChanged((_, _) => updateFriends(), true);
             beatmap.BindValueChanged(b => Scheduler.AddOnce(() => displayBeatmap(b.NewValue)), true);
@@ -284,25 +254,6 @@ namespace osu.Game.Screens.Menu.Hub
                 barBackground.Colour = ScosuMenuStyle.BAND.Opacity(0.96f);
                 nextLine.Colour = ScosuMenuStyle.VIOLET;
                 coverPlaceholder.Colour = ScosuMenuStyle.VIOLET.Opacity(0.4f);
-            }, true);
-
-            // Watch presence while the bar is shown so onlineDisplay doesn't depend on online.Alpha > 0 to start watching.
-            State.BindValueChanged(state =>
-            {
-                if (onlineDisplay == null)
-                    return;
-
-                if (state.NewValue == Visibility.Visible)
-                {
-                    presenceWatch ??= metadataClient?.BeginWatchingUserPresence();
-                    onlineDisplay.Show();
-                }
-                else
-                {
-                    presenceWatch?.Dispose();
-                    presenceWatch = null;
-                    onlineDisplay.Hide();
-                }
             }, true);
 
             Scheduler.AddDelayed(updateEvent, 1000, true);
@@ -396,12 +347,6 @@ namespace osu.Game.Screens.Menu.Hub
             eventItem.Wanted = true;
         }
 
-        private void updateOnline()
-        {
-            // The list itself hides when nobody else is on; this only decides whether its divider is shown.
-            online.Wanted = onlineDisplay != null && presences.Keys.Any(id => id != api.LocalUser.Value.OnlineID);
-        }
-
         private void updateFriends()
         {
             if (!api.IsLoggedIn || friends.Count == 0)
@@ -456,14 +401,6 @@ namespace osu.Game.Screens.Menu.Hub
         protected override void PopIn() => this.MoveToY(0, transition_duration, Easing.OutQuint).FadeIn(transition_duration, Easing.OutQuint);
 
         protected override void PopOut() => this.MoveToY(HEIGHT, transition_duration, Easing.OutQuint).FadeOut(transition_duration, Easing.OutQuint);
-
-        protected override void Dispose(bool isDisposing)
-        {
-            presenceWatch?.Dispose();
-            presenceWatch = null;
-
-            base.Dispose(isDisposing);
-        }
 
         // Hover and clicks stop at the bar; the scroll is left to the menu, which opens and closes the hub with it.
         protected override bool OnHover(HoverEvent e) => true;

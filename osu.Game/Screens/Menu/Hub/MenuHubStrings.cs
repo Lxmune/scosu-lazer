@@ -138,6 +138,11 @@ namespace osu.Game.Screens.Menu.Hub
         public static LocalisableString OnScosuNow => new TranslatableString(getKey(@"on_scosu_now"), @"On scosu now");
 
         /// <summary>
+        /// "{0} on scosu now"
+        /// </summary>
+        public static LocalisableString OnScosuNowCount(string count) => new TranslatableString(getKey(@"on_scosu_now_count"), @"{0} on scosu now", count);
+
+        /// <summary>
         /// "back up"
         /// </summary>
         public static LocalisableString BackUp => new TranslatableString(getKey(@"back_up"), @"back up");

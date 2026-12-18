@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Globalization;
 using Newtonsoft.Json;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.ObjectExtensions;
@@ -19,7 +20,8 @@ namespace osu.Game.Online
 {
     /// <summary>
     /// Tells the player about the decisions scosu's server sends them: their map request (<c>map_request_decided</c>),
-    /// their weekly report (<c>weekly_report_ready</c>) and their restriction appeal (<c>appeal_decided</c>).
+    /// their weekly report (<c>weekly_report_ready</c>), their restriction appeal (<c>appeal_decided</c>) and their supporter hearts
+    /// (<c>supporter_week_settled</c>, <c>supporter_week_at_risk</c>, <c>supporter_expiring</c>).
     /// None of these exist in osu-web. Clicking one opens the matching page of the website.
     /// </summary>
     public partial class ScosuServerNotifier : Component
@@ -27,6 +29,14 @@ namespace osu.Game.Online
         public const string MAP_REQUEST_DECIDED = @"map_request_decided";
         public const string WEEKLY_REPORT_READY = @"weekly_report_ready";
         public const string APPEAL_DECIDED = @"appeal_decided";
+        public const string SUPPORTER_WEEK_SETTLED = @"supporter_week_settled";
+        public const string SUPPORTER_WEEK_AT_RISK = @"supporter_week_at_risk";
+        public const string SUPPORTER_EXPIRING = @"supporter_expiring";
+
+        /// <summary>
+        /// The most hearts a player can have.
+        /// </summary>
+        private const int max_hearts = 5;
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -88,9 +98,54 @@ namespace osu.Game.Online
 
                     return new ParsedNotification(appeal.Status == @"accepted" ? ScosuNotificationStrings.AppealAccepted : ScosuNotificationStrings.AppealDenied(appeal.Reason), FontAwesome.Solid.Gavel, @"/appeal");
 
+                case SUPPORTER_WEEK_SETTLED:
+                    var week = data.Details?.ToObject<SupporterWeekSettled>();
+                    if (week == null)
+                        return null;
+
+                    return new ParsedNotification(SupporterWeekText(week), week.Kept ? FontAwesome.Solid.Heart : FontAwesome.Regular.Heart, @"/supporter");
+
+                case SUPPORTER_WEEK_AT_RISK:
+                    var risk = data.Details?.ToObject<SupporterWeekAtRisk>();
+                    if (risk == null)
+                        return null;
+
+                    int heartsIfMissed = Math.Max(risk.Hearts - risk.HeartsAtStake, 0);
+
+                    return new ParsedNotification(risk.DaysLeft <= 1
+                        ? ScosuSupporterStrings.NotificationAtRiskToday(heartsIfMissed, max_hearts)
+                        : ScosuSupporterStrings.NotificationAtRisk(risk.DaysLeft, heartsIfMissed, max_hearts), FontAwesome.Solid.ExclamationTriangle, @"/supporter");
+
+                case SUPPORTER_EXPIRING:
+                    var expiring = data.Details?.ToObject<SupporterExpiring>();
+                    if (expiring == null)
+                        return null;
+
+                    return new ParsedNotification(expiring.DaysLeft <= 1
+                        ? ScosuSupporterStrings.NotificationExpiringTomorrow(expiring.FullDays, expiring.NeededDays)
+                        : ScosuSupporterStrings.NotificationExpiring(expiring.DaysLeft, expiring.FullDays, expiring.NeededDays), FontAwesome.Solid.HourglassHalf, @"/supporter");
+
                 default:
                     return null;
             }
+        }
+
+        /// <summary>
+        /// "Week kept (4/4 full days): 3/5 hearts, +14 days of supporter until 2026-12-28", or the missed week's line.
+        /// </summary>
+        public static LocalisableString SupporterWeekText(SupporterWeekSettled week)
+        {
+            if (!week.Kept)
+                return ScosuSupporterStrings.NotificationMissed(week.FullDays, week.NeededDays, week.HeartsAfter, max_hearts);
+
+            var kept = week.DaysAdded > 0 && week.SupporterUntil != null
+                ? ScosuSupporterStrings.NotificationKeptDays(week.FullDays, week.NeededDays, week.HeartsAfter, max_hearts, week.DaysAdded,
+                    week.SupporterUntil.Value.ToString(@"yyyy-MM-dd", CultureInfo.InvariantCulture))
+                : ScosuSupporterStrings.NotificationKept(week.FullDays, week.NeededDays, week.HeartsAfter, max_hearts);
+
+            return week.DaysLost > 0
+                ? LocalisableString.Interpolate($@"{kept} {ScosuSupporterStrings.NotificationDaysLost(week.DaysLost)}")
+                : kept;
         }
 
         protected override void Dispose(bool isDisposing)
@@ -132,6 +187,81 @@ namespace osu.Game.Online
             /// </summary>
             [JsonProperty("week_start")]
             public string WeekStart { get; set; } = string.Empty;
+        }
+
+        public class SupporterWeekSettled
+        {
+            [JsonProperty("week_start")]
+            public string WeekStart { get; set; } = string.Empty;
+
+            [JsonProperty("full_days")]
+            public int FullDays { get; set; }
+
+            [JsonProperty("needed_days")]
+            public int NeededDays { get; set; }
+
+            [JsonProperty("kept")]
+            public bool Kept { get; set; }
+
+            [JsonProperty("hearts_before")]
+            public int HeartsBefore { get; set; }
+
+            [JsonProperty("hearts_after")]
+            public int HeartsAfter { get; set; }
+
+            [JsonProperty("days_added")]
+            public int DaysAdded { get; set; }
+
+            /// <summary>
+            /// Days over the 35-day ceiling, lost.
+            /// </summary>
+            [JsonProperty("days_lost")]
+            public int DaysLost { get; set; }
+
+            /// <summary>
+            /// The end of the earned supporter time (UTC); <c>null</c> when none is left.
+            /// </summary>
+            [JsonProperty("supporter_until")]
+            public DateTimeOffset? SupporterUntil { get; set; }
+        }
+
+        public class SupporterWeekAtRisk
+        {
+            [JsonProperty("full_days")]
+            public int FullDays { get; set; }
+
+            [JsonProperty("needed_days")]
+            public int NeededDays { get; set; }
+
+            /// <summary>
+            /// Days left in the week, today included: every one must be full.
+            /// </summary>
+            [JsonProperty("days_left")]
+            public int DaysLeft { get; set; }
+
+            [JsonProperty("hearts")]
+            public int Hearts { get; set; }
+
+            [JsonProperty("hearts_at_stake")]
+            public int HeartsAtStake { get; set; }
+        }
+
+        public class SupporterExpiring
+        {
+            [JsonProperty("supporter_until")]
+            public DateTimeOffset SupporterUntil { get; set; }
+
+            [JsonProperty("days_left")]
+            public int DaysLeft { get; set; }
+
+            [JsonProperty("full_days")]
+            public int FullDays { get; set; }
+
+            [JsonProperty("needed_days")]
+            public int NeededDays { get; set; }
+
+            [JsonProperty("hearts")]
+            public int Hearts { get; set; }
         }
 
         public class AppealDecided

@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
@@ -12,14 +11,12 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using osu.Framework.Threading;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
-using osu.Game.Online.API.Requests;
 using osu.Game.Online.Metadata;
 using osu.Game.Users;
 using osuTK;
@@ -28,15 +25,15 @@ using osuTK.Graphics;
 namespace osu.Game.Overlays.Toolbar
 {
     /// <summary>
-    /// scosu: compact server connection indicator in the toolbar showing online status, live player count, and API latency.
+    /// scosu: compact server connection indicator in the toolbar, shown only while the server isn't reachable (connecting, unreachable,
+    /// offline). Once online it takes no room: the live player count is in the menu's "On scosu now" (<see cref="Screens.Menu.Hub.HubHint"/>).
+    /// It still watches who is online while hidden, which keeps the counts in the menu and the hub up to date.
     /// </summary>
     public partial class ToolbarServerStatus : OsuClickableContainer
     {
         private static readonly Color4 online_colour = Color4Extensions.FromHex(@"6ee39a");
         private static readonly Color4 warning_colour = Color4Extensions.FromHex(@"f6b94c");
         private static readonly Color4 offline_colour = Color4Extensions.FromHex(@"7a7689");
-
-        private const double ping_interval_ms = 60_000;
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -53,20 +50,21 @@ namespace osu.Game.Overlays.Toolbar
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
         private readonly IBindableDictionary<int, UserPresence> presences = new BindableDictionary<int, UserPresence>();
 
+        private Container content = null!;
         private Box hoverBackground = null!;
         private Box flashBackground = null!;
         private Circle statusDot = null!;
         private OsuSpriteText label = null!;
 
-        private ScheduledDelegate? pingSchedule;
-        private GetScosuClientVersionRequest? activePingRequest;
         private IDisposable? presenceWatch;
-        private int? lastPingMs;
 
         public ToolbarServerStatus()
         {
             RelativeSizeAxes = Axes.Y;
             AutoSizeAxes = Axes.X;
+
+            // Its schedule runs while the content is hidden.
+            AlwaysPresent = true;
         }
 
         [BackgroundDependencyLoader]
@@ -74,10 +72,11 @@ namespace osu.Game.Overlays.Toolbar
         {
             Children = new Drawable[]
             {
-                new Container
+                content = new Container
                 {
                     RelativeSizeAxes = Axes.Y,
                     AutoSizeAxes = Axes.X,
+                    Alpha = 0,
                     Padding = new MarginPadding(ToolbarButton.PADDING),
                     Children = new Drawable[]
                     {
@@ -150,63 +149,15 @@ namespace osu.Game.Overlays.Toolbar
 
         private void onApiStateChanged(APIState state)
         {
-            pingSchedule?.Cancel();
-            pingSchedule = null;
-            activePingRequest?.Cancel();
-            activePingRequest = null;
-
             if (state == APIState.Online)
-            {
                 presenceWatch ??= metadataClient?.BeginWatchingUserPresence();
-                measurePing();
-                pingSchedule = Scheduler.AddDelayed(measurePing, ping_interval_ms, true);
-            }
             else
             {
                 presenceWatch?.Dispose();
                 presenceWatch = null;
-                lastPingMs = null;
             }
 
             updateDisplay();
-        }
-
-        private void measurePing()
-        {
-            if (api.State.Value != APIState.Online || !api.Endpoints.RanksByStableScore)
-                return;
-
-            activePingRequest?.Cancel();
-
-            var stopwatch = Stopwatch.StartNew();
-            var request = new GetScosuClientVersionRequest(string.Empty);
-            activePingRequest = request;
-
-            request.Success += _ =>
-            {
-                stopwatch.Stop();
-                Schedule(() =>
-                {
-                    if (activePingRequest != request)
-                        return;
-
-                    activePingRequest = null;
-                    lastPingMs = Math.Max(1, (int)Math.Round(stopwatch.Elapsed.TotalMilliseconds));
-                    updateDisplay();
-                });
-            };
-
-            request.Failure += _ => Schedule(() =>
-            {
-                if (activePingRequest != request)
-                    return;
-
-                activePingRequest = null;
-                lastPingMs = null;
-                updateDisplay();
-            });
-
-            api.Queue(request);
         }
 
         private void updateDisplay()
@@ -217,14 +168,13 @@ namespace osu.Game.Overlays.Toolbar
             {
                 case APIState.Online:
                 {
-                    int onlineCount = getOnlineCount();
+                    int onlineCount = CountOnline(presences.Count, presences.ContainsKey(api.LocalUser.Value.OnlineID), api.LocalUser.Value.OnlineID);
                     statusDot.FadeColour(online_colour, 200, Easing.OutQuint);
                     label.Colour = Color4.White;
-                    label.Text = FormatOnlineLabel(onlineCount, lastPingMs);
-                    TooltipText = lastPingMs is int ping
-                        ? $@"{host} · {onlineCount} online · {ping} ms"
-                        : $@"{host} · {onlineCount} online";
-                    break;
+                    label.Text = FormatOnlineLabel(onlineCount);
+                    TooltipText = $@"{host} · {onlineCount} online";
+                    content.FadeOut(200, Easing.OutQuint);
+                    return;
                 }
 
                 case APIState.Connecting:
@@ -249,18 +199,14 @@ namespace osu.Game.Overlays.Toolbar
                     TooltipText = $@"{host} · {ScosuMenuStrings.ServerStatusOffline}";
                     break;
             }
+
+            content.FadeIn(200, Easing.OutQuint);
         }
 
-        private int getOnlineCount()
-        {
-            int count = presences.Count;
-            int localId = api.LocalUser.Value.OnlineID;
-
-            if (localId > 1 && !presences.ContainsKey(localId))
-                count++;
-
-            return Math.Max(count, 1);
-        }
+        /// <summary>
+        /// The players online: those the server lists, plus the local user when it doesn't list them yet (never fewer than one).
+        /// </summary>
+        internal static int CountOnline(int listed, bool localListed, int localId) => Math.Max(localId > 1 && !localListed ? listed + 1 : listed, 1);
 
         private string getHostName()
         {
@@ -269,8 +215,7 @@ namespace osu.Game.Overlays.Toolbar
                 : api.Endpoints.WebsiteUrl;
         }
 
-        internal static string FormatOnlineLabel(int onlineCount, int? pingMs)
-            => pingMs is int ping ? $@"{onlineCount} · {ping}ms" : onlineCount.ToString();
+        internal static string FormatOnlineLabel(int onlineCount) => onlineCount.ToString(@"N0");
 
         protected override bool OnClick(ClickEvent e)
         {
@@ -300,8 +245,6 @@ namespace osu.Game.Overlays.Toolbar
 
         protected override void Dispose(bool isDisposing)
         {
-            pingSchedule?.Cancel();
-            activePingRequest?.Cancel();
             presenceWatch?.Dispose();
             presenceWatch = null;
             base.Dispose(isDisposing);

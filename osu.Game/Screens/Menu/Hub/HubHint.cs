@@ -3,20 +3,28 @@
 
 using System;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Online.API;
+using osu.Game.Online.Metadata;
+using osu.Game.Overlays.Toolbar;
+using osu.Game.Users;
 using osuTK;
 using osuTK.Graphics;
 
 namespace osu.Game.Screens.Menu.Hub
 {
     /// <summary>
-    /// scosu: "On scosu now" with a chevron under it, at the bottom of the menu's first screen just above the bar.
+    /// scosu: "1,284 on scosu now" (a green dot and the players online, or just "On scosu now" while offline) with a chevron under it,
+    /// at the bottom of the menu's first screen just above the bar.
     /// Says there is more below (the chevron drifts down and back), lights up under the cursor, and opens the hub when clicked
     /// or scrolled on. The menu shows it while the band is out and the hub closed, and scrolls it away with the band.
     /// </summary>
@@ -29,6 +37,20 @@ namespace osu.Game.Screens.Menu.Hub
         /// </summary>
         public Func<ScrollEvent, bool>? Scrolled;
 
+        private static readonly Color4 online_colour = Color4Extensions.FromHex(@"6ee39a");
+
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
+        [Resolved]
+        private MetadataClient? metadataClient { get; set; }
+
+        private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+        private readonly IBindableDictionary<int, UserPresence> presences = new BindableDictionary<int, UserPresence>();
+
+        private IDisposable? presenceWatch;
+
+        private Circle dot = null!;
         private OsuSpriteText label = null!;
         private SpriteIcon chevron = null!;
 
@@ -53,13 +75,32 @@ namespace osu.Game.Screens.Menu.Hub
                 Origin = Anchor.Centre,
                 Children = new Drawable[]
                 {
-                    label = new OsuSpriteText
+                    new FillFlowContainer
                     {
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
-                        Text = MenuHubStrings.OnScosuNow,
-                        Font = OsuFont.GetFont(size: 17, weight: FontWeight.SemiBold),
-                        Shadow = true,
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(7, 0),
+                        Children = new Drawable[]
+                        {
+                            dot = new Circle
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Size = new Vector2(8),
+                                Colour = online_colour,
+                                Alpha = 0,
+                            },
+                            label = new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Text = MenuHubStrings.OnScosuNow,
+                                Font = OsuFont.GetFont(size: 17, weight: FontWeight.SemiBold),
+                                Shadow = true,
+                            },
+                        },
                     },
                     chevron = new SpriteIcon
                     {
@@ -79,6 +120,51 @@ namespace osu.Game.Screens.Menu.Hub
             base.LoadComplete();
 
             chevron.MoveToY(3, 900, Easing.InOutSine).Then().MoveToY(0, 900, Easing.InOutSine).Loop();
+
+            // The API's state changes on its own thread.
+            apiState.BindTo(api.State);
+            apiState.BindValueChanged(_ => Schedule(updateWatch), true);
+
+            if (metadataClient != null)
+            {
+                presences.BindTo(metadataClient.UserPresences);
+                presences.BindCollectionChanged((_, _) => Scheduler.AddOnce(updateCount), true);
+            }
+        }
+
+        private void updateWatch()
+        {
+            if (api.State.Value == APIState.Online)
+                presenceWatch ??= metadataClient?.BeginWatchingUserPresence();
+            else
+            {
+                presenceWatch?.Dispose();
+                presenceWatch = null;
+            }
+
+            updateCount();
+        }
+
+        private void updateCount()
+        {
+            bool online = api.State.Value == APIState.Online && metadataClient != null;
+
+            if (online)
+            {
+                int localId = api.LocalUser.Value.OnlineID;
+                int count = ToolbarServerStatus.CountOnline(presences.Count, presences.ContainsKey(localId), localId);
+                label.Text = MenuHubStrings.OnScosuNowCount(ToolbarServerStatus.FormatOnlineLabel(count));
+            }
+            else
+                label.Text = MenuHubStrings.OnScosuNow;
+
+            dot.Alpha = online ? 1 : 0;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            presenceWatch?.Dispose();
+            base.Dispose(isDisposing);
         }
 
         protected override bool OnHover(HoverEvent e)

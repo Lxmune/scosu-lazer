@@ -105,8 +105,17 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestToolbarServerStatusFormatting()
         {
-            Assert.That(ToolbarServerStatus.FormatOnlineLabel(12, 24), Is.EqualTo(@"12 · 24ms"));
-            Assert.That(ToolbarServerStatus.FormatOnlineLabel(1, null), Is.EqualTo(@"1"));
+            Assert.That(ToolbarServerStatus.FormatOnlineLabel(12), Is.EqualTo(@"12"));
+            Assert.That(ToolbarServerStatus.FormatOnlineLabel(1234), Is.EqualTo(@"1,234"));
+        }
+
+        [Test]
+        public void TestOnlineCountIncludesTheLocalUser()
+        {
+            Assert.That(ToolbarServerStatus.CountOnline(10, localListed: true, localId: 1001), Is.EqualTo(10));
+            Assert.That(ToolbarServerStatus.CountOnline(10, localListed: false, localId: 1001), Is.EqualTo(11));
+            // Guests (id 1 and below) aren't counted, but the count never says nobody.
+            Assert.That(ToolbarServerStatus.CountOnline(0, localListed: false, localId: 1), Is.EqualTo(1));
         }
 
         [Test]

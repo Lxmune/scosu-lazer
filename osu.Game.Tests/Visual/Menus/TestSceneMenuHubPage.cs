@@ -212,6 +212,31 @@ namespace osu.Game.Tests.Visual.Menus
                         });
                         return true;
 
+                    case GetDailyTasksRequest tasks:
+                        tasks.TriggerSuccess(new APIDailyTasks
+                        {
+                            ResetsAt = DateTimeOffset.Now.AddHours(3),
+                            CompletedCount = 1,
+                            Tasks = new List<APIDailyTasks.DailyTask>
+                            {
+                                new APIDailyTasks.DailyTask { Kind = "take_first", Target = 1, Progress = 1, Completed = true },
+                                new APIDailyTasks.DailyTask { Kind = "one_miss", Target = 1 },
+                            },
+                        });
+                        return true;
+
+                    case GetSupporterStatusRequest supporter:
+                        supporter.TriggerSuccess(new APISupporterStatus
+                        {
+                            Hearts = 3,
+                            Active = true,
+                            SupporterUntil = DateTimeOffset.UtcNow.AddDays(12),
+                            SecondsLeft = 12 * 86400 - 60,
+                            Rewards = new List<int> { 0, 7, 14, 21, 28 },
+                            Week = new APISupporterStatus.SupporterWeek { FullDays = 4, Secured = true, StillPossible = true },
+                        });
+                        return true;
+
                     case GetRoomRequest room:
                         room.TriggerSuccess(new Room
                         {
@@ -257,6 +282,7 @@ namespace osu.Game.Tests.Visual.Menus
             AddUntilStep("report shown", () => shows("Your week is ready"));
             AddAssert("report tile in the grid", () => this.ChildrenOfType<HubReportTile>().Single().Parent!.Alpha, () => Is.EqualTo(1));
             AddUntilStep("news shown", () => shows("Welcome to scosu"));
+            AddUntilStep("supporter hearts shown", () => this.ChildrenOfType<SupporterHeartsRow>().Any(r => r.IsPresent) && shows("Week kept") && shows("12 days left"));
 
             AddUntilStep("plays shown", () => shows("1,234") && shows("321 this month"));
             AddUntilStep("accuracy shown", () => shows("98.45%"));
@@ -300,32 +326,14 @@ namespace osu.Game.Tests.Visual.Menus
         }
 
         [Test]
-        public void TestOnlinePlayersShownInBar()
+        public void TestNoOnlineCountInBar()
         {
-            AddStep("respond to user lookups", () => dummyAPI.HandleRequest = request =>
-            {
-                if (request is LookupUsersRequest lookup)
-                {
-                    lookup.TriggerSuccess(new GetUsersResponse
-                    {
-                        Users = lookup.UserIds.Select(id => new APIUser { Id = id, Username = $"Player {id}" }).ToList(),
-                    });
-                    return true;
-                }
-
-                return false;
-            });
-
             createPage();
 
+            // The toolbar shows how many players are online: the bar doesn't repeat it.
             AddStep("other player online", () => metadataClient.UserPresenceUpdated(3001, new UserPresence { Status = UserStatus.Online }));
-            AddUntilStep("bar shows online count", () => barShows("1 online"));
-            AddAssert("flat online chip is unmasked", () =>
-            {
-                var display = bar.ChildrenOfType<OnlinePlayersDisplay>().Single();
-                var chip = display.ChildrenOfType<OsuClickableContainer>().Single(c => c.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == "1 online"));
-                return !chip.Masking && chip.CornerRadius == 0;
-            });
+            AddWaitStep("let the bar update", 5);
+            AddAssert("no online count in the bar", () => !barShows("1 online"));
         }
     }
 }

@@ -58,6 +58,68 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TestSupporterWeekKept()
+        {
+            var parsed = ScosuServerNotifier.Parse(create(@"supporter_week_settled", new
+            {
+                week_start = "2026-12-14", full_days = 5, needed_days = 4, kept = true, hearts_before = 2, hearts_after = 3,
+                days_added = 14, days_lost = 0, supporter_until = "2026-12-28T00:00:00Z",
+            }));
+
+            Assert.That(text(parsed!), Is.EqualTo("Week kept (5/4 full days): 3/5 hearts, +14 days of supporter until 2026-12-28"));
+            Assert.That(parsed!.WebsitePath, Is.EqualTo("/supporter"));
+        }
+
+        [Test]
+        public void TestSupporterWeekKeptOverTheCeiling()
+        {
+            var parsed = ScosuServerNotifier.Parse(create(@"supporter_week_settled", new
+            {
+                week_start = "2026-12-14", full_days = 4, needed_days = 4, kept = true, hearts_before = 5, hearts_after = 5,
+                days_added = 7, days_lost = 21, supporter_until = "2027-01-25T00:00:00Z",
+            }));
+
+            Assert.That(text(parsed!), Is.EqualTo("Week kept (4/4 full days): 5/5 hearts, +7 days of supporter until 2027-01-25 21 days over the 35-day ceiling were lost."));
+        }
+
+        [Test]
+        public void TestSupporterWeekKeptWithoutTime()
+        {
+            var parsed = ScosuServerNotifier.Parse(create(@"supporter_week_settled", new
+            {
+                week_start = "2026-12-14", full_days = 4, needed_days = 4, kept = true, hearts_before = 0, hearts_after = 1,
+                days_added = 0, days_lost = 0, supporter_until = (string?)null,
+            }));
+
+            Assert.That(text(parsed!), Is.EqualTo("Week kept (4/4 full days): 1/5 hearts"));
+        }
+
+        [Test]
+        public void TestSupporterWeekMissed()
+        {
+            var parsed = ScosuServerNotifier.Parse(create(@"supporter_week_settled", new
+            {
+                week_start = "2026-12-14", full_days = 2, needed_days = 4, kept = false, hearts_before = 3, hearts_after = 1,
+                days_added = 0, days_lost = 0, supporter_until = "2026-12-28T00:00:00Z",
+            }));
+
+            Assert.That(text(parsed!), Is.EqualTo("Week missed (2/4 full days): 1/5 hearts"));
+        }
+
+        [Test]
+        public void TestSupporterReminders()
+        {
+            var atRisk = ScosuServerNotifier.Parse(create(@"supporter_week_at_risk", new { week_start = "2026-12-14", full_days = 2, needed_days = 4, days_left = 2, hearts = 3, hearts_at_stake = 2 }));
+            var lastDay = ScosuServerNotifier.Parse(create(@"supporter_week_at_risk", new { week_start = "2026-12-14", full_days = 3, needed_days = 4, days_left = 1, hearts = 1, hearts_at_stake = 1 }));
+            var expiring = ScosuServerNotifier.Parse(create(@"supporter_expiring", new { supporter_until = "2026-12-21T00:00:00Z", days_left = 3, full_days = 1, needed_days = 4, hearts = 1 }));
+
+            Assert.That(text(atRisk!), Is.EqualTo("Complete all your daily tasks on each of the next 2 days to keep your week, or drop to 1/5 hearts."));
+            Assert.That(text(lastDay!), Is.EqualTo("Complete all your daily tasks today to keep your week, or drop to 0/5 hearts."));
+            Assert.That(text(expiring!), Is.EqualTo("Your supporter ends in 3 days. Keep this week (1/4 full days) to extend it."));
+            Assert.That(expiring!.WebsitePath, Is.EqualTo("/supporter"));
+        }
+
+        [Test]
         public void TestUnknownKindIgnored()
         {
             Assert.That(ScosuServerNotifier.Parse(create(@"user_achievement_unlock", new { })), Is.Null);

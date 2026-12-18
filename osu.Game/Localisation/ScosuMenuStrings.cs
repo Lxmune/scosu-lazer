@@ -88,6 +88,18 @@ namespace osu.Game.Localisation
         public static LocalisableString ServerStatusOffline => new TranslatableString(getKey(@"server_status_offline"), @"Offline");
 
         /// <summary>
+        /// "Your ranked score in {0}: {1}"
+        /// </summary>
+        public static LocalisableString RankedScoreTooltip(string ruleset, string score) => new TranslatableString(getKey(@"ranked_score_tooltip"), @"Your ranked score in {0}: {1}",
+            ruleset, score);
+
+        /// <summary>
+        /// "Your ranked score in {0}: {1} · global rank #{2}"
+        /// </summary>
+        public static LocalisableString RankedScoreTooltipRank(string ruleset, string score, string rank) => new TranslatableString(getKey(@"ranked_score_tooltip_rank"),
+            @"Your ranked score in {0}: {1} · global rank #{2}", ruleset, score, rank);
+
+        /// <summary>
         /// "Connecting"
         /// </summary>
         public static LocalisableString ServerStatusConnecting => new TranslatableString(getKey(@"server_status_connecting"), @"Connecting");
