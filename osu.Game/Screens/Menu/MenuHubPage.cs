@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Linq;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
@@ -24,15 +25,11 @@ namespace osu.Game.Screens.Menu
         /// </summary>
         public const float SCROLL_DURATION = 400;
 
-        /// <summary>
-        /// Below this the tiles stop shrinking and the page scrolls instead.
-        /// </summary>
-        private const float min_grid_height = 520;
-
-        private const float cell_gap = 12;
-
-        private const int columns = 6;
-        private const int rows = 3;
+        private const float cell_gap = 8;
+        private const float main_row_height = 168;
+        private const float expanded_row_height = 194;
+        private const float daily_row_height = 150;
+        private const float community_row_height = 154;
 
         /// <summary>
         /// Called when the daily challenge tile is clicked, with the challenge's room.
@@ -47,7 +44,14 @@ namespace osu.Game.Screens.Menu
         private readonly Container panel;
         private readonly HubScrollContainer scroll;
         private readonly Container gridHolder;
-        private readonly HubTile[] tiles;
+        private readonly (HubTile tile, Container cell)[] primary;
+        private readonly (HubTile tile, Container cell)[] activity;
+        private readonly (HubTile tile, Container cell)[] community;
+        private readonly HubOnlineTile online;
+        private readonly HubFriendsTile friends;
+        private readonly HubProgressTile progress;
+        private readonly HubEventTile eventTile;
+        private bool layoutDirty = true;
         private readonly HubDailyTile dailyTile;
         private readonly HubNewsTile newsTile;
         private readonly HubTasksTile tasksTile;
@@ -62,32 +66,13 @@ namespace osu.Game.Screens.Menu
 
             dailyTile = new HubDailyTile { OnDailyChallenge = room => OnDailyChallenge?.Invoke(room) };
 
-            var eventTile = new HubEventTile();
-
-            var score = new HubScoreTile(profile);
-            var friends = new HubFriendsTile();
-            var online = new HubOnlineTile();
-            var report = new HubReportTile();
+            friends = new HubFriendsTile();
+            online = new HubOnlineTile();
             newsTile = new HubNewsTile();
-            var progress = new HubProgressTile(profile);
+            progress = new HubProgressTile(profile);
+            eventTile = new HubEventTile();
             supporterTile = new HubSupporterTile();
             tasksTile = new HubTasksTile { TasksChanged = tasks => supporterTile.SetTasks(tasks) };
-
-            // Keep the main tiles in place when an event ends or a new report arrives.
-            var layout = new (HubTile tile, int column, int row, int width)[]
-            {
-                (friends, 0, 0, 2),
-                (score, 2, 0, 2),
-                (eventTile, 4, 0, 2),
-                (online, 0, 1, 2),
-                (progress, 2, 1, 2),
-                (report, 4, 1, 2),
-                (dailyTile, 0, 2, 2),
-                (tasksTile, 2, 2, 2),
-                (supporterTile, 4, 2, 1),
-                (newsTile, 5, 2, 1),
-            };
-            tiles = new HubTile[layout.Length];
 
             gridHolder = new Container
             {
@@ -95,20 +80,9 @@ namespace osu.Game.Screens.Menu
                 Padding = new MarginPadding(-cell_gap / 2),
             };
 
-            for (int i = 0; i < layout.Length; i++)
-            {
-                var (tile, column, row, width) = layout[i];
-                tiles[i] = tile;
-                gridHolder.Add(new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    RelativePositionAxes = Axes.Both,
-                    Position = new Vector2((float)column / columns, (float)row / rows),
-                    Size = new Vector2((float)width / columns, 1f / rows),
-                    Padding = new MarginPadding(cell_gap / 2),
-                    Child = tile,
-                });
-            }
+            primary = new HubTile[] { new HubScoreTile(profile), progress, eventTile }.Select(addCell).ToArray();
+            activity = new HubTile[] { dailyTile, online, tasksTile, supporterTile }.Select(addCell).ToArray();
+            community = new HubTile[] { friends, new HubReportTile(), newsTile }.Select(addCell).ToArray();
 
             InternalChildren = new Drawable[]
             {
@@ -121,7 +95,7 @@ namespace osu.Game.Screens.Menu
                     Y = 1,
                     Alpha = 0,
                     // Under the dock along the top, above the bar along the bottom.
-                    Padding = new MarginPadding { Top = HubDock.HEIGHT + 16, Bottom = HubBar.HEIGHT + 16, Horizontal = 24 },
+                    Padding = new MarginPadding { Top = HubDock.HEIGHT + 16, Bottom = HubBar.HEIGHT + 16, Horizontal = 20 },
                     Children = new Drawable[]
                     {
                         new InputBlocker { RelativeSizeAxes = Axes.Both },
@@ -136,12 +110,89 @@ namespace osu.Game.Screens.Menu
             };
         }
 
+        // Keep collapsed tiles updating so their data can arrive while their row has no height.
+        private (HubTile, Container) addCell(HubTile tile)
+        {
+            var cell = new HubCell
+            {
+                RelativeSizeAxes = Axes.X,
+                RelativePositionAxes = Axes.X,
+                Padding = new MarginPadding(cell_gap / 2),
+                AlwaysPresent = true,
+                Size = new Vector2(0.25f, community_row_height),
+                Alpha = 0,
+                Child = tile,
+            };
+
+            gridHolder.Add(cell);
+            return (tile, cell);
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            foreach (var (tile, _) in community)
+                tile.HasContent.BindValueChanged(_ => layoutDirty = true);
+
+            eventTile.HasContent.BindValueChanged(_ => layoutDirty = true);
+        }
+
         protected override void Update()
         {
             base.Update();
 
-            // The grid fills the page, unless the window is too small for the tiles.
-            gridHolder.Height = Math.Max(scroll.DrawHeight, min_grid_height);
+            if (!layoutDirty)
+                return;
+
+            layoutDirty = false;
+            bool showEvent = eventTile.HasContent.Value;
+            float topHeight = showEvent ? main_row_height : expanded_row_height;
+            progress.SetExpanded(!showEvent);
+
+            if (showEvent)
+                placeRow(primary, 0, topHeight, new[] { 0.28f, 0.39f, 0.33f });
+            else
+            {
+                collapse(primary[2].cell);
+                placeRow(primary[..2], 0, topHeight, new[] { 0.28f, 0.72f });
+            }
+
+            online.ShowFriendsShortcut(!friends.HasContent.Value);
+            placeRow(activity, topHeight, daily_row_height, new[] { 0.25f, 0.23f, 0.29f, 0.23f });
+
+            foreach (var (tile, cell) in community)
+            {
+                if (!tile.HasContent.Value)
+                    collapse(cell);
+            }
+
+            gridHolder.Height = topHeight + daily_row_height;
+            var visible = community.Where(c => c.tile.HasContent.Value).ToArray();
+            if (visible.Length == 0)
+                return;
+
+            placeRow(visible, gridHolder.Height, community_row_height, Enumerable.Repeat(1f / visible.Length, visible.Length).ToArray());
+            gridHolder.Height += community_row_height;
+        }
+
+        private static void collapse(Container cell)
+        {
+            cell.Alpha = 0;
+            cell.Position = Vector2.Zero;
+        }
+
+        private static void placeRow((HubTile tile, Container cell)[] cards, float y, float height, float[] widths)
+        {
+            float x = 0;
+            for (int i = 0; i < cards.Length; i++)
+            {
+                var cell = cards[i].cell;
+                cell.Position = new Vector2(x, y);
+                cell.Size = new Vector2(widths[i], height);
+                cell.Alpha = 1;
+                x += widths[i];
+            }
         }
 
         protected override void PopIn()
@@ -154,20 +205,19 @@ namespace osu.Game.Screens.Menu
             tasksTile.RefreshIfStale();
             supporterTile.RefreshIfStale();
             profile.RefreshIfStale();
-
-            // The tiles settle in with the page, a touch after one another (all within ~0.4s).
-            for (int i = 0; i < tiles.Length; i++)
-            {
-                tiles[i].FadeOut().MoveToY(12)
-                        .Delay(Math.Min(i, 5) * 25)
-                        .FadeIn(250, Easing.OutQuint).MoveToY(0, 300, Easing.OutQuint);
-            }
         }
 
         protected override void PopOut()
         {
             // Hidden at the end, so that nothing of the panel shows through the bar once it is a screen below.
             panel.MoveToY(1, SCROLL_DURATION, Easing.OutQuint).Then().FadeOut();
+        }
+
+        private partial class HubCell : Container
+        {
+            public override bool PropagatePositionalInputSubTree => Alpha > 0 && base.PropagatePositionalInputSubTree;
+
+            public override bool PropagateNonPositionalInputSubTree => Alpha > 0 && base.PropagateNonPositionalInputSubTree;
         }
 
         /// <summary>

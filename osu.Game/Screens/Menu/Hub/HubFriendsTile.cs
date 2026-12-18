@@ -87,6 +87,11 @@ namespace osu.Game.Screens.Menu.Hub
             }
 
             var online = friends.Where(f => presences.ContainsKey(f.TargetID)).ToArray();
+            if (online.Length == 0)
+            {
+                ShowPlaceholder(FontAwesome.Solid.UserFriends, MenuHubStrings.FriendsOnline(@"0", friends.Count.ToString(@"N0")));
+                return;
+            }
 
             ShowContent();
             SetEyebrowDetail(MenuHubStrings.FriendsOnline(online.Length.ToString(@"N0"), friends.Count.ToString(@"N0")));

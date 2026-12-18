@@ -1,23 +1,25 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using osu.Game.Beatmaps.Drawables;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets.Scoring;
-
 using osuTK;
 
 namespace osu.Game.Screens.Menu.Hub
@@ -30,6 +32,10 @@ namespace osu.Game.Screens.Menu.Hub
         private readonly HubProfileProvider profile;
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
 
+        private const float play_height = 32;
+        private const float play_spacing = 4;
+        private bool expanded;
+
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
@@ -40,6 +46,16 @@ namespace osu.Game.Screens.Menu.Hub
         {
             this.profile = profile;
             Eyebrow.Text = MenuHubStrings.PersonalProgress.ToUpper();
+        }
+
+        internal void SetExpanded(bool value)
+        {
+            if (expanded == value)
+                return;
+
+            expanded = value;
+            if (IsLoaded)
+                refresh();
         }
 
         protected override void LoadComplete()
@@ -66,19 +82,20 @@ namespace osu.Game.Screens.Menu.Hub
 
             if (profile.Recent.Value is { Count: > 0 } recent)
             {
+                int visibleCount = Math.Min(recent.Count, expanded ? 3 : 2);
                 var plays = new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Right = recent.Count > 2 ? 8 : 0 },
-                    Spacing = new Vector2(0, 4),
+                    Padding = new MarginPadding { Right = recent.Count > visibleCount ? 8 : 0 },
+                    Spacing = new Vector2(0, play_spacing),
                     ChildrenEnumerable = recent.Select(recentPlay),
                 };
                 Body.Add(new HubScrollContainer
                 {
                     RelativeSizeAxes = Axes.X,
-                    Height = recent.Count == 1 ? 32 : 68,
+                    Height = visibleCount * play_height + (visibleCount - 1) * play_spacing,
                     Child = plays,
                 });
             }
@@ -127,12 +144,19 @@ namespace osu.Game.Screens.Menu.Hub
             return new GridContainer
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 32,
-                ColumnDimensions = new[] { new Dimension(GridSizeMode.Absolute, 31), new Dimension(), new Dimension(GridSizeMode.AutoSize) },
+                Height = play_height,
+                ColumnDimensions = new[]
+                {
+                    new Dimension(GridSizeMode.Absolute, 52),
+                    new Dimension(GridSizeMode.Absolute, 31),
+                    new Dimension(),
+                    new Dimension(GridSizeMode.AutoSize),
+                },
                 Content = new[]
                 {
                     new Drawable[]
                     {
+                        cover(set),
                         new Container
                         {
                             Anchor = Anchor.CentreLeft,
@@ -177,6 +201,18 @@ namespace osu.Game.Screens.Menu.Hub
                 },
             };
         }
+
+        private static Drawable cover(APIBeatmapSet? set) => new Container
+        {
+            Anchor = Anchor.CentreLeft,
+            Origin = Anchor.CentreLeft,
+            Size = new Vector2(46, 28),
+            CornerRadius = 5,
+            Masking = true,
+            Child = set != null
+                ? new UpdateableOnlineBeatmapSetCover(timeBeforeLoad: 120) { RelativeSizeAxes = Axes.Both, OnlineInfo = set }
+                : new Box { RelativeSizeAxes = Axes.Both, Colour = ScosuMenuStyle.VIOLET.Opacity(0.15f) },
+        };
 
         private static Drawable stat(LocalisableString caption, string value) => new FillFlowContainer
         {

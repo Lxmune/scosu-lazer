@@ -417,6 +417,16 @@ namespace osu.Game.Screens.Menu.Hub
         /// </summary>
         public static LocalisableString ReportRankPlaces(string mode) => new TranslatableString(getKey(@"report_rank_places"), @"Rank places · {0}", mode);
 
+        /// <summary>
+        /// "Ranked score"
+        /// </summary>
+        public static LocalisableString RankedScore => new TranslatableString(getKey(@"ranked_score"), @"Ranked score");
+
+        /// <summary>
+        /// "Ranked score this week"
+        /// </summary>
+        public static LocalisableString RankedScoreThisWeek => new TranslatableString(getKey(@"ranked_score_this_week"), @"Ranked score this week");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

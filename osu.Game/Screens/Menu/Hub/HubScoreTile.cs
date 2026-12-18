@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
@@ -93,7 +94,10 @@ namespace osu.Game.Screens.Menu.Hub
             });
 
             if (history?.Daily is not { Count: > 0 } daily)
+            {
+                showRankedScore();
                 return;
+            }
 
             var window = daily.TakeLast(days).ToArray();
             long gain = window.Sum(day => day.Score);
@@ -154,6 +158,50 @@ namespace osu.Game.Screens.Menu.Hub
                 Children = new[] { dateLabel(window[0].Day, Anchor.TopLeft), dateLabel(window[^1].Day, Anchor.TopRight) },
             });
         }
+
+        // Older servers can supply ranked totals without the daily total-score series.
+        private void showRankedScore()
+        {
+            var stats = profile.User.Value?.Statistics;
+            var week = summary.Value?.Week;
+
+            if (stats == null && week == null)
+                return;
+
+            Body.Add(new Box
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 1,
+                Margin = new MarginPadding { Top = 4 },
+                Colour = ScosuMenuStyle.OUTLINE,
+            });
+            Body.Add(new GridContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 34,
+                Margin = new MarginPadding { Top = 4 },
+                Content = new[]
+                {
+                    new[]
+                    {
+                        stats != null ? rankedStat(MenuHubStrings.RankedScore, stats.RankedScore.ToString(@"N0")) : Empty(),
+                        week != null ? rankedStat(MenuHubStrings.RankedScoreThisWeek, $@"+{week.RankedScore:N0}") : Empty(),
+                    },
+                },
+            });
+        }
+
+        private static Drawable rankedStat(LocalisableString label, string value) => new FillFlowContainer
+        {
+            RelativeSizeAxes = Axes.X,
+            AutoSizeAxes = Axes.Y,
+            Direction = FillDirection.Vertical,
+            Children = new Drawable[]
+            {
+                new TruncatingSpriteText { RelativeSizeAxes = Axes.X, Text = label, Font = ScosuMenuStyle.Body(10), Colour = ScosuMenuStyle.TEXT_DIM },
+                new TruncatingSpriteText { RelativeSizeAxes = Axes.X, Text = value, Font = ScosuMenuStyle.Body(15, FontWeight.SemiBold) },
+            },
+        };
 
         protected override void UpdateAfterChildren()
         {
