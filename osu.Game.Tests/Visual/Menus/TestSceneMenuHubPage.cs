@@ -358,7 +358,7 @@ namespace osu.Game.Tests.Visual.Menus
                 eventAvailable = false;
                 eventProvider.Refresh();
             });
-            AddUntilStep("progress gets a wider column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.46f).Within(0.0001f));
+            AddUntilStep("progress gets a wider column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.40f));
             AddAssert("event slot collapsed", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.Zero);
         }
 
@@ -404,11 +404,15 @@ namespace osu.Game.Tests.Visual.Menus
 
             createPage();
 
-            AddUntilStep("progress gets a wider column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.46f).Within(0.0001f));
-            AddUntilStep("tall progress column fits more than three rows", () =>
+            AddUntilStep("progress gets a wider column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(0.40f));
+            AddUntilStep("progress displays three rows of a longer list", () =>
                 this.ChildrenOfType<HubProgressTile>().Single().ChildrenOfType<HubScrollContainer>().SingleOrDefault()?.DrawHeight,
-                () => Is.GreaterThan(104));
-            AddAssert("daily challenge is beside progress", () => this.ChildrenOfType<HubDailyTile>().Single().Parent!.Y, () => Is.Zero);
+                () => Is.EqualTo(104));
+            AddAssert("daily challenge is beside progress", () =>
+                this.ChildrenOfType<HubDailyTile>().Single().Parent!.DrawHeight, () => Is.EqualTo(200));
+            AddAssert("daily tasks and supporter share the second row", () =>
+                this.ChildrenOfType<HubTasksTile>().Single().Parent!.Y == 200
+                && this.ChildrenOfType<HubSupporterTile>().Single().Parent!.Y == 200);
             AddAssert("empty cards collapse", () =>
                 this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha == 0
                 && this.ChildrenOfType<HubReportTile>().Single().Parent!.Alpha == 0

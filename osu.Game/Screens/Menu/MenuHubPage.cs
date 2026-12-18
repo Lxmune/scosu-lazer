@@ -29,9 +29,9 @@ namespace osu.Game.Screens.Menu
         private const float main_row_height = 168;
         private const float daily_row_height = 150;
         private const float community_row_height = 154;
-        private const float compact_online_height = 116;
-        private const float compact_supporter_height = 154;
-        private const float min_column_height = main_row_height + compact_online_height + compact_supporter_height;
+        private const float compact_top_height = 200;
+        private const float compact_bottom_height = 144;
+        private const float compact_max_width = 1120;
 
         /// <summary>
         /// Called when the daily challenge tile is clicked, with the challenge's room.
@@ -58,7 +58,7 @@ namespace osu.Game.Screens.Menu
         private readonly HubFriendsTile friends;
         private readonly HubEventTile eventTile;
         private bool layoutDirty = true;
-        private float lastViewHeight;
+        private float lastViewWidth;
         private readonly HubDailyTile dailyTile;
         private readonly HubNewsTile newsTile;
         private readonly HubTasksTile tasksTile;
@@ -83,6 +83,8 @@ namespace osu.Game.Screens.Menu
 
             gridHolder = new Container
             {
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
                 RelativeSizeAxes = Axes.X,
                 Padding = new MarginPadding(-cell_gap / 2),
             };
@@ -155,11 +157,12 @@ namespace osu.Game.Screens.Menu
             base.Update();
 
             bool showEvent = eventTile.HasContent.Value;
-            if (!layoutDirty && (showEvent || lastViewHeight == scroll.DrawHeight))
+            if (!layoutDirty && (showEvent || lastViewWidth == scroll.DrawWidth))
                 return;
 
             layoutDirty = false;
-            lastViewHeight = scroll.DrawHeight;
+            lastViewWidth = scroll.DrawWidth;
+            gridHolder.Width = showEvent || lastViewWidth <= compact_max_width ? 1 : compact_max_width / lastViewWidth;
 
             online.ShowFriendsShortcut(!friends.HasContent.Value);
             foreach (var (tile, cell) in community)
@@ -181,9 +184,10 @@ namespace osu.Game.Screens.Menu
             else
             {
                 collapse(eventCell);
-                float height = Math.Max(lastViewHeight - communityHeight, min_column_height);
-                placeColumnsWithoutEvent(height);
-                gridHolder.Height = height;
+                float[] widths = { 0.30f, 0.40f, 0.30f };
+                placeRow(new[] { scoreCell, progressCell, dailyCell }, 0, compact_top_height, widths);
+                placeRow(new[] { onlineCell, tasksCell, supporterCell }, compact_top_height, compact_bottom_height, widths);
+                gridHolder.Height = compact_top_height + compact_bottom_height;
             }
 
             if (visible.Length > 0)
@@ -191,25 +195,6 @@ namespace osu.Game.Screens.Menu
                 placeRow(visible, gridHolder.Height, communityHeight, Enumerable.Repeat(1f / visible.Length, visible.Length).ToArray());
                 gridHolder.Height += communityHeight;
             }
-        }
-
-        // Let the recent plays and beatmap showcase use the height freed up by the event.
-        private void placeColumnsWithoutEvent(float height)
-        {
-            const float sideWidth = 0.27f;
-            float extra = height - min_column_height;
-            float scoreHeight = main_row_height + extra * 0.25f;
-            float onlineHeight = compact_online_height + extra * 0.5f;
-            float challengeHeight = height - daily_row_height;
-
-            place(scoreCell, 0, 0, sideWidth, scoreHeight);
-            place(onlineCell, 0, scoreHeight, sideWidth, onlineHeight);
-            place(supporterCell, 0, scoreHeight + onlineHeight, sideWidth, height - scoreHeight - onlineHeight);
-
-            place(progressCell, sideWidth, 0, 1 - 2 * sideWidth, height);
-
-            place(dailyCell, 1 - sideWidth, 0, sideWidth, challengeHeight);
-            place(tasksCell, 1 - sideWidth, challengeHeight, sideWidth, daily_row_height);
         }
 
         private static void collapse(Container cell)

@@ -34,6 +34,7 @@ namespace osu.Game.Screens.Menu.Hub
 
         private const float play_height = 32;
         private const float play_spacing = 4;
+        private const int max_visible_plays = 3;
         private HubScrollContainer? recentList;
         private FillFlowContainer? recentRows;
         private GridContainer? profileStats;
@@ -134,7 +135,7 @@ namespace osu.Game.Screens.Menu.Hub
             float top = Body.ToSpaceOfOtherDrawable(Vector2.Zero, this).Y;
             float footerHeight = profileStats != null ? profileStats.Height + 5 + 2 * Body.Spacing.Y : 0;
             float available = DrawHeight - top - footerHeight - 12;
-            int capacity = Math.Max(1, (int)((available + play_spacing) / (play_height + play_spacing)));
+            int capacity = Math.Clamp((int)((available + play_spacing) / (play_height + play_spacing)), 1, max_visible_plays);
             int visibleCount = Math.Min(recentRows.Count, capacity);
 
             recentList.Height = visibleCount * (play_height + play_spacing) - play_spacing;
