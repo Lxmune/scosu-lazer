@@ -61,6 +61,9 @@ namespace osu.Game.Tests.Visual.Online
         public void TestBasic()
         {
             AddStep("Show example user", () => header.User.Value = new UserProfileData(TestSceneUserProfileOverlay.TEST_USER, new OsuRuleset().RulesetInfo));
+            AddUntilStep("scosu supporter badge", () => header.ChildrenOfType<SupporterIcon>().SingleOrDefault()?.TooltipText.ToString(),
+                () => Is.EqualTo("scosu supporter"));
+            AddAssert("supporter badge has a navigation action", () => header.ChildrenOfType<SupporterIcon>().Single().Action, () => Is.Not.Null);
         }
 
         [Test]

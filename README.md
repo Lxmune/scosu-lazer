@@ -6,8 +6,7 @@ tasks and community.
 ## Playing
 
 [Download scosu-lazer for Windows, macOS or Linux](https://scosu.net/download). The client connects to scosu
-automatically. [Create a scosu account](https://scosu.net/register) or register in the game. Your official
-osu! account stays separate.
+automatically. [Create a scosu account](https://scosu.net/register) or register in the game.
 
 See [Getting started](https://scosu.net/wiki/en/Getting_started) for installation help and the
 [FAQ](https://scosu.net/wiki/en/FAQ) for troubleshooting. The [scoring guide](https://scosu.net/wiki/en/Scoring)

@@ -13,6 +13,11 @@ namespace osu.Game.Localisation
         private const string prefix = @"osu.Game.Resources.Localisation.ScosuSupporter";
 
         /// <summary>
+        /// "scosu supporter"
+        /// </summary>
+        public static LocalisableString Name => new TranslatableString(getKey(@"name"), @"scosu supporter");
+
+        /// <summary>
         /// "{0}/{1} full days"
         /// </summary>
         public static LocalisableString FullDays(int full, int needed) => new TranslatableString(getKey(@"full_days"), @"{0}/{1} full days", full, needed);

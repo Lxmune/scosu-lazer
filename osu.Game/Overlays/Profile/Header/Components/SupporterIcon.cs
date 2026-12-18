@@ -11,8 +11,7 @@ using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
-using osu.Game.Online.Chat;
-using osu.Game.Resources.Localisation.Web;
+using osu.Game.Localisation;
 
 namespace osu.Game.Overlays.Profile.Header.Components
 {
@@ -22,7 +21,7 @@ namespace osu.Game.Overlays.Profile.Header.Components
         private readonly FillFlowContainer iconContainer;
         private readonly CircularContainer content;
 
-        public override LocalisableString TooltipText => UsersStrings.ShowIsSupporter;
+        public override LocalisableString TooltipText => ScosuSupporterStrings.Name;
 
         public int SupportLevel
         {
@@ -88,9 +87,7 @@ namespace osu.Game.Overlays.Profile.Header.Components
         {
             background.Colour = colours.Pink;
 
-            // Easy to accidentally click so let's always show the open URL popup.
-            // scosu: osu!supporter can't be bought on scosu, so the icon doesn't open its page.
-            // Action = () => game?.OpenUrlExternally(@"/home/support", LinkWarnMode.AlwaysWarn);
+            Action = () => game?.OpenUrlExternally(@"/supporter");
         }
 
         protected override bool OnHover(HoverEvent e)
