@@ -126,6 +126,96 @@ namespace osu.Game.Localisation
             _ => measure,
         };
 
+        /// <summary>
+        /// "Main menu chat"
+        /// </summary>
+        public static LocalisableString MenuChatHeader => new TranslatableString(getKey(@"menu_chat_header"), @"Main menu chat");
+
+        /// <summary>
+        /// "Show chat on main menu"
+        /// </summary>
+        public static LocalisableString MenuChatVisible => new TranslatableString(getKey(@"menu_chat_visible"), @"Show chat on main menu");
+
+        /// <summary>
+        /// "Channel tabs"
+        /// </summary>
+        public static LocalisableString MenuChatChannelBar => new TranslatableString(getKey(@"menu_chat_channel_bar"), @"Channel tabs");
+
+        /// <summary>
+        /// "Compact layout"
+        /// </summary>
+        public static LocalisableString MenuChatCompactLayout => new TranslatableString(getKey(@"menu_chat_compact_layout"), @"Compact layout");
+
+        /// <summary>
+        /// "Timestamps"
+        /// </summary>
+        public static LocalisableString MenuChatTimestamps => new TranslatableString(getKey(@"menu_chat_timestamps"), @"Timestamps");
+
+        /// <summary>
+        /// "Quick commands"
+        /// </summary>
+        public static LocalisableString MenuChatQuickCommands => new TranslatableString(getKey(@"menu_chat_quick_commands"), @"Quick commands");
+
+        /// <summary>
+        /// "Background opacity"
+        /// </summary>
+        public static LocalisableString MenuChatOpacity => new TranslatableString(getKey(@"menu_chat_opacity"), @"Background opacity");
+
+        /// <summary>
+        /// "Font size"
+        /// </summary>
+        public static LocalisableString MenuChatFontSize => new TranslatableString(getKey(@"menu_chat_font_size"), @"Font size");
+
+        /// <summary>
+        /// "Width"
+        /// </summary>
+        public static LocalisableString MenuChatWidth => new TranslatableString(getKey(@"menu_chat_width"), @"Width");
+
+        /// <summary>
+        /// "Height"
+        /// </summary>
+        public static LocalisableString MenuChatHeight => new TranslatableString(getKey(@"menu_chat_height"), @"Height");
+
+        /// <summary>
+        /// "Customize chat"
+        /// </summary>
+        public static LocalisableString MenuChatCustomize => new TranslatableString(getKey(@"menu_chat_customize"), @"Customize chat");
+
+        /// <summary>
+        /// "Collapse"
+        /// </summary>
+        public static LocalisableString MenuChatCollapse => new TranslatableString(getKey(@"menu_chat_collapse"), @"Collapse");
+
+        /// <summary>
+        /// "Expand"
+        /// </summary>
+        public static LocalisableString MenuChatExpand => new TranslatableString(getKey(@"menu_chat_expand"), @"Expand");
+
+        /// <summary>
+        /// "Hide chat card"
+        /// </summary>
+        public static LocalisableString MenuChatHide => new TranslatableString(getKey(@"menu_chat_hide"), @"Hide chat card");
+
+        /// <summary>
+        /// "Reset"
+        /// </summary>
+        public static LocalisableString MenuChatReset => new TranslatableString(getKey(@"menu_chat_reset"), @"Reset");
+
+        /// <summary>
+        /// "No messages yet — say hi or try !help"
+        /// </summary>
+        public static LocalisableString MenuChatEmpty => new TranslatableString(getKey(@"menu_chat_empty"), @"No messages yet — say hi or try !help");
+
+        /// <summary>
+        /// "Drag to resize"
+        /// </summary>
+        public static LocalisableString MenuChatResize => new TranslatableString(getKey(@"menu_chat_resize"), @"Drag to resize");
+
+        /// <summary>
+        /// "Size presets"
+        /// </summary>
+        public static LocalisableString MenuChatPresets => new TranslatableString(getKey(@"menu_chat_presets"), @"Size presets");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

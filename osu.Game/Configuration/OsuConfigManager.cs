@@ -196,6 +196,17 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.ShowScosuFirstRunSetup, true);
             SetDefault(OsuSetting.ScosuSeenWeeklyReport, string.Empty);
             SetDefault(OsuSetting.ScosuConfirmRetryQuit, true);
+            SetDefault(OsuSetting.ScosuMenuChatVisible, true);
+            SetDefault(OsuSetting.ScosuMenuChatCollapsed, false);
+            SetDefault(OsuSetting.ScosuMenuChatWidth, 360f, 280f, 560f, 10f);
+            SetDefault(OsuSetting.ScosuMenuChatHeight, 240f, 140f, 460f, 10f);
+            SetDefault(OsuSetting.ScosuMenuChatOpacity, 0.82f, 0.35f, 1f, 0.01f);
+            SetDefault(OsuSetting.ScosuMenuChatFontSize, 12.5f, 10.5f, 16f, 0.5f);
+            SetDefault(OsuSetting.ScosuMenuChatShowTimestamps, false);
+            SetDefault(OsuSetting.ScosuMenuChatCompactLayout, true);
+            SetDefault(OsuSetting.ScosuMenuChatShowChannelBar, true);
+            SetDefault(OsuSetting.ScosuMenuChatShowQuickCommands, false);
+            SetDefault(OsuSetting.ScosuMenuChatPinnedChannel, Screens.Menu.MenuChatCard.CHANNEL_NAME);
             SetDefault(OsuSetting.CollectionSkipResults, false);
             SetDefault(OsuSetting.CollectionNextDelay, 5, 0, 30);
             SetDefault(OsuSetting.ShowMobileDisclaimer, RuntimeInfo.IsMobile);
@@ -461,6 +472,17 @@ namespace osu.Game.Configuration
         /// scosu: after a minute of play, retrying or quitting (pause and fail menus, quick retry and quick exit) needs a second press.
         /// </summary>
         ScosuConfirmRetryQuit,
+        ScosuMenuChatVisible,
+        ScosuMenuChatCollapsed,
+        ScosuMenuChatWidth,
+        ScosuMenuChatHeight,
+        ScosuMenuChatOpacity,
+        ScosuMenuChatFontSize,
+        ScosuMenuChatShowTimestamps,
+        ScosuMenuChatCompactLayout,
+        ScosuMenuChatShowChannelBar,
+        ScosuMenuChatShowQuickCommands,
+        ScosuMenuChatPinnedChannel,
         CollectionSkipResults,
         CollectionNextDelay,
 

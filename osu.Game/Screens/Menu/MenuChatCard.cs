@@ -1,37 +1,76 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
+using osu.Game.Configuration;
+using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Localisation;
+using osu.Game.Online.API;
 using osu.Game.Online.Chat;
 using osu.Game.Overlays;
 using osuTK;
+using osuTK.Graphics;
+using osuTK.Input;
 
 namespace osu.Game.Screens.Menu
 {
     /// <summary>
-    /// scosu: #general on the main menu, to read and write in without opening the chat. Shown while the player is in #general
-    /// (players start in it; one who left it doesn't get it back here). The button opens the full chat on it.
+    /// scosu: customizable live chat card on the bottom-right of the main menu.
+    /// Supports switching between joined channels (with unread counts), compact inline or column layout,
+    /// live timestamps, optional ScosuBot quick commands, inline customization, collapse/expand, and corner resizing.
     /// Typing needs a click in the box first, and Esc or sending a message gives the keyboard back to the menu.
     /// </summary>
     public partial class MenuChatCard : CornerCard
     {
         /// <summary>
-        /// The channel shown, as the server names it.
+        /// The default channel shown, as the server names it.
         /// </summary>
         public const string CHANNEL_NAME = @"#general";
 
-        private const float card_height = 220;
-        private const float header_height = 28;
-        private const float transition_duration = 500;
+        public const float MIN_WIDTH = 280;
+        public const float MAX_WIDTH = 560;
+        public const float MIN_HEIGHT = 140;
+        public const float MAX_HEIGHT = 460;
+
+        private const float header_height = 30;
+        private const float channel_bar_height = 26;
+        private const float quick_bar_height = 26;
+        private const float input_height = 32;
+        private const float transition_duration = 320;
+        private const float pop_duration = 500;
+
+        private static readonly (string Label, string Command)[] quick_commands =
+        {
+            (@"!last", @"!last"),
+            (@"!stats", @"!stats"),
+            (@"!roll", @"!roll"),
+            (@"!help", @"!help"),
+        };
+
+        private static readonly (string Label, float Width, float Height)[] size_presets =
+        {
+            (@"Compact", 300, 180),
+            (@"Default", 360, 240),
+            (@"Tall", 380, 360),
+            (@"Wide", 480, 280),
+        };
 
         [Resolved]
         private ChannelManager? channelManager { get; set; }
@@ -39,23 +78,86 @@ namespace osu.Game.Screens.Menu
         [Resolved]
         private ChatOverlay? chatOverlay { get; set; }
 
+        [Resolved]
+        private IAPIProvider? api { get; set; }
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
         private readonly IBindableList<Channel> joinedChannels = new BindableList<Channel>();
         private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
-        private MenuChatDisplay chat = null!;
+        private readonly Bindable<bool> cardVisible = new Bindable<bool>(true);
+        private readonly Bindable<bool> collapsed = new Bindable<bool>(false);
+        private readonly BindableFloat cardWidth = new BindableFloat(360) { MinValue = MIN_WIDTH, MaxValue = MAX_WIDTH, Precision = 10f };
+        private readonly BindableFloat cardHeight = new BindableFloat(240) { MinValue = MIN_HEIGHT, MaxValue = MAX_HEIGHT, Precision = 10f };
+        private readonly BindableFloat backgroundOpacity = new BindableFloat(0.82f) { MinValue = 0.35f, MaxValue = 1f, Precision = 0.01f };
+        private readonly BindableFloat fontSize = new BindableFloat(12.5f) { MinValue = 10.5f, MaxValue = 16f, Precision = 0.5f };
+        private readonly Bindable<bool> showTimestamps = new Bindable<bool>(false);
+        private readonly Bindable<bool> compactLayout = new Bindable<bool>(true);
+        private readonly Bindable<bool> showChannelBar = new Bindable<bool>(true);
+        private readonly Bindable<bool> showQuickCommands = new Bindable<bool>(false);
+        private readonly Bindable<string> pinnedChannelName = new Bindable<string>(CHANNEL_NAME);
+        private readonly Bindable<bool> prefer24HourTime = new Bindable<bool>(true);
+
+        private readonly Dictionary<Channel, int> unreadCounts = new Dictionary<Channel, int>();
+        private readonly Dictionary<Channel, Action<IEnumerable<Message>>> messageHandlers = new Dictionary<Channel, Action<IEnumerable<Message>>>();
+        private readonly Dictionary<Channel, ChannelTab> channelTabs = new Dictionary<Channel, ChannelTab>();
+
+        private Channel? activeChannel;
+        private bool customizeOpen;
+
         private Container content = null!;
         private Box background = null!;
+        private Box headerDivider = null!;
         private OsuSpriteText headerText = null!;
+        private Container userCountPill = null!;
+        private OsuSpriteText userCountText = null!;
+        private Container collapsedUnreadPill = null!;
+        private OsuSpriteText collapsedUnreadText = null!;
+        private IconButton customizeButton = null!;
+        private IconButton collapseButton = null!;
+        private IconButton openChatButton = null!;
+        private Container bodyContainer = null!;
+        private Container channelBarContainer = null!;
+        private FillFlowContainer<ChannelTab> channelTabFlow = null!;
+        private MenuMessageFeed messageFeed = null!;
+        private Container quickBarContainer = null!;
+        private FillFlowContainer<QuickCommandChip> quickCommandFlow = null!;
+        private Container inputContainer = null!;
+        private MenuChatTextBox textBox = null!;
+        private Container inputBorder = null!;
+        private Container customizeOverlay = null!;
+        private OsuSpriteText opacityValueText = null!;
+        private OsuSpriteText fontSizeValueText = null!;
+        private RoundedSliderBar<float> opacitySlider = null!;
+        private RoundedSliderBar<float> fontSizeSlider = null!;
+        private readonly List<ToggleChip> toggleChips = new List<ToggleChip>();
+        private readonly List<PresetChip> presetChips = new List<PresetChip>();
+        private ResizeHandle resizeHandle = null!;
 
         [BackgroundDependencyLoader]
         private void load()
         {
             AutoSizeAxes = Axes.Both;
 
+            config.BindWith(OsuSetting.ScosuMenuChatVisible, cardVisible);
+            config.BindWith(OsuSetting.ScosuMenuChatCollapsed, collapsed);
+            config.BindWith(OsuSetting.ScosuMenuChatWidth, cardWidth);
+            config.BindWith(OsuSetting.ScosuMenuChatHeight, cardHeight);
+            config.BindWith(OsuSetting.ScosuMenuChatOpacity, backgroundOpacity);
+            config.BindWith(OsuSetting.ScosuMenuChatFontSize, fontSize);
+            config.BindWith(OsuSetting.ScosuMenuChatShowTimestamps, showTimestamps);
+            config.BindWith(OsuSetting.ScosuMenuChatCompactLayout, compactLayout);
+            config.BindWith(OsuSetting.ScosuMenuChatShowChannelBar, showChannelBar);
+            config.BindWith(OsuSetting.ScosuMenuChatShowQuickCommands, showQuickCommands);
+            config.BindWith(OsuSetting.ScosuMenuChatPinnedChannel, pinnedChannelName);
+            config.BindWith(OsuSetting.Prefer24HourTime, prefer24HourTime);
+
             InternalChild = Margined = content = new Container
             {
-                Width = CARD_WIDTH,
-                Height = card_height,
+                Width = cardWidth.Value,
+                Height = cardHeight.Value,
                 Alpha = 0,
                 Masking = true,
                 CornerRadius = ScosuMenuStyle.CORNER_RADIUS,
@@ -67,102 +169,1593 @@ namespace osu.Game.Screens.Menu
                     background = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Colour = ScosuMenuStyle.GLASS,
+                        Colour = getBackgroundColour(),
                     },
-                    new Container
+                    new GridContainer
                     {
-                        RelativeSizeAxes = Axes.X,
-                        Height = header_height,
-                        Padding = new MarginPadding { Left = 12, Right = 4 },
-                        Children = new Drawable[]
+                        RelativeSizeAxes = Axes.Both,
+                        RowDimensions = new[]
                         {
-                            headerText = new OsuSpriteText
+                            new Dimension(GridSizeMode.Absolute, header_height),
+                            new Dimension(),
+                        },
+                        Content = new[]
+                        {
+                            new Drawable[] { buildHeader() },
+                            new Drawable[] { bodyContainer = buildBody() },
+                        },
+                    },
+                    customizeOverlay = buildCustomizeOverlay(),
+                    resizeHandle = new ResizeHandle(this)
+                    {
+                        Anchor = Anchor.TopLeft,
+                        Origin = Anchor.TopLeft,
+                    },
+                },
+            };
+        }
+
+        private Container buildHeader() => new Container
+        {
+            RelativeSizeAxes = Axes.X,
+            Height = header_height,
+            Children = new Drawable[]
+            {
+                new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Left = 14, Right = 6 },
+                    Children = new Drawable[]
+                    {
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(6, 0),
+                            Children = new Drawable[]
                             {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Text = CHANNEL_NAME.ToUpperInvariant(),
-                                Font = ScosuMenuStyle.Eyebrow,
-                                Spacing = new Vector2(1.5f, 0),
-                                Colour = ScosuMenuStyle.VIOLET,
+                                headerText = new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Text = CHANNEL_NAME.ToUpperInvariant(),
+                                    Font = ScosuMenuStyle.Eyebrow,
+                                    Spacing = new Vector2(1.4f, 0),
+                                    Colour = ScosuMenuStyle.VIOLET,
+                                },
+                                userCountPill = new Container
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    AutoSizeAxes = Axes.Both,
+                                    Masking = true,
+                                    CornerRadius = 6,
+                                    Alpha = 0,
+                                    Children = new Drawable[]
+                                    {
+                                        new Box
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Colour = ScosuMenuStyle.FILL,
+                                        },
+                                        userCountText = new OsuSpriteText
+                                        {
+                                            Margin = new MarginPadding { Horizontal = 5, Vertical = 1 },
+                                            Font = OsuFont.GetFont(size: 10, weight: FontWeight.SemiBold),
+                                            Colour = ScosuMenuStyle.TEXT_DIM,
+                                        },
+                                    },
+                                },
+                                collapsedUnreadPill = new Container
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    AutoSizeAxes = Axes.Both,
+                                    Masking = true,
+                                    CornerRadius = 6,
+                                    Alpha = 0,
+                                    Children = new Drawable[]
+                                    {
+                                        new Box
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Colour = ScosuMenuStyle.VIOLET_DEEP,
+                                        },
+                                        collapsedUnreadText = new OsuSpriteText
+                                        {
+                                            Margin = new MarginPadding { Horizontal = 5, Vertical = 1 },
+                                            Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
+                                            Colour = Color4.White,
+                                        },
+                                    },
+                                },
                             },
-                            new IconButton
+                        },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.CentreRight,
+                            Origin = Anchor.CentreRight,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(2, 0),
+                            Children = new Drawable[]
                             {
-                                Anchor = Anchor.CentreRight,
-                                Origin = Anchor.CentreRight,
-                                Icon = FontAwesome.Solid.Comments,
-                                IconScale = new Vector2(0.8f),
-                                TooltipText = Localisation.ChatStrings.HeaderDescription,
-                                Action = openChat,
+                                customizeButton = createHeaderButton(FontAwesome.Solid.SlidersH, ScosuMenuStrings.MenuChatCustomize, toggleCustomize),
+                                collapseButton = createHeaderButton(FontAwesome.Solid.ChevronDown, ScosuMenuStrings.MenuChatCollapse, toggleCollapse),
+                                openChatButton = createHeaderButton(FontAwesome.Solid.Comments, ChatStrings.HeaderDescription, openChat),
                             },
                         },
                     },
-                    new Container
+                },
+                headerDivider = new Box
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    RelativeSizeAxes = Axes.X,
+                    Height = 1,
+                    Colour = ScosuMenuStyle.OUTLINE,
+                },
+            },
+        };
+
+        private static IconButton createHeaderButton(IconUsage icon, LocalisableString tooltip, Action action) => new IconButton
+        {
+            Size = new Vector2(24),
+            Anchor = Anchor.CentreLeft,
+            Origin = Anchor.CentreLeft,
+            Icon = icon,
+            IconScale = new Vector2(0.72f),
+            IconColour = ScosuMenuStyle.TEXT_DIM,
+            IconHoverColour = Color4.White,
+            TooltipText = tooltip,
+            Action = action,
+        };
+
+        private Container buildBody() => new Container
+        {
+            RelativeSizeAxes = Axes.Both,
+            Child = new GridContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+                RowDimensions = new[]
+                {
+                    new Dimension(GridSizeMode.AutoSize),
+                    new Dimension(),
+                    new Dimension(GridSizeMode.AutoSize),
+                    new Dimension(GridSizeMode.Absolute, input_height),
+                },
+                Content = new[]
+                {
+                    new Drawable[]
                     {
-                        RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Top = header_height },
-                        Child = chat = new MenuChatDisplay
+                        channelBarContainer = new Container
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Height = channel_bar_height,
+                            Masking = true,
+                            Children = new Drawable[]
+                            {
+                                new OsuScrollContainer(Direction.Horizontal)
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    ScrollbarVisible = false,
+                                    Padding = new MarginPadding { Horizontal = 8 },
+                                    Child = channelTabFlow = new FillFlowContainer<ChannelTab>
+                                    {
+                                        AutoSizeAxes = Axes.Both,
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        Direction = FillDirection.Horizontal,
+                                        Spacing = new Vector2(4, 0),
+                                    },
+                                },
+                                new Box
+                                {
+                                    Anchor = Anchor.BottomLeft,
+                                    Origin = Anchor.BottomLeft,
+                                    RelativeSizeAxes = Axes.X,
+                                    Height = 1,
+                                    Colour = Color4.White.Opacity(0.06f),
+                                },
+                            },
+                        },
+                    },
+                    new Drawable[]
+                    {
+                        messageFeed = new MenuMessageFeed(fontSize, showTimestamps, compactLayout, prefer24HourTime)
                         {
                             RelativeSizeAxes = Axes.Both,
                         },
                     },
+                    new Drawable[]
+                    {
+                        quickBarContainer = new Container
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Height = quick_bar_height,
+                            Padding = new MarginPadding { Horizontal = 8, Vertical = 3 },
+                            Child = quickCommandFlow = new FillFlowContainer<QuickCommandChip>
+                            {
+                                RelativeSizeAxes = Axes.Y,
+                                AutoSizeAxes = Axes.X,
+                                Direction = FillDirection.Horizontal,
+                                Spacing = new Vector2(4, 0),
+                                ChildrenEnumerable = quick_commands.Select(c => new QuickCommandChip(c.Label, () => sendQuickCommand(c.Command))),
+                            },
+                        },
+                    },
+                    new Drawable[]
+                    {
+                        inputContainer = new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Padding = new MarginPadding { Horizontal = 6, Vertical = 4 },
+                            Child = inputBorder = new Container
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Masking = true,
+                                CornerRadius = 6,
+                                BorderThickness = 1,
+                                BorderColour = Color4.White.Opacity(0.09f),
+                                Child = textBox = new MenuChatTextBox
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    PlaceholderText = Resources.Localisation.Web.ChatStrings.InputPlaceholder,
+                                    FontSize = 13,
+                                    CornerRadius = 6,
+                                    HoldFocus = false,
+                                    ReleaseFocusOnCommit = true,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        };
+
+        private Container buildCustomizeOverlay()
+        {
+            var panel = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding { Top = header_height },
+                Alpha = 0,
+                Children = new Drawable[]
+                {
+                    new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = Color4Extensions.FromHex(@"120f19").Opacity(0.95f),
+                    },
+                    new OsuScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        ScrollbarVisible = false,
+                        Padding = new MarginPadding { Horizontal = 12, Vertical = 10 },
+                        Child = new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, 8),
+                            Children = new Drawable[]
+                            {
+                                new OsuSpriteText
+                                {
+                                    Text = ScosuMenuStrings.MenuChatPresets,
+                                    Font = ScosuMenuStyle.Eyebrow,
+                                    Colour = ScosuMenuStyle.TEXT_DIM,
+                                },
+                                new FillFlowContainer
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Full,
+                                    Spacing = new Vector2(5, 5),
+                                    ChildrenEnumerable = size_presets.Select(p =>
+                                    {
+                                        var chip = new PresetChip(p.Label, p.Width, p.Height, () =>
+                                        {
+                                            cardWidth.Value = p.Width;
+                                            cardHeight.Value = p.Height;
+                                            collapsed.Value = false;
+                                        });
+                                        presetChips.Add(chip);
+                                        return chip;
+                                    }),
+                                },
+                                createSliderRow(ScosuMenuStrings.MenuChatOpacity, backgroundOpacity, 0.05f, out opacitySlider, out opacityValueText, v => $"{v:P0}"),
+                                createSliderRow(ScosuMenuStrings.MenuChatFontSize, fontSize, 0.5f, out fontSizeSlider, out fontSizeValueText, v => $"{v:0.#}px"),
+                                new FillFlowContainer
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Full,
+                                    Spacing = new Vector2(5, 5),
+                                    Children = new Drawable[]
+                                    {
+                                        createToggleChip(ScosuMenuStrings.MenuChatChannelBar, showChannelBar),
+                                        createToggleChip(ScosuMenuStrings.MenuChatCompactLayout, compactLayout),
+                                        createToggleChip(ScosuMenuStrings.MenuChatTimestamps, showTimestamps),
+                                        createToggleChip(ScosuMenuStrings.MenuChatQuickCommands, showQuickCommands),
+                                    },
+                                },
+                                new FillFlowContainer
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Horizontal,
+                                    Spacing = new Vector2(6, 0),
+                                    Margin = new MarginPadding { Top = 2 },
+                                    Children = new Drawable[]
+                                    {
+                                        new ActionChip(ScosuMenuStrings.MenuChatReset, resetDefaults),
+                                        new ActionChip(ScosuMenuStrings.MenuChatHide, () =>
+                                        {
+                                            customizeOpen = false;
+                                            updateCustomizeVisibility();
+                                            cardVisible.Value = false;
+                                        }, danger: true),
+                                    },
+                                },
+                            },
+                        },
+                    },
                 },
             };
+
+            return panel;
+        }
+
+        private static Drawable createSliderRow(
+            LocalisableString label,
+            BindableFloat bindable,
+            float keyboardStep,
+            out RoundedSliderBar<float> slider,
+            out OsuSpriteText valueText,
+            Func<float, string> format)
+        {
+            var localValueText = valueText = new OsuSpriteText
+            {
+                Anchor = Anchor.CentreRight,
+                Origin = Anchor.CentreRight,
+                Text = format(bindable.Value),
+                Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                Colour = Color4.White,
+            };
+
+            slider = new RoundedSliderBar<float>
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 14,
+                Current = bindable,
+                KeyboardStep = keyboardStep,
+                AccentColour = ScosuMenuStyle.VIOLET,
+            };
+
+            return new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 2),
+                Children = new Drawable[]
+                {
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Children = new Drawable[]
+                        {
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Text = label,
+                                Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                                Colour = ScosuMenuStyle.TEXT_DIM,
+                            },
+                            localValueText,
+                        },
+                    },
+                    slider,
+                },
+            };
+        }
+
+        private ToggleChip createToggleChip(LocalisableString label, Bindable<bool> bindable)
+        {
+            var chip = new ToggleChip(label, bindable);
+            toggleChips.Add(chip);
+            return chip;
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            accentHue.BindValueChanged(_ =>
+            textBox.OnCommit += onCommit;
+            textBox.Focused += () =>
             {
-                background.Colour = ScosuMenuStyle.GLASS;
-                headerText.Colour = ScosuMenuStyle.VIOLET;
+                inputBorder.BorderColour = ScosuMenuStyle.VIOLET;
+                markActiveChannelRead();
+            };
+            textBox.FocusLostAction += () => inputBorder.BorderColour = Color4.White.Opacity(0.09f);
+
+            accentHue.BindValueChanged(_ => applyTheme(), true);
+            cardVisible.BindValueChanged(_ => updateCardVisibility(), true);
+            collapsed.BindValueChanged(_ => applyLayout(animate: true), true);
+            cardWidth.BindValueChanged(_ => applyLayout(animate: false));
+            cardHeight.BindValueChanged(_ => applyLayout(animate: false));
+            backgroundOpacity.BindValueChanged(e =>
+            {
+                background.Colour = getBackgroundColour();
+                opacityValueText.Text = $"{e.NewValue:P0}";
             }, true);
+            fontSize.BindValueChanged(e => fontSizeValueText.Text = $"{e.NewValue:0.#}px", true);
+            showChannelBar.BindValueChanged(_ => updateSubBars(), true);
+            showQuickCommands.BindValueChanged(_ => updateSubBars(), true);
 
             if (channelManager == null)
+            {
+                updateCardVisibility();
                 return;
+            }
 
             joinedChannels.BindTo(channelManager.JoinedChannels);
-            joinedChannels.BindCollectionChanged(joinedChannelsChanged, true);
+            joinedChannels.BindCollectionChanged(onJoinedChannelsChanged, true);
+
+            applyLayout(animate: false);
+            FinishTransforms(true);
         }
 
-        private void joinedChannelsChanged(object? sender, NotifyCollectionChangedEventArgs args)
+        private Color4 getBackgroundColour() => ScosuMenuStyle.GLASS.Opacity(Math.Clamp(backgroundOpacity.Value, 0.35f, 1f));
+
+        private void applyTheme()
         {
-            var general = joinedChannels.FirstOrDefault(c => c.Name == CHANNEL_NAME && c.Type == ChannelType.Public);
+            background.Colour = getBackgroundColour();
+            headerText.Colour = ScosuMenuStyle.VIOLET;
+            opacitySlider.AccentColour = ScosuMenuStyle.VIOLET;
+            fontSizeSlider.AccentColour = ScosuMenuStyle.VIOLET;
+            customizeButton.IconColour = customizeOpen ? ScosuMenuStyle.VIOLET : ScosuMenuStyle.TEXT_DIM;
+            collapsedUnreadPill.Children.OfType<Box>().First().Colour = ScosuMenuStyle.VIOLET_DEEP;
 
-            if (chat.Channel.Value != general)
-                chat.Channel.Value = general;
+            foreach (var tab in channelTabs.Values)
+                tab.ApplyTheme();
 
-            if (general == null)
-                content.FadeOut(transition_duration, Easing.OutQuint);
+            foreach (var chip in toggleChips)
+                chip.ApplyTheme();
+
+            foreach (var chip in presetChips)
+                chip.ApplyTheme();
+
+            foreach (var chip in quickCommandFlow)
+                chip.ApplyTheme();
+
+            resizeHandle.ApplyTheme();
+            messageFeed.ApplyTheme();
+        }
+
+        private void updateSubBars()
+        {
+            channelBarContainer.Height = showChannelBar.Value && joinedChannels.Count > 1 ? channel_bar_height : 0;
+            channelBarContainer.Alpha = channelBarContainer.Height > 0 ? 1 : 0;
+
+            quickBarContainer.Height = showQuickCommands.Value ? quick_bar_height : 0;
+            quickBarContainer.Alpha = showQuickCommands.Value ? 1 : 0;
+        }
+
+        private void applyLayout(bool animate)
+        {
+            float targetWidth = Math.Clamp(cardWidth.Value, MIN_WIDTH, MAX_WIDTH);
+            float targetHeight = collapsed.Value ? header_height + 2 : Math.Clamp(cardHeight.Value, MIN_HEIGHT, MAX_HEIGHT);
+
+            if (animate)
+            {
+                content.ResizeTo(new Vector2(targetWidth, targetHeight), transition_duration, Easing.OutQuint);
+            }
             else
-                content.FadeIn(transition_duration, Easing.OutQuint);
+            {
+                content.Size = new Vector2(targetWidth, targetHeight);
+            }
+
+            bodyContainer.FadeTo(collapsed.Value ? 0 : 1, animate ? 160 : 0, Easing.OutQuint);
+            headerDivider.FadeTo(collapsed.Value ? 0 : 1, animate ? 160 : 0, Easing.OutQuint);
+            collapseButton.Icon = collapsed.Value ? FontAwesome.Solid.ChevronUp : FontAwesome.Solid.ChevronDown;
+            collapseButton.TooltipText = collapsed.Value ? ScosuMenuStrings.MenuChatExpand : ScosuMenuStrings.MenuChatCollapse;
+            resizeHandle.Alpha = collapsed.Value ? 0 : 1;
+
+            if (collapsed.Value && customizeOpen)
+            {
+                customizeOpen = false;
+                updateCustomizeVisibility();
+            }
+
+            updateCollapsedUnread();
+            updatePresetSelection();
+        }
+
+        private void updatePresetSelection()
+        {
+            foreach (var chip in presetChips)
+                chip.SetActive(Math.Abs(cardWidth.Value - chip.PresetWidth) < 1 && Math.Abs(cardHeight.Value - chip.PresetHeight) < 1);
+        }
+
+        private void updateCardVisibility()
+        {
+            bool shouldShow = cardVisible.Value && activeChannel != null;
+            content.FadeTo(shouldShow ? 1 : 0, transition_duration, Easing.OutQuint);
+            BypassAutoSizeAxes = shouldShow ? Axes.None : Axes.Both;
+        }
+
+        private void toggleCustomize()
+        {
+            if (collapsed.Value)
+                collapsed.Value = false;
+
+            customizeOpen = !customizeOpen;
+            updateCustomizeVisibility();
+        }
+
+        private void updateCustomizeVisibility()
+        {
+            customizeOverlay.FadeTo(customizeOpen ? 1 : 0, 180, Easing.OutQuint);
+            customizeButton.IconColour = customizeOpen ? ScosuMenuStyle.VIOLET : ScosuMenuStyle.TEXT_DIM;
+        }
+
+        private void toggleCollapse() => collapsed.Value = !collapsed.Value;
+
+        private void resetDefaults()
+        {
+            cardWidth.SetDefault();
+            cardHeight.SetDefault();
+            backgroundOpacity.SetDefault();
+            fontSize.SetDefault();
+            showTimestamps.SetDefault();
+            compactLayout.SetDefault();
+            showChannelBar.SetDefault();
+            showQuickCommands.SetDefault();
+            collapsed.SetDefault();
+        }
+
+        private void onJoinedChannelsChanged(object? sender, NotifyCollectionChangedEventArgs args) => Schedule(() =>
+        {
+            var ordered = joinedChannels
+                          .Where(c => c.Type == ChannelType.Public || c.Type == ChannelType.PM)
+                          .OrderBy(c => c.Name == CHANNEL_NAME && c.Type == ChannelType.Public ? 0 : c.Type == ChannelType.Public ? 1 : 2)
+                          .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                          .ToList();
+
+            // Unsubscribe removed channels.
+            var removed = messageHandlers.Keys.Except(ordered).ToList();
+
+            foreach (var ch in removed)
+            {
+                ch.NewMessagesArrived -= messageHandlers[ch];
+                messageHandlers.Remove(ch);
+                unreadCounts.Remove(ch);
+
+                if (channelTabs.Remove(ch, out var tab))
+                    channelTabFlow.Remove(tab, true);
+            }
+
+            // Subscribe and add tabs for newly joined channels.
+            foreach (var ch in ordered)
+            {
+                if (!messageHandlers.ContainsKey(ch))
+                {
+                    Action<IEnumerable<Message>> handler = msgs => onChannelMessages(ch, msgs);
+                    messageHandlers[ch] = handler;
+                    ch.NewMessagesArrived += handler;
+                }
+
+                if (!channelTabs.ContainsKey(ch))
+                {
+                    var tab = new ChannelTab(ch, () => selectChannel(ch));
+                    channelTabs[ch] = tab;
+                    channelTabFlow.Add(tab);
+                }
+            }
+
+            // Keep tab ordering consistent.
+            for (int i = 0; i < ordered.Count; i++)
+                channelTabFlow.SetLayoutPosition(channelTabs[ordered[i]], i);
+
+            // Pick active channel: keep current if still joined, else pinned, else #general, else first.
+            Channel? target = activeChannel != null && ordered.Contains(activeChannel)
+                ? activeChannel
+                : ordered.FirstOrDefault(c => c.Name == pinnedChannelName.Value)
+                  ?? ordered.FirstOrDefault(c => c.Name == CHANNEL_NAME && c.Type == ChannelType.Public)
+                  ?? ordered.FirstOrDefault();
+
+            selectChannel(target, markRead: false, savePin: false);
+            updateSubBars();
+            updateCardVisibility();
+        });
+
+        private void onChannelMessages(Channel channel, IEnumerable<Message> messages) => Schedule(() =>
+        {
+            int count = messages.Count(m => m is not LocalMessage);
+            if (count <= 0)
+                return;
+
+            if (channel != activeChannel || collapsed.Value)
+            {
+                unreadCounts[channel] = unreadCounts.GetValueOrDefault(channel) + count;
+                if (channelTabs.TryGetValue(channel, out var tab))
+                    tab.SetUnread(unreadCounts[channel]);
+                updateCollapsedUnread();
+            }
+        });
+
+        private void selectChannel(Channel? channel, bool markRead = true, bool savePin = true)
+        {
+            if (activeChannel != channel)
+            {
+                if (activeChannel != null)
+                {
+                    textBox.Current.UnbindFrom(activeChannel.TextBoxMessage);
+                    if (channelTabs.TryGetValue(activeChannel, out var oldTab))
+                        oldTab.SetActive(false);
+                }
+
+                activeChannel = channel;
+                messageFeed.SetChannel(channel);
+
+                if (channel != null)
+                {
+                    textBox.Current.BindTo(channel.TextBoxMessage);
+                    if (channelTabs.TryGetValue(channel, out var newTab))
+                        newTab.SetActive(true);
+                }
+            }
+
+            updateHeader();
+
+            if (channel != null)
+            {
+                if (savePin)
+                    pinnedChannelName.Value = channel.Name;
+
+                if (markRead)
+                    markActiveChannelRead();
+            }
+
+            updateCardVisibility();
+        }
+
+        private void updateHeader()
+        {
+            if (activeChannel == null)
+            {
+                headerText.Text = CHANNEL_NAME.ToUpperInvariant();
+                userCountPill.Alpha = 0;
+                return;
+            }
+
+            headerText.Text = activeChannel.Name.ToUpperInvariant();
+
+            if (activeChannel.ActiveUserCount is long users && users > 0)
+            {
+                userCountText.Text = users.ToString();
+                userCountPill.Alpha = 1;
+            }
+            else
+            {
+                userCountPill.Alpha = 0;
+            }
+        }
+
+        private void markActiveChannelRead()
+        {
+            if (activeChannel == null)
+                return;
+
+            unreadCounts.Remove(activeChannel);
+            if (channelTabs.TryGetValue(activeChannel, out var tab))
+                tab.SetUnread(0);
+
+            updateCollapsedUnread();
+            channelManager?.MarkChannelAsRead(activeChannel);
+        }
+
+        private void updateCollapsedUnread()
+        {
+            int total = collapsed.Value ? unreadCounts.Values.Sum() : 0;
+
+            if (total > 0)
+            {
+                collapsedUnreadText.Text = total > 99 ? @"99+" : total.ToString();
+                collapsedUnreadPill.Alpha = 1;
+            }
+            else
+            {
+                collapsedUnreadPill.Alpha = 0;
+            }
+        }
+
+        private void onCommit(TextBox sender, bool newText)
+        {
+            string text = textBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(text) || activeChannel == null)
+                return;
+
+            sendText(text);
+            textBox.Text = string.Empty;
+        }
+
+        private void sendQuickCommand(string command)
+        {
+            if (activeChannel == null)
+                return;
+
+            sendText(command);
+        }
+
+        private void sendText(string text)
+        {
+            if (activeChannel == null || channelManager == null)
+                return;
+
+            if (text[0] == '/')
+                channelManager.PostCommand(text.Substring(1), activeChannel);
+            else
+                channelManager.PostMessage(text, target: activeChannel);
+
+            markActiveChannelRead();
         }
 
         private void openChat()
         {
-            if (channelManager != null && chat.Channel.Value != null)
-                channelManager.CurrentChannel.Value = chat.Channel.Value;
+            if (channelManager != null && activeChannel != null)
+                channelManager.CurrentChannel.Value = activeChannel;
 
             chatOverlay?.Show();
         }
 
-        protected override void PopIn() => this.FadeIn(transition_duration, Easing.OutQuint);
+        protected override void PopIn() => this.FadeIn(pop_duration, Easing.OutQuint);
 
-        protected override void PopOut() => this.FadeOut(transition_duration, Easing.OutQuint);
+        protected override void PopOut() => this.FadeOut(pop_duration, Easing.OutQuint);
 
-        private partial class MenuChatDisplay : StandAloneChatDisplay
+        protected override void Dispose(bool isDisposing)
         {
-            public MenuChatDisplay()
-                : base(postingTextBox: true)
-            {
-                // The card has its own background and corners.
-                Background.Alpha = 0;
-                CornerRadius = 0;
+            base.Dispose(isDisposing);
 
-                // Unlike in a match, the menu's keys stay the menu's until the box is clicked, and come back after sending.
-                TextBox!.HoldFocus = false;
-                TextBox.ReleaseFocusOnCommit = true;
+            foreach (var pair in messageHandlers)
+                pair.Key.NewMessagesArrived -= pair.Value;
+
+            messageHandlers.Clear();
+        }
+
+        private void resizeBy(Vector2 screenDelta)
+        {
+            if (Parent == null)
+                return;
+
+            Vector2 localStart = Parent.ToLocalSpace(Vector2.Zero);
+            Vector2 localDelta = Parent.ToLocalSpace(screenDelta) - localStart;
+
+            // Dragging the top-left corner up/left grows the bottom-right anchored card.
+            cardWidth.Value = Math.Clamp(cardWidth.Value - localDelta.X, MIN_WIDTH, MAX_WIDTH);
+            cardHeight.Value = Math.Clamp(cardHeight.Value - localDelta.Y, MIN_HEIGHT, MAX_HEIGHT);
+        }
+
+        private partial class ResizeHandle : CompositeDrawable, IHasTooltip
+        {
+            private readonly MenuChatCard owner;
+            private readonly List<Box> bars = new List<Box>();
+
+            public LocalisableString TooltipText => ScosuMenuStrings.MenuChatResize;
+
+            public ResizeHandle(MenuChatCard owner)
+            {
+                this.owner = owner;
+                Size = new Vector2(16);
+                Padding = new MarginPadding(4);
+
+                for (int i = 0; i < 2; i++)
+                {
+                    var bar = new Box
+                    {
+                        Size = new Vector2(i == 0 ? 7 : 4, 1.5f),
+                        Position = new Vector2(i * 2.5f, i * 2.5f),
+                        Rotation = -45,
+                        Origin = Anchor.CentreLeft,
+                        Colour = Color4.White.Opacity(0.28f),
+                    };
+                    bars.Add(bar);
+                    AddInternal(bar);
+                }
+            }
+
+            public void ApplyTheme() => updateColour(IsHovered);
+
+            private void updateColour(bool hovered)
+            {
+                var colour = hovered ? ScosuMenuStyle.VIOLET : Color4.White.Opacity(0.28f);
+                foreach (var bar in bars)
+                    bar.FadeColour(colour, 120);
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                updateColour(true);
+                return true;
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                updateColour(false);
+                base.OnHoverLost(e);
+            }
+
+            protected override bool OnDragStart(DragStartEvent e) => e.Button == MouseButton.Left;
+
+            protected override void OnDrag(DragEvent e)
+            {
+                owner.resizeBy(e.ScreenSpaceMousePosition - e.ScreenSpaceLastMousePosition);
+                base.OnDrag(e);
+            }
+        }
+
+        private partial class ChannelTab : OsuClickableContainer
+        {
+            private readonly Box background;
+            private readonly OsuSpriteText nameText;
+            private readonly Container unreadBadge;
+            private readonly OsuSpriteText unreadText;
+            private readonly Box indicator;
+
+            private bool active;
+            private int unread;
+
+            public ChannelTab(Channel channel, Action action)
+            {
+                AutoSizeAxes = Axes.X;
+                Height = 20;
+                Masking = true;
+                CornerRadius = 5;
+                Action = action;
+                TooltipText = channel.Topic;
+
+                Child = new Container
+                {
+                    AutoSizeAxes = Axes.X,
+                    RelativeSizeAxes = Axes.Y,
+                    Children = new Drawable[]
+                    {
+                        background = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = Color4.Transparent,
+                        },
+                        new FillFlowContainer
+                        {
+                            AutoSizeAxes = Axes.Both,
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(4, 0),
+                            Padding = new MarginPadding { Horizontal = 7 },
+                            Children = new Drawable[]
+                            {
+                                nameText = new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Text = channel.Name,
+                                    Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                                    Colour = ScosuMenuStyle.TEXT_DIM,
+                                },
+                                unreadBadge = new Container
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    AutoSizeAxes = Axes.Both,
+                                    Masking = true,
+                                    CornerRadius = 5,
+                                    Alpha = 0,
+                                    Children = new Drawable[]
+                                    {
+                                        new Box
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Colour = ScosuMenuStyle.VIOLET_DEEP,
+                                        },
+                                        unreadText = new OsuSpriteText
+                                        {
+                                            Margin = new MarginPadding { Horizontal = 4, Vertical = 0.5f },
+                                            Font = OsuFont.GetFont(size: 9.5f, weight: FontWeight.Bold),
+                                            Colour = Color4.White,
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                        indicator = new Box
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            RelativeSizeAxes = Axes.X,
+                            Height = 2,
+                            Alpha = 0,
+                            Colour = ScosuMenuStyle.VIOLET,
+                        },
+                    },
+                };
+            }
+
+            public void SetActive(bool value)
+            {
+                active = value;
+                ApplyTheme();
+            }
+
+            public void SetUnread(int count)
+            {
+                unread = count;
+                if (count > 0)
+                {
+                    unreadText.Text = count > 99 ? @"99+" : count.ToString();
+                    unreadBadge.FadeIn(120);
+                }
+                else
+                {
+                    unreadBadge.FadeOut(120);
+                }
+            }
+
+            public void ApplyTheme()
+            {
+                indicator.Colour = ScosuMenuStyle.VIOLET;
+                unreadBadge.Children.OfType<Box>().First().Colour = ScosuMenuStyle.VIOLET_DEEP;
+                background.FadeColour(active ? ScosuMenuStyle.FILL : IsHovered ? Color4.White.Opacity(0.05f) : Color4.Transparent, 120);
+                nameText.FadeColour(active ? Color4.White : IsHovered ? Color4.White.Opacity(0.9f) : ScosuMenuStyle.TEXT_DIM, 120);
+                indicator.FadeTo(active ? 1 : 0, 120);
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                ApplyTheme();
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                ApplyTheme();
+                base.OnHoverLost(e);
+            }
+        }
+
+        private partial class QuickCommandChip : OsuClickableContainer
+        {
+            private readonly Box background;
+            private readonly OsuSpriteText label;
+
+            public QuickCommandChip(string text, Action action)
+            {
+                AutoSizeAxes = Axes.X;
+                RelativeSizeAxes = Axes.Y;
+                Masking = true;
+                CornerRadius = 5;
+                Action = action;
+
+                Children = new Drawable[]
+                {
+                    background = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = ScosuMenuStyle.FILL,
+                    },
+                    label = new OsuSpriteText
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Margin = new MarginPadding { Horizontal = 7 },
+                        Text = text,
+                        Font = OsuFont.GetFont(size: 10.5f, weight: FontWeight.SemiBold),
+                        Colour = ScosuMenuStyle.VIOLET_INK,
+                    },
+                };
+            }
+
+            public void ApplyTheme()
+            {
+                label.Colour = IsHovered ? Color4.White : ScosuMenuStyle.VIOLET_INK;
+                background.FadeColour(IsHovered ? ScosuMenuStyle.VIOLET_DEEP.Opacity(0.65f) : ScosuMenuStyle.FILL, 120);
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                ApplyTheme();
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                ApplyTheme();
+                base.OnHoverLost(e);
+            }
+        }
+
+        private partial class ToggleChip : OsuClickableContainer
+        {
+            private readonly Bindable<bool> bindable;
+            private readonly Box background;
+            private readonly OsuSpriteText label;
+
+            public ToggleChip(LocalisableString text, Bindable<bool> bindable)
+            {
+                this.bindable = bindable;
+                AutoSizeAxes = Axes.Both;
+                Masking = true;
+                CornerRadius = 5;
+                BorderThickness = 1;
+                Action = () => bindable.Value = !bindable.Value;
+
+                Children = new Drawable[]
+                {
+                    background = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                    },
+                    label = new OsuSpriteText
+                    {
+                        Margin = new MarginPadding { Horizontal = 8, Vertical = 4 },
+                        Text = text,
+                        Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                    },
+                };
+
+                bindable.BindValueChanged(_ => ApplyTheme(), true);
+            }
+
+            public void ApplyTheme()
+            {
+                bool on = bindable.Value;
+                BorderColour = on ? ScosuMenuStyle.VIOLET.Opacity(0.75f) : Color4.White.Opacity(0.12f);
+                background.FadeColour(on ? ScosuMenuStyle.VIOLET_DEEP.Opacity(0.45f) : ScosuMenuStyle.FILL, 120);
+                label.FadeColour(on ? Color4.White : ScosuMenuStyle.TEXT_DIM, 120);
+            }
+        }
+
+        private partial class PresetChip : OsuClickableContainer
+        {
+            public readonly float PresetWidth;
+            public readonly float PresetHeight;
+
+            private readonly Box background;
+            private readonly OsuSpriteText label;
+            private bool active;
+
+            public PresetChip(string text, float width, float height, Action action)
+            {
+                PresetWidth = width;
+                PresetHeight = height;
+                AutoSizeAxes = Axes.Both;
+                Masking = true;
+                CornerRadius = 5;
+                BorderThickness = 1;
+                Action = action;
+                TooltipText = $"{width:0}×{height:0}";
+
+                Children = new Drawable[]
+                {
+                    background = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                    },
+                    label = new OsuSpriteText
+                    {
+                        Margin = new MarginPadding { Horizontal = 8, Vertical = 4 },
+                        Text = text,
+                        Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                    },
+                };
+
+                ApplyTheme();
+            }
+
+            public void SetActive(bool value)
+            {
+                active = value;
+                ApplyTheme();
+            }
+
+            public void ApplyTheme()
+            {
+                BorderColour = active ? ScosuMenuStyle.VIOLET : Color4.White.Opacity(0.12f);
+                background.FadeColour(active ? ScosuMenuStyle.VIOLET_DEEP.Opacity(0.5f) : ScosuMenuStyle.FILL, 120);
+                label.FadeColour(active ? Color4.White : ScosuMenuStyle.TEXT_DIM, 120);
+            }
+        }
+
+        private partial class ActionChip : OsuClickableContainer
+        {
+            public ActionChip(LocalisableString text, Action action, bool danger = false)
+            {
+                AutoSizeAxes = Axes.Both;
+                Masking = true;
+                CornerRadius = 5;
+                BorderThickness = 1;
+                BorderColour = danger ? Color4Extensions.FromHex(@"e07a7a").Opacity(0.45f) : Color4.White.Opacity(0.14f);
+                Action = action;
+
+                Children = new Drawable[]
+                {
+                    new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = danger ? Color4Extensions.FromHex(@"4a2626").Opacity(0.8f) : ScosuMenuStyle.FILL,
+                    },
+                    new OsuSpriteText
+                    {
+                        Margin = new MarginPadding { Horizontal = 9, Vertical = 4 },
+                        Text = text,
+                        Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
+                        Colour = danger ? Color4Extensions.FromHex(@"ffd6d6") : Color4.White,
+                    },
+                };
+            }
+        }
+
+        private partial class MenuChatTextBox : HistoryTextBox
+        {
+            public Action? Focused;
+            public Action? FocusLostAction;
+
+            protected override FontUsage Font => OsuFont.Inter.With(size: FontSize);
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                BackgroundUnfocused = Color4.Black.Opacity(0.42f);
+                BackgroundFocused = Color4.Black.Opacity(0.68f);
+            }
+
+            protected override bool OnKeyDown(KeyDownEvent e)
+            {
+                switch (e.Key)
+                {
+                    case Key.Up:
+                    case Key.Down:
+                        return false;
+
+                    case Key.Enter:
+                        if (string.IsNullOrEmpty(Text))
+                            return false;
+
+                        break;
+                }
+
+                return base.OnKeyDown(e);
+            }
+
+            protected override void OnFocus(FocusEvent e)
+            {
+                base.OnFocus(e);
+                Focused?.Invoke();
+            }
+
+            protected override void OnFocusLost(FocusLostEvent e)
+            {
+                base.OnFocusLost(e);
+                FocusLostAction?.Invoke();
+            }
+        }
+
+        private partial class MenuMessageFeed : CompositeDrawable
+        {
+            private const int max_visible_messages = 150;
+
+            [Resolved]
+            private IAPIProvider? api { get; set; }
+
+            private readonly IBindable<float> fontSize;
+            private readonly IBindable<bool> showTimestamps;
+            private readonly IBindable<bool> compactLayout;
+            private readonly IBindable<bool> prefer24Hour;
+
+            private readonly OsuScrollContainer scroll;
+            private readonly FillFlowContainer<MenuChatLine> flow;
+            private readonly OsuSpriteText emptyState;
+            private readonly OsuClickableContainer jumpToBottom;
+
+            private Channel? channel;
+            private bool stickyBottom = true;
+
+            public MenuMessageFeed(Bindable<float> fontSize, Bindable<bool> showTimestamps, Bindable<bool> compactLayout, Bindable<bool> prefer24Hour)
+            {
+                this.fontSize = fontSize.GetBoundCopy();
+                this.showTimestamps = showTimestamps.GetBoundCopy();
+                this.compactLayout = compactLayout.GetBoundCopy();
+                this.prefer24Hour = prefer24Hour.GetBoundCopy();
+
+                InternalChildren = new Drawable[]
+                {
+                    scroll = new OsuScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        ScrollbarOverlapsContent = false,
+                        Padding = new MarginPadding { Top = 4, Bottom = 2, Left = 6, Right = 4 },
+                        Child = flow = new FillFlowContainer<MenuChatLine>
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, 2),
+                        },
+                    },
+                    emptyState = new OsuSpriteText
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Text = ScosuMenuStrings.MenuChatEmpty,
+                        Font = OsuFont.GetFont(size: 11.5f, weight: FontWeight.Regular),
+                        Colour = Color4.White.Opacity(0.45f),
+                    },
+                    jumpToBottom = new OsuClickableContainer
+                    {
+                        Anchor = Anchor.BottomCentre,
+                        Origin = Anchor.BottomCentre,
+                        Margin = new MarginPadding { Bottom = 6 },
+                        AutoSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = 10,
+                        Alpha = 0,
+                        Action = () =>
+                        {
+                            stickyBottom = true;
+                            scroll.ScrollToEnd();
+                            this.jumpToBottom?.FadeOut(120);
+                        },
+                        Children = new Drawable[]
+                        {
+                            new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = ScosuMenuStyle.VIOLET_DEEP.Opacity(0.92f),
+                            },
+                            new OsuSpriteText
+                            {
+                                Margin = new MarginPadding { Horizontal = 10, Vertical = 3 },
+                                Text = @"↓ Latest",
+                                Font = OsuFont.GetFont(size: 10.5f, weight: FontWeight.SemiBold),
+                                Colour = Color4.White,
+                            },
+                        },
+                    },
+                };
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+
+                fontSize.BindValueChanged(_ => rebuildLines());
+                showTimestamps.BindValueChanged(_ => rebuildLines());
+                compactLayout.BindValueChanged(_ => rebuildLines());
+                prefer24Hour.BindValueChanged(_ => rebuildLines());
+            }
+
+            public void ApplyTheme()
+            {
+                jumpToBottom.Children.OfType<Box>().First().Colour = ScosuMenuStyle.VIOLET_DEEP.Opacity(0.92f);
+                rebuildLines();
+            }
+
+            public void SetChannel(Channel? newChannel)
+            {
+                if (channel != null)
+                {
+                    channel.NewMessagesArrived -= onNewMessages;
+                    channel.MessageRemoved -= onMessageRemoved;
+                    channel.PendingMessageResolved -= onPendingResolved;
+                }
+
+                channel = newChannel;
+
+                if (channel != null)
+                {
+                    channel.NewMessagesArrived += onNewMessages;
+                    channel.MessageRemoved += onMessageRemoved;
+                    channel.PendingMessageResolved += onPendingResolved;
+                }
+
+                stickyBottom = true;
+                rebuildLines();
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+
+                if (scroll.IsLoaded)
+                {
+                    bool atBottom = scroll.Current >= scroll.ScrollableExtent - 16;
+                    if (atBottom)
+                    {
+                        stickyBottom = true;
+                        jumpToBottom.FadeOut(120);
+                    }
+                    else if (scroll.ScrollableExtent > 20)
+                    {
+                        stickyBottom = false;
+                    }
+                }
+            }
+
+            private void rebuildLines()
+            {
+                flow.Clear();
+
+                if (channel == null || channel.Messages.Count == 0)
+                {
+                    emptyState.FadeIn(120);
+                    return;
+                }
+
+                emptyState.FadeOut(120);
+
+                var messages = channel.Messages.Skip(Math.Max(0, channel.Messages.Count - max_visible_messages));
+                foreach (var message in messages)
+                    addLine(message);
+
+                ScheduleAfterChildren(() => scroll.ScrollToEnd(false));
+            }
+
+            private void onNewMessages(IEnumerable<Message> messages) => Schedule(() =>
+            {
+                if (channel == null)
+                    return;
+
+                bool wasSticky = stickyBottom;
+                emptyState.FadeOut(120);
+
+                foreach (var msg in messages)
+                    addLine(msg);
+
+                while (flow.Count > max_visible_messages)
+                    flow.Remove(flow[0], true);
+
+                if (wasSticky)
+                    ScheduleAfterChildren(() => scroll.ScrollToEnd());
+                else
+                    jumpToBottom.FadeIn(150);
+            });
+
+            private void onMessageRemoved(Message message) => Schedule(() =>
+            {
+                var line = flow.FirstOrDefault(l => l.Message.Equals(message));
+                if (line != null)
+                    flow.Remove(line, true);
+
+                if (flow.Count == 0)
+                    emptyState.FadeIn(120);
+            });
+
+            private void onPendingResolved(LocalEchoMessage echo, Message final) => Schedule(() =>
+            {
+                var line = flow.FirstOrDefault(l => l.Message.Equals(echo));
+                if (line != null)
+                {
+                    int index = flow.IndexOf(line);
+                    flow.Remove(line, true);
+                    var replacement = createLine(final);
+                    flow.Add(replacement);
+                    flow.SetLayoutPosition(replacement, index);
+                }
+            });
+
+            private void addLine(Message message)
+            {
+                var line = createLine(message);
+                flow.Add(line);
+            }
+
+            private MenuChatLine createLine(Message message)
+            {
+                string? localUsername = api?.LocalUser.Value?.Username;
+                bool isMention = !string.IsNullOrEmpty(localUsername)
+                                 && message is not LocalMessage
+                                 && !string.Equals(message.Sender?.Username, localUsername, StringComparison.OrdinalIgnoreCase)
+                                 && (message.Content?.Contains(localUsername, StringComparison.OrdinalIgnoreCase) ?? false);
+
+                return new MenuChatLine(message, fontSize.Value, showTimestamps.Value, compactLayout.Value, prefer24Hour.Value, isMention);
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+
+                if (channel != null)
+                {
+                    channel.NewMessagesArrived -= onNewMessages;
+                    channel.MessageRemoved -= onMessageRemoved;
+                    channel.PendingMessageResolved -= onPendingResolved;
+                }
+            }
+        }
+
+        private partial class MenuChatLine : CompositeDrawable
+        {
+            public readonly Message Message;
+
+            public MenuChatLine(Message message, float fontSize, bool showTimestamp, bool compact, bool use24Hour, bool isMention)
+            {
+                Message = MessageFormatter.FormatMessage(message);
+
+                RelativeSizeAxes = Axes.X;
+                AutoSizeAxes = Axes.Y;
+                Masking = true;
+                CornerRadius = 4;
+
+                Color4 senderColour = getSenderColour(Message);
+                string timestamp = Message.Timestamp.ToLocalTime().ToString(use24Hour ? @"HH:mm" : @"h:mm tt");
+
+                if (isMention)
+                {
+                    AddInternal(new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = ScosuMenuStyle.VIOLET_DEEP.Opacity(0.24f),
+                    });
+                }
+
+                if (compact)
+                {
+                    var flow = new LinkFlowContainer(s =>
+                    {
+                        s.Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Regular);
+                        s.Colour = Message is InfoMessage ? ScosuMenuStyle.TEXT_DIM : Color4.White.Opacity(0.92f);
+                    })
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Padding = new MarginPadding { Horizontal = 5, Vertical = 2 },
+                    };
+
+                    if (showTimestamp)
+                    {
+                        flow.AddText($@"{timestamp} ", s =>
+                        {
+                            s.Font = OsuFont.GetFont(size: Math.Max(9.5f, fontSize - 2), weight: FontWeight.SemiBold, fixedWidth: true);
+                            s.Colour = Color4.White.Opacity(0.42f);
+                        });
+                    }
+
+                    if (Message is InfoMessage)
+                    {
+                        flow.AddLinks(Message.DisplayContent, Message.Links, s =>
+                        {
+                            s.Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Regular, italics: true);
+                            s.Colour = ScosuMenuStyle.TEXT_DIM;
+                        });
+                    }
+                    else
+                    {
+                        flow.AddUserLink(Message.Sender, s =>
+                        {
+                            s.Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Bold);
+                            s.Colour = senderColour;
+                        });
+
+                        flow.AddText(Message.IsAction ? @" " : @": ", s =>
+                        {
+                            s.Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Regular);
+                            s.Colour = Color4.White.Opacity(0.5f);
+                        });
+
+                        flow.AddLinks(Message.DisplayContent, Message.Links, s =>
+                        {
+                            s.Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Regular, italics: Message.IsAction);
+                            s.Colour = Message is LocalEchoMessage ? Color4.White.Opacity(0.55f) : Color4.White.Opacity(0.92f);
+                        });
+                    }
+
+                    AddInternal(flow);
+                }
+                else
+                {
+                    var contentFlow = new LinkFlowContainer(s =>
+                    {
+                        s.Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Regular);
+                        s.Colour = Message is InfoMessage ? ScosuMenuStyle.TEXT_DIM : Color4.White.Opacity(0.92f);
+                    })
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                    };
+
+                    if (Message is InfoMessage)
+                    {
+                        contentFlow.AddLinks(Message.DisplayContent, Message.Links, s =>
+                        {
+                            s.Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Regular, italics: true);
+                            s.Colour = ScosuMenuStyle.TEXT_DIM;
+                        });
+                    }
+                    else
+                    {
+                        contentFlow.AddLinks(Message.DisplayContent, Message.Links, s =>
+                        {
+                            s.Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Regular, italics: Message.IsAction);
+                            s.Colour = Message is LocalEchoMessage ? Color4.White.Opacity(0.55f) : Color4.White.Opacity(0.92f);
+                        });
+                    }
+
+                    var columns = new List<Dimension>();
+                    var cells = new List<Drawable>();
+
+                    if (showTimestamp)
+                    {
+                        columns.Add(new Dimension(GridSizeMode.Absolute, 38));
+                        cells.Add(new OsuSpriteText
+                        {
+                            Text = timestamp,
+                            Font = OsuFont.GetFont(size: Math.Max(9.5f, fontSize - 2), weight: FontWeight.SemiBold, fixedWidth: true),
+                            Colour = Color4.White.Opacity(0.42f),
+                            Margin = new MarginPadding { Right = 4, Top = 1 },
+                        });
+                    }
+
+                    columns.Add(new Dimension(GridSizeMode.Absolute, 84));
+                    var userFlow = new LinkFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        TextAnchor = Anchor.TopRight,
+                        Margin = new MarginPadding { Right = 6 },
+                    };
+
+                    if (Message is not InfoMessage)
+                    {
+                        userFlow.AddUserLink(Message.Sender, s =>
+                        {
+                            s.Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Bold);
+                            s.Colour = senderColour;
+                        });
+                    }
+
+                    cells.Add(userFlow);
+
+                    columns.Add(new Dimension());
+                    cells.Add(contentFlow);
+
+                    AddInternal(new GridContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Padding = new MarginPadding { Horizontal = 5, Vertical = 2 },
+                        RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                        ColumnDimensions = columns.ToArray(),
+                        Content = new[] { cells.ToArray() },
+                    });
+                }
+            }
+
+            private static Color4 getSenderColour(Message message)
+            {
+                if (!string.IsNullOrEmpty(message.Sender?.Colour))
+                {
+                    try
+                    {
+                        return Colour4.FromHex(message.Sender.Colour);
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                if (message.Sender?.ProfileHue != null)
+                    return Colour4.FromHSL(message.Sender.ProfileHue.Value / 360f, 0.9f, 0.72f);
+
+                if (message.Sender?.IsBot == true)
+                    return ScosuMenuStyle.ICE;
+
+                return ScosuMenuStyle.VIOLET_INK;
             }
         }
     }
