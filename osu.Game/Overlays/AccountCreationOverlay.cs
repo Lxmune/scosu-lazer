@@ -29,7 +29,8 @@ namespace osu.Game.Overlays
 
         public AccountCreationOverlay()
         {
-            Size = new Vector2(620, 450);
+            // scosu: taller than upstream 450 to fit the optional inviter field without scrolling in the normal state.
+            Size = new Vector2(620, 530);
             Anchor = Anchor.Centre;
             Origin = Anchor.Centre;
         }

@@ -31,10 +31,12 @@ namespace osu.Game.Overlays.AccountCreation
         private ErrorTextFlowContainer usernameDescription = null!;
         private ErrorTextFlowContainer emailAddressDescription = null!;
         private ErrorTextFlowContainer passwordDescription = null!;
+        private ErrorTextFlowContainer inviterDescription = null!;
 
         private OsuTextBox usernameTextBox = null!;
         private OsuTextBox emailTextBox = null!;
         private OsuPasswordTextBox passwordTextBox = null!;
+        private OsuTextBox inviterTextBox = null!;
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -58,75 +60,93 @@ namespace osu.Game.Overlays.AccountCreation
         {
             InternalChildren = new Drawable[]
             {
-                new FillFlowContainer
+                // scosu: scroll container keeps the register button reachable with the optional inviter field and any validation errors.
+                new OsuScrollContainer
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Direction = FillDirection.Vertical,
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Padding = new MarginPadding(20),
-                    Spacing = new Vector2(0, 10),
-                    Children = new Drawable[]
+                    Child = new FillFlowContainer
                     {
-                        new OsuSpriteText
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Direction = FillDirection.Vertical,
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Padding = new MarginPadding(20),
+                        Spacing = new Vector2(0, 10),
+                        Children = new Drawable[]
                         {
-                            Margin = new MarginPadding { Vertical = 10 },
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            Font = OsuFont.GetFont(size: 20),
-                            Text = AccountCreationStrings.LetsCreateAnAccount
-                        },
-                        usernameTextBox = new OsuTextBox
-                        {
-                            PlaceholderText = UsersStrings.LoginUsername.ToLower(),
-                            RelativeSizeAxes = Axes.X,
-                            TabbableContentContainer = this
-                        },
-                        usernameDescription = new ErrorTextFlowContainer
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y
-                        },
-                        emailTextBox = new OsuTextBox
-                        {
-                            PlaceholderText = ModelValidationStrings.UserAttributesUserEmail.ToLower(),
-                            RelativeSizeAxes = Axes.X,
-                            TabbableContentContainer = this
-                        },
-                        emailAddressDescription = new ErrorTextFlowContainer
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y
-                        },
-                        passwordTextBox = new OsuPasswordTextBox
-                        {
-                            PlaceholderText = UsersStrings.LoginPassword.ToLower(),
-                            RelativeSizeAxes = Axes.X,
-                            TabbableContentContainer = this,
-                        },
-                        passwordDescription = new ErrorTextFlowContainer
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y
-                        },
-                        new Container
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            Children = new Drawable[]
+                            new OsuSpriteText
                             {
-                                registerShake = new ShakeContainer
+                                Margin = new MarginPadding { Vertical = 10 },
+                                Anchor = Anchor.TopCentre,
+                                Origin = Anchor.TopCentre,
+                                Font = OsuFont.GetFont(size: 20),
+                                Text = AccountCreationStrings.LetsCreateAnAccount
+                            },
+                            usernameTextBox = new OsuTextBox
+                            {
+                                PlaceholderText = UsersStrings.LoginUsername.ToLower(),
+                                RelativeSizeAxes = Axes.X,
+                                TabbableContentContainer = this
+                            },
+                            usernameDescription = new ErrorTextFlowContainer
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y
+                            },
+                            emailTextBox = new OsuTextBox
+                            {
+                                PlaceholderText = ModelValidationStrings.UserAttributesUserEmail.ToLower(),
+                                RelativeSizeAxes = Axes.X,
+                                TabbableContentContainer = this
+                            },
+                            emailAddressDescription = new ErrorTextFlowContainer
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y
+                            },
+                            passwordTextBox = new OsuPasswordTextBox
+                            {
+                                PlaceholderText = UsersStrings.LoginPassword.ToLower(),
+                                RelativeSizeAxes = Axes.X,
+                                TabbableContentContainer = this,
+                            },
+                            passwordDescription = new ErrorTextFlowContainer
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y
+                            },
+                            // scosu: optional inviter username; not in textboxes so leaving it blank still submits.
+                            inviterTextBox = new OsuTextBox
+                            {
+                                PlaceholderText = ScosuSupporterStrings.InvitedByPlaceholder.ToLower(),
+                                RelativeSizeAxes = Axes.X,
+                                TabbableContentContainer = this,
+                            },
+                            inviterDescription = new ErrorTextFlowContainer
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y
+                            },
+                            new Container
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                Children = new Drawable[]
                                 {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Child = new SettingsButton
+                                    registerShake = new ShakeContainer
                                     {
-                                        Text = LoginPanelStrings.Register,
-                                        Margin = new MarginPadding { Vertical = 20 },
-                                        Action = performRegistration
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Child = new SettingsButton
+                                        {
+                                            Text = LoginPanelStrings.Register,
+                                            Margin = new MarginPadding { Vertical = 20 },
+                                            Action = performRegistration
+                                        }
                                     }
                                 }
-                            }
+                            },
                         },
                     },
                 },
@@ -143,6 +163,8 @@ namespace osu.Game.Overlays.AccountCreation
             passwordDescription.AddText("At least ");
             characterCheckText = passwordDescription.AddText("8 characters long");
             passwordDescription.AddText(". Choose something long but also something you will remember, like a line from your favourite song.");
+
+            inviterDescription.AddText(ScosuSupporterStrings.InvitedByDescription);
 
             passwordTextBox.Current.BindValueChanged(_ => updateCharacterCheckTextColour(), true);
             characterCheckText.DrawablePartsRecreated += _ => updateCharacterCheckTextColour();
@@ -178,6 +200,7 @@ namespace osu.Game.Overlays.AccountCreation
             usernameDescription.ClearErrors();
             emailAddressDescription.ClearErrors();
             passwordDescription.ClearErrors();
+            inviterDescription.ClearErrors();
 
             loadingLayer.Show();
 
@@ -188,7 +211,7 @@ namespace osu.Game.Overlays.AccountCreation
 
                 try
                 {
-                    errors = api.CreateAccount(emailTextBox.Text, usernameTextBox.Text, passwordTextBox.Text);
+                    errors = api.CreateAccount(emailTextBox.Text, usernameTextBox.Text, passwordTextBox.Text, inviterTextBox.Text);
                     success = errors == null;
                 }
                 catch (Exception)
@@ -207,6 +230,7 @@ namespace osu.Game.Overlays.AccountCreation
                                 usernameDescription.AddErrors(errors.User.Username);
                                 emailAddressDescription.AddErrors(errors.User.Email);
                                 passwordDescription.AddErrors(errors.User.Password);
+                                inviterDescription.AddErrors(errors.User.Inviter);
                             }
 
                             if (!string.IsNullOrEmpty(errors.Message))

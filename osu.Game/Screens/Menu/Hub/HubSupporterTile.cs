@@ -14,12 +14,15 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using osu.Framework.Platform;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Overlays;
+using osu.Game.Overlays.OSD;
 using osuTK;
 using osuTK.Graphics;
 
@@ -39,6 +42,12 @@ namespace osu.Game.Screens.Menu.Hub
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
+
+        [Resolved]
+        private Clipboard? clipboard { get; set; }
+
+        [Resolved]
+        private OnScreenDisplay? onScreenDisplay { get; set; }
 
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
         private readonly TooltipArea tooltipArea;
@@ -158,8 +167,23 @@ namespace osu.Game.Screens.Menu.Hub
             Body.Add(summary(status));
             Body.Add(week(status));
 
-            SetFoot(null, default);
-            SetAction(null);
+            // scosu: show invite progress at the foot; clicking the tile copies the invite link.
+            if (status.Invites is APISupporterStatus.SupporterInvites invites)
+            {
+                SetFoot(FontAwesome.Solid.UserPlus, ScosuSupporterStrings.InviteFoot(invites.Counted, invites.NeededFriends), SupporterHeartsRow.HEART);
+                SetAction(!string.IsNullOrEmpty(invites.Link)
+                    ? () =>
+                    {
+                        clipboard?.SetText(invites.Link);
+                        onScreenDisplay?.Display(new InviteCopiedToast());
+                    }
+                    : null);
+            }
+            else
+            {
+                SetFoot(null, default);
+                SetAction(null);
+            }
 
             tooltipArea.Status = status;
             tooltipArea.Alpha = 1;
@@ -296,6 +320,14 @@ namespace osu.Game.Screens.Menu.Hub
             public APISupporterStatus TooltipContent => Status!;
 
             public ITooltip<APISupporterStatus> GetCustomTooltip() => new SupporterTooltip();
+        }
+
+        private partial class InviteCopiedToast : Toast
+        {
+            public InviteCopiedToast()
+                : base(ScosuSupporterStrings.InviteTitle, ScosuSupporterStrings.InviteCopied)
+            {
+            }
         }
     }
 }

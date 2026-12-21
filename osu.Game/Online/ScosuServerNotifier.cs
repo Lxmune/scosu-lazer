@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Newtonsoft.Json;
 using osu.Framework.Allocation;
@@ -32,6 +33,8 @@ namespace osu.Game.Online
         public const string SUPPORTER_WEEK_SETTLED = @"supporter_week_settled";
         public const string SUPPORTER_WEEK_AT_RISK = @"supporter_week_at_risk";
         public const string SUPPORTER_EXPIRING = @"supporter_expiring";
+        public const string INVITE_COUNTED = @"invite_counted";
+        public const string INVITE_REWARD = @"invite_reward";
 
         /// <summary>
         /// The most hearts a player can have.
@@ -125,6 +128,21 @@ namespace osu.Game.Online
                         ? ScosuSupporterStrings.NotificationExpiringTomorrow(expiring.FullDays, expiring.NeededDays)
                         : ScosuSupporterStrings.NotificationExpiring(expiring.DaysLeft, expiring.FullDays, expiring.NeededDays), FontAwesome.Solid.HourglassHalf, @"/supporter");
 
+                case INVITE_COUNTED:
+                    var counted = data.Details?.ToObject<InviteCounted>();
+                    if (counted == null)
+                        return null;
+
+                    return new ParsedNotification(ScosuSupporterStrings.NotificationInviteCounted(counted.Username, counted.Counted, counted.Needed),
+                        FontAwesome.Solid.UserPlus, @"/supporter#invite");
+
+                case INVITE_REWARD:
+                    var reward = data.Details?.ToObject<InviteReward>();
+                    if (reward == null || reward.Friends.Count < 2)
+                        return null;
+
+                    return new ParsedNotification(InviteRewardText(reward), FontAwesome.Solid.Gift, @"/supporter#invite");
+
                 default:
                     return null;
             }
@@ -146,6 +164,23 @@ namespace osu.Game.Online
             return week.DaysLost > 0
                 ? LocalisableString.Interpolate($@"{kept} {ScosuSupporterStrings.NotificationDaysLost(week.DaysLost)}")
                 : kept;
+        }
+
+        /// <summary>
+        /// scosu: formats an <c>invite_reward</c> notification, distinguishing rewards held for admin confirmation from granted ones.
+        /// </summary>
+        public static LocalisableString InviteRewardText(InviteReward reward)
+        {
+            string first = reward.Friends[0];
+            string second = reward.Friends[1];
+
+            if (reward.Held)
+                return ScosuSupporterStrings.NotificationInviteRewardHeld(first, second, reward.Days);
+
+            if (reward.Until != null)
+                return ScosuSupporterStrings.NotificationInviteReward(first, second, reward.Days, reward.Until.Value.ToUniversalTime().ToString(@"yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+            return ScosuSupporterStrings.NotificationInviteRewardNoUntil(first, second, reward.Days);
         }
 
         protected override void Dispose(bool isDisposing)
@@ -280,6 +315,36 @@ namespace osu.Game.Online
             /// </summary>
             [JsonProperty("reason")]
             public string Reason { get; set; } = string.Empty;
+        }
+
+        public class InviteCounted
+        {
+            [JsonProperty("username")]
+            public string Username { get; set; } = string.Empty;
+
+            [JsonProperty("counted")]
+            public int Counted { get; set; }
+
+            [JsonProperty("needed")]
+            public int Needed { get; set; }
+        }
+
+        public class InviteReward
+        {
+            [JsonProperty("friends")]
+            public List<string> Friends { get; set; } = new List<string>();
+
+            [JsonProperty("days")]
+            public int Days { get; set; }
+
+            [JsonProperty("held")]
+            public bool Held { get; set; }
+
+            /// <summary>
+            /// When the player's supporter time ends counting the bank; <c>null</c> if held.
+            /// </summary>
+            [JsonProperty("until")]
+            public DateTimeOffset? Until { get; set; }
         }
 
         public partial class ScosuServerNotification : SimpleNotification

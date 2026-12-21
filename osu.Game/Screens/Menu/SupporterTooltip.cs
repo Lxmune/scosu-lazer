@@ -21,6 +21,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays.ScosuEvent;
+using osu.Game.Users.Drawables;
 using osuTK;
 using osuTK.Graphics;
 
@@ -109,6 +110,14 @@ namespace osu.Game.Screens.Menu
                 content.Add(divider());
                 content.Add(header(ScosuMenuStyle.TEXT_DIM, ScosuSupporterStrings.RewardsTitle, default));
                 content.Add(rewardLadder(status));
+            }
+
+            // scosu: the player's supporter invites section.
+            if (status.Invites is APISupporterStatus.SupporterInvites invites)
+            {
+                content.Add(divider());
+                content.Add(header(SupporterHeartsRow.HEART, ScosuSupporterStrings.InviteTitle.ToUpper(), ScosuSupporterStrings.InviteProgress(invites.Counted, invites.NeededFriends)));
+                content.Add(inviteList(invites));
             }
         }
 
@@ -471,7 +480,17 @@ namespace osu.Game.Screens.Menu
             },
         };
 
-        public void Move(Vector2 pos) => Position = pos;
+        private const float screen_margin = 5;
+
+        /// <summary>
+        /// Keeps the whole tooltip on screen: when it fits neither below nor above the cursor, the tooltip container puts it above anyway,
+        /// past the top of the screen, as it's taller than most.
+        /// </summary>
+        public void Move(Vector2 pos)
+        {
+            float bottom = (Parent?.DrawHeight ?? float.MaxValue) - DrawHeight - screen_margin;
+            Position = new Vector2(pos.X, Math.Max(screen_margin, Math.Min(pos.Y, bottom)));
+        }
 
         protected override void PopIn() => this.FadeIn(150, Easing.OutQuint);
 
@@ -485,8 +504,7 @@ namespace osu.Game.Screens.Menu
         {
             bool timed = !status.Tag && status.DaysLeft > 0;
 
-            // (Supporter time never runs past the ceiling, so the day and month are enough.)
-            LocalisableString time = timed && status.SupporterUntil is { } until
+            LocalisableString time = timed && status.RunningUntil is { } until
                 ? ScosuSupporterStrings.Until(until.ToLocalTime().ToString(@"d MMM", CultureInfo.CurrentUICulture))
                 : SupporterHeartsRow.TimeText(status);
             LocalisableString subtitle = LocalisableString.Interpolate($@"{ScosuSupporterStrings.Level(status.Hearts, status.MaxHearts)} · {time}");
@@ -593,7 +611,7 @@ namespace osu.Game.Screens.Menu
             };
 
             // The supporter time against the ceiling (a tag has no end).
-            if (!status.Tag && status.CeilingDays > 0)
+            if (!status.Tag && !status.InviteEndsLater && status.CeilingDays > 0)
             {
                 float filled = Math.Clamp((float)status.DaysLeft / status.CeilingDays, 0, 1);
 
@@ -984,6 +1002,131 @@ namespace osu.Game.Screens.Menu
                     };
                 }),
             };
+        }
+
+        /// <summary>
+        /// scosu: invited players not yet part of a reward (their avatar, name, qualifying days and state), followed by the rule.
+        /// </summary>
+        private static Drawable inviteList(APISupporterStatus.SupporterInvites invites)
+        {
+            var flow = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 6),
+            };
+
+            if (invites.BankedDays > 0)
+                flow.Add(text(ScosuSupporterStrings.InviteBanked(invites.BankedDays), ScosuMenuStyle.Body(12), ScosuMenuStyle.TEXT_DIM));
+
+            if (invites.Friends.Count == 0)
+                flow.Add(text(ScosuSupporterStrings.InviteNone, ScosuMenuStyle.Body(12), ScosuMenuStyle.TEXT_DIM));
+
+            foreach (var friend in invites.Friends.Take(4))
+            {
+                Color4 colour;
+                LocalisableString state;
+
+                switch (friend.State)
+                {
+                    case @"counted":
+                        colour = done_colour;
+                        state = ScosuSupporterStrings.InviteCounted;
+                        break;
+
+                    case @"checking":
+                        colour = Color4Extensions.FromHex(@"ffcc66");
+                        state = ScosuSupporterStrings.InviteChecking;
+                        break;
+
+                    case @"email":
+                        colour = ScosuMenuStyle.TEXT_DIM;
+                        state = ScosuSupporterStrings.InviteEmail;
+                        break;
+
+                    default:
+                        colour = ScosuMenuStyle.ICE;
+                        state = ScosuSupporterStrings.InviteDays(friend.Days, invites.NeededDays);
+                        break;
+                }
+
+                flow.Add(new Container
+                {
+                    RelativeSizeAxes = Axes.X,
+                    Height = 34,
+                    Masking = true,
+                    CornerRadius = 8,
+                    Children = new Drawable[]
+                    {
+                        new Box { RelativeSizeAxes = Axes.Both, Colour = ScosuMenuStyle.FILL },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(8, 0),
+                            Margin = new MarginPadding { Left = 6 },
+                            Children = new Drawable[]
+                            {
+                                new UpdateableAvatar(friend.User, isInteractive: false)
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Size = new Vector2(24),
+                                    Masking = true,
+                                    CornerRadius = 6,
+                                },
+                                new TruncatingSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    MaxWidth = 135,
+                                    Text = friend.User.Username,
+                                    Font = ScosuMenuStyle.Body(13, FontWeight.Bold),
+                                },
+                            },
+                        },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.CentreRight,
+                            Origin = Anchor.CentreRight,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, 3),
+                            Margin = new MarginPadding { Right = 10 },
+                            Children = new Drawable[]
+                            {
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    Text = state,
+                                    Font = ScosuMenuStyle.Body(11, FontWeight.SemiBold),
+                                    Colour = colour,
+                                },
+                                new FillFlowContainer
+                                {
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    AutoSizeAxes = Axes.Both,
+                                    Direction = FillDirection.Horizontal,
+                                    Spacing = new Vector2(3, 0),
+                                    ChildrenEnumerable = Enumerable.Range(0, invites.NeededDays).Select(i => new Circle
+                                    {
+                                        Size = new Vector2(12, 4),
+                                        Colour = i < friend.Days ? colour : Color4.White.Opacity(0.12f),
+                                    }),
+                                },
+                            },
+                        },
+                    },
+                });
+            }
+
+            flow.Add(text(ScosuSupporterStrings.InviteRule(invites.NeededFriends, invites.NeededDays, invites.RewardDays), ScosuMenuStyle.Body(11), ScosuMenuStyle.TEXT_DIM));
+            return flow;
         }
     }
 }

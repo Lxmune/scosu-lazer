@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 
 namespace osu.Game.Online.API
@@ -12,11 +13,27 @@ namespace osu.Game.Online.API
         internal string Email = string.Empty;
         internal string Password = string.Empty;
 
+        /// <summary>
+        /// scosu: optional username of the player who invited this account.
+        /// </summary>
+        internal string Inviter = string.Empty;
+
+        internal IEnumerable<(string key, string value)> BuildParameters()
+        {
+            yield return (@"user[username]", Username);
+            yield return (@"user[user_email]", Email);
+            yield return (@"user[password]", Password);
+
+            // scosu: only send the inviter parameter when the player filled it in.
+            string inviter = Inviter.Trim();
+            if (!string.IsNullOrEmpty(inviter))
+                yield return (@"user[inviter]", inviter);
+        }
+
         protected override void PrePerform()
         {
-            AddParameter(@"user[username]", Username);
-            AddParameter(@"user[user_email]", Email);
-            AddParameter(@"user[password]", Password);
+            foreach (var (key, value) in BuildParameters())
+                AddParameter(key, value);
 
             AddHeader(@"Accept", @"application/json");
 
@@ -47,6 +64,10 @@ namespace osu.Game.Online.API
 
                 [JsonProperty("password")]
                 public string[] Password = Array.Empty<string>();
+
+                // scosu: field errors for the optional inviter username.
+                [JsonProperty("inviter")]
+                public string[] Inviter = Array.Empty<string>();
             }
         }
     }

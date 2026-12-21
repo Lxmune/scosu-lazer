@@ -3,6 +3,7 @@
 
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.Notifications.WebSocket.Events;
@@ -117,6 +118,82 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(text(lastDay!), Is.EqualTo("Complete all your daily tasks today to keep your week, or drop to 0/5 hearts."));
             Assert.That(text(expiring!), Is.EqualTo("Your supporter ends in 3 days. Keep this week (1/4 full days) to extend it."));
             Assert.That(expiring!.WebsitePath, Is.EqualTo("/supporter"));
+        }
+
+        [Test]
+        public void TestInviteCounted()
+        {
+            var parsed = ScosuServerNotifier.Parse(create(@"invite_counted", new { username = "Kirara", counted = 1, needed = 2 }, 101));
+
+            Assert.That(parsed, Is.Not.Null);
+            Assert.That(text(parsed!), Is.EqualTo("Kirara now counts for your invite reward (1/2)"));
+            Assert.That(parsed!.Icon, Is.EqualTo(FontAwesome.Solid.UserPlus));
+            Assert.That(parsed.WebsitePath, Is.EqualTo("/supporter#invite"));
+        }
+
+        [Test]
+        public void TestInviteRewardGranted()
+        {
+            var parsed = ScosuServerNotifier.Parse(create(@"invite_reward", new
+            {
+                friends = new[] { "Hoshi", "rin-chan" },
+                days = 30,
+                held = false,
+                until = "2027-02-10T00:00:00Z",
+            }));
+
+            Assert.That(parsed, Is.Not.Null);
+            Assert.That(text(parsed!), Is.EqualTo("Hoshi and rin-chan both count: +30 days of supporter until 2027-02-10"));
+            Assert.That(parsed!.Icon, Is.EqualTo(FontAwesome.Solid.Gift));
+            Assert.That(parsed.WebsitePath, Is.EqualTo("/supporter#invite"));
+        }
+
+        [Test]
+        public void TestInviteRewardGrantedWithoutUntil()
+        {
+            var parsed = ScosuServerNotifier.Parse(create(@"invite_reward", new
+            {
+                friends = new[] { "Hoshi", "rin-chan" },
+                days = 30,
+                held = false,
+                until = (string?)null,
+            }));
+
+            Assert.That(parsed, Is.Not.Null);
+            Assert.That(text(parsed!), Is.EqualTo("Hoshi and rin-chan both count: +30 days of supporter"));
+            Assert.That(parsed!.Icon, Is.EqualTo(FontAwesome.Solid.Gift));
+            Assert.That(parsed.WebsitePath, Is.EqualTo("/supporter#invite"));
+        }
+
+        [Test]
+        public void TestInviteRewardHeld()
+        {
+            var parsed = ScosuServerNotifier.Parse(create(@"invite_reward", new
+            {
+                friends = new[] { "Hoshi", "rin-chan" },
+                days = 30,
+                held = true,
+                until = (string?)null,
+            }));
+
+            Assert.That(parsed, Is.Not.Null);
+            Assert.That(text(parsed!), Is.EqualTo("Hoshi and rin-chan both count: +30 days of supporter will be added once an admin confirms it."));
+            Assert.That(parsed!.Icon, Is.EqualTo(FontAwesome.Solid.Gift));
+            Assert.That(parsed.WebsitePath, Is.EqualTo("/supporter#invite"));
+        }
+
+        [Test]
+        public void TestInviteRewardMissingFriendsIgnored()
+        {
+            var parsed = ScosuServerNotifier.Parse(create(@"invite_reward", new
+            {
+                friends = new[] { "Hoshi" },
+                days = 30,
+                held = false,
+                until = (string?)null,
+            }));
+
+            Assert.That(parsed, Is.Null);
         }
 
         [Test]

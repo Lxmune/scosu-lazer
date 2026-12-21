@@ -64,6 +64,13 @@ namespace osu.Game.Online.API.Requests.Responses
         public SupporterOutcome IfMissed { get; set; } = new SupporterOutcome();
 
         /// <summary>
+        /// scosu: the player's supporter invites (<c>null</c> on servers without them). Every <see cref="SupporterInvites.NeededFriends"/>
+        /// invited players who count give <see cref="SupporterInvites.RewardDays"/> days of supporter.
+        /// </summary>
+        [JsonProperty("invites")]
+        public SupporterInvites? Invites { get; set; }
+
+        /// <summary>
         /// Today's daily tasks (what makes a full day), fetched by the client next to the hearts so that their tooltip can list them;
         /// not part of the server's answer. <c>null</c> where they are shown already (the hub's tasks tile) or not known yet.
         /// </summary>
@@ -73,7 +80,17 @@ namespace osu.Game.Online.API.Requests.Responses
         /// <summary>
         /// Earned supporter time left, in whole days rounded up (0 when none).
         /// </summary>
-        public int DaysLeft => SecondsLeft > 0 ? (int)Math.Ceiling(SecondsLeft / 86400.0) : 0;
+        [JsonIgnore]
+        public int DaysLeft => InviteEndsLater && RunningUntil is { } end
+            ? Math.Max(0, (int)Math.Ceiling((end - DateTimeOffset.UtcNow).TotalDays))
+            : SecondsLeft > 0 ? (int)Math.Ceiling(SecondsLeft / 86400.0) : 0;
+
+        // The server's seconds_left covers only hearts. Banked days have no running timer yet.
+        [JsonIgnore]
+        public bool InviteEndsLater => Invites?.InviteSupporterUntil is { } end && (SupporterUntil == null || end > SupporterUntil);
+
+        [JsonIgnore]
+        public DateTimeOffset? RunningUntil => InviteEndsLater ? Invites?.InviteSupporterUntil : SupporterUntil;
 
         /// <summary>
         /// How the week stands.
@@ -147,6 +164,99 @@ namespace osu.Game.Online.API.Requests.Responses
 
             [JsonProperty("complete")]
             public bool Complete { get; set; }
+        }
+
+        /// <summary>
+        /// scosu: the player's invite progress, earned rewards and banked invite supporter time.
+        /// </summary>
+        public class SupporterInvites
+        {
+            [JsonProperty("link")]
+            public string Link { get; set; } = string.Empty;
+
+            [JsonProperty("needed_friends")]
+            public int NeededFriends { get; set; } = 2;
+
+            /// <summary>
+            /// Different UTC days with a pass on a ranked, approved or loved beatmap an invited player needs to count.
+            /// </summary>
+            [JsonProperty("needed_days")]
+            public int NeededDays { get; set; } = 3;
+
+            [JsonProperty("reward_days")]
+            public int RewardDays { get; set; } = 30;
+
+            /// <summary>
+            /// Invited players who count toward the next reward.
+            /// </summary>
+            [JsonProperty("counted")]
+            public int Counted { get; set; }
+
+            /// <summary>
+            /// Invited players not yet part of a reward and not rejected, oldest first.
+            /// </summary>
+            [JsonProperty("friends")]
+            public List<InvitedFriend> Friends { get; set; } = new List<InvitedFriend>();
+
+            /// <summary>
+            /// Invite rewards earned, newest first.
+            /// </summary>
+            [JsonProperty("rewards")]
+            public List<InviteReward> Rewards { get; set; } = new List<InviteReward>();
+
+            /// <summary>
+            /// Reward days banked until no other supporter time is running.
+            /// </summary>
+            [JsonProperty("banked_days")]
+            public int BankedDays { get; set; }
+
+            /// <summary>
+            /// When running invite supporter time ends; <c>null</c> when none is running.
+            /// </summary>
+            [JsonProperty("invite_supporter_until")]
+            public DateTimeOffset? InviteSupporterUntil { get; set; }
+        }
+
+        public class InvitedFriend
+        {
+            [JsonProperty("user")]
+            public APIUser User { get; set; } = new APIUser();
+
+            [JsonProperty("joined_at")]
+            public DateTimeOffset JoinedAt { get; set; }
+
+            [JsonProperty("days")]
+            public int Days { get; set; }
+
+            /// <summary>
+            /// <c>email</c> (not verified yet), <c>playing</c>, <c>checking</c> (being checked) or <c>counted</c>.
+            /// </summary>
+            [JsonProperty("state")]
+            public string State { get; set; } = string.Empty;
+        }
+
+        public class InviteReward
+        {
+            [JsonProperty("id")]
+            public long Id { get; set; }
+
+            [JsonProperty("created_at")]
+            public DateTimeOffset CreatedAt { get; set; }
+
+            [JsonProperty("days")]
+            public int Days { get; set; }
+
+            /// <summary>
+            /// <c>granted</c>, <c>held</c> or <c>revoked</c>.
+            /// </summary>
+            [JsonProperty("status")]
+            public string Status { get; set; } = string.Empty;
+
+            /// <summary>
+            /// Usernames of the invited friends that earned this reward.
+            /// </summary>
+            [JsonProperty("friends")]
+            public List<string> Friends { get; set; } = new List<string>();
         }
 
         /// <summary>

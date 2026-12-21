@@ -294,6 +294,96 @@ namespace osu.Game.Localisation
         public static LocalisableString NotificationExpiringTomorrow(int full, int needed) => new TranslatableString(getKey(@"notification_expiring_tomorrow"),
             @"Your supporter ends tomorrow. Keep this week ({0}/{1} full days) to extend it.", full, needed);
 
+        /// <summary>
+        /// "Invite friends · {0}/{1}"
+        /// </summary>
+        public static LocalisableString InviteFoot(int counted, int needed) => new TranslatableString(getKey(@"invite_foot"), @"Invite friends · {0}/{1}", counted, needed);
+
+        /// <summary>
+        /// "Invite friends"
+        /// </summary>
+        public static LocalisableString InviteTitle => new TranslatableString(getKey(@"invite_title"), @"Invite friends");
+
+        /// <summary>
+        /// "{0}/{1} friends"
+        /// </summary>
+        public static LocalisableString InviteProgress(int counted, int needed) => new TranslatableString(getKey(@"invite_progress"), @"{0}/{1} friends", counted, needed);
+
+        /// <summary>
+        /// "{0} friends who pass a map on {1} different days: +{2} days of supporter. Click the tile to copy your invite link."
+        /// </summary>
+        public static LocalisableString InviteRule(int friends, int days, int reward) => new TranslatableString(getKey(@"invite_rule"),
+            @"{0} friends who pass a map on {1} different days: +{2} days of supporter. Click the tile to copy your invite link.", friends, days, reward);
+
+        /// <summary>
+        /// "Invite link copied"
+        /// </summary>
+        public static LocalisableString InviteCopied => new TranslatableString(getKey(@"invite_copied"), @"Invite link copied");
+
+        /// <summary>
+        /// "Counts"
+        /// </summary>
+        public static LocalisableString InviteCounted => new TranslatableString(getKey(@"invite_counted"), @"Counts");
+
+        /// <summary>
+        /// "{0}/{1} days"
+        /// </summary>
+        public static LocalisableString InviteDays(int days, int needed) => new TranslatableString(getKey(@"invite_days"), @"{0}/{1} days", days, needed);
+
+        /// <summary>
+        /// "Email not verified"
+        /// </summary>
+        public static LocalisableString InviteEmail => new TranslatableString(getKey(@"invite_email"), @"Email not verified");
+
+        /// <summary>
+        /// "Being checked"
+        /// </summary>
+        public static LocalisableString InviteChecking => new TranslatableString(getKey(@"invite_checking"), @"Being checked");
+
+        /// <summary>
+        /// "No one joined with your link yet. Click the tile to copy it."
+        /// </summary>
+        public static LocalisableString InviteNone => new TranslatableString(getKey(@"invite_none"), @"No one joined with your link yet. Click the tile to copy it.");
+
+        /// <summary>
+        /// "{0} supporter days saved for later"
+        /// </summary>
+        public static LocalisableString InviteBanked(int days) => new TranslatableString(getKey(@"invite_banked"), @"{0} supporter days saved for later", days);
+
+        /// <summary>
+        /// "{0} now counts for your invite reward ({1}/{2})"
+        /// </summary>
+        public static LocalisableString NotificationInviteCounted(string name, int counted, int needed) => new TranslatableString(getKey(@"notification_invite_counted"),
+            @"{0} now counts for your invite reward ({1}/{2})", name, counted, needed);
+
+        /// <summary>
+        /// "{0} and {1} both count: +{2} days of supporter until {3}"
+        /// </summary>
+        public static LocalisableString NotificationInviteReward(string first, string second, int days, string until) => new TranslatableString(getKey(@"notification_invite_reward"),
+            @"{0} and {1} both count: +{2} days of supporter until {3}", first, second, days, until);
+
+        /// <summary>
+        /// "{0} and {1} both count: +{2} days of supporter"
+        /// </summary>
+        public static LocalisableString NotificationInviteRewardNoUntil(string first, string second, int days) => new TranslatableString(getKey(@"notification_invite_reward_no_until"),
+            @"{0} and {1} both count: +{2} days of supporter", first, second, days);
+
+        /// <summary>
+        /// "{0} and {1} both count: +{2} days of supporter will be added once an admin confirms it."
+        /// </summary>
+        public static LocalisableString NotificationInviteRewardHeld(string first, string second, int days) => new TranslatableString(getKey(@"notification_invite_reward_held"),
+            @"{0} and {1} both count: +{2} days of supporter will be added once an admin confirms it.", first, second, days);
+
+        /// <summary>
+        /// "Invited by (optional)"
+        /// </summary>
+        public static LocalisableString InvitedByPlaceholder => new TranslatableString(getKey(@"invited_by_placeholder"), @"Invited by (optional)");
+
+        /// <summary>
+        /// "The player who told you about scosu, if someone did."
+        /// </summary>
+        public static LocalisableString InvitedByDescription => new TranslatableString(getKey(@"invited_by_description"), @"The player who told you about scosu, if someone did.");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }
