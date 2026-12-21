@@ -35,6 +35,14 @@ namespace osu.Game.Tests.NonVisual
     [TestFixture]
     public class StableScoreCalculatorTest
     {
+        [TestCase(BeatmapOnlineStatus.Ranked, true)]
+        [TestCase(BeatmapOnlineStatus.Approved, true)]
+        [TestCase(BeatmapOnlineStatus.Loved, false)]
+        [TestCase(BeatmapOnlineStatus.Qualified, false)]
+        [TestCase(BeatmapOnlineStatus.Pending, false)]
+        public void TestStatusesGivingRankedScore(BeatmapOnlineStatus status, bool gives)
+            => Assert.That(StableScoreCalculator.GivesRankedScore(status), Is.EqualTo(gives));
+
         [TestCaseSource(nameof(sharedPlays))]
         public void TestServerScore(SharedPlay play)
         {

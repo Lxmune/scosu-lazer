@@ -458,8 +458,9 @@ namespace osu.Game.Scoring
 
         /// <summary>
         /// Whether the best scores on beatmaps with <paramref name="status"/> add up to players' ranked score (scosu's <c>scoring::RANKED_SCORE_STATUSES</c>).
+        /// Loved and qualified beatmaps have a leaderboard, but give none.
         /// </summary>
-        public static bool GivesRankedScore(BeatmapOnlineStatus status) => status is BeatmapOnlineStatus.Ranked or BeatmapOnlineStatus.Approved or BeatmapOnlineStatus.Loved;
+        public static bool GivesRankedScore(BeatmapOnlineStatus status) => status is BeatmapOnlineStatus.Ranked or BeatmapOnlineStatus.Approved;
 
         /// <summary>
         /// The score multiplier of <paramref name="mods"/> on <paramref name="beatmap"/>, and whether plays with them are ranked,

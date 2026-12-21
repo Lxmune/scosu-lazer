@@ -57,9 +57,9 @@ namespace osu.Game.Localisation
         public static LocalisableString NoRankedScoreTitle => new TranslatableString(getKey(@"no_ranked_score_title"), @"This play won't give ranked score");
 
         /// <summary>
-        /// "Only ranked, approved and loved beatmaps give ranked score."
+        /// "Only ranked and approved beatmaps give ranked score."
         /// </summary>
-        public static LocalisableString NoRankedScoreForBeatmap => new TranslatableString(getKey(@"no_ranked_score_for_beatmap"), @"Only ranked, approved and loved beatmaps give ranked score.");
+        public static LocalisableString NoRankedScoreForBeatmap => new TranslatableString(getKey(@"no_ranked_score_for_beatmap"), @"Only ranked and approved beatmaps give ranked score.");
 
         /// <summary>
         /// "These mods are unranked: {0}."
