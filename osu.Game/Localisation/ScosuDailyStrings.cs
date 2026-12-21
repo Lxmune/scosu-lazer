@@ -247,6 +247,29 @@ namespace osu.Game.Localisation
         public static LocalisableString ConfirmRetryQuitTooltip
             => new TranslatableString(getKey(@"confirm_retry_quit_tooltip"), @"After a minute of play, retrying or quitting asks for a second press.");
 
+        /// <summary>
+        /// "Daily task done: {0} ({1}/{2})"
+        /// </summary>
+        public static LocalisableString TaskDoneToast(LocalisableString task, int done, int total)
+            => new TranslatableString(getKey(@"task_done_toast"), @"Daily task done: {0} ({1}/{2})", task, done, total);
+
+        /// <summary>
+        /// "Full day: every task done today."
+        /// </summary>
+        public static LocalisableString FullDayToast => new TranslatableString(getKey(@"full_day_toast"), @"Full day: every task done today.");
+
+        /// <summary>
+        /// "Full day: every task done today. {0}/{1} full days this week."
+        /// </summary>
+        public static LocalisableString FullDayWeekToast(int fullDays, int neededDays)
+            => new TranslatableString(getKey(@"full_day_week_toast"), @"Full day: every task done today. {0}/{1} full days this week.", fullDays, neededDays);
+
+        /// <summary>
+        /// "Full day: every task done today. {0}/{1} full days: this week is kept!"
+        /// </summary>
+        public static LocalisableString FullDayWeekKeptToast(int fullDays, int neededDays)
+            => new TranslatableString(getKey(@"full_day_week_kept_toast"), @"Full day: every task done today. {0}/{1} full days: this week is kept!", fullDays, neededDays);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }
