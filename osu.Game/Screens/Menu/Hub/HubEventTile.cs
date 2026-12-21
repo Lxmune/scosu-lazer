@@ -30,6 +30,12 @@ namespace osu.Game.Screens.Menu.Hub
         private ScosuEventOverlay? eventOverlay { get; set; }
 
         private readonly IBindable<APIScosuEvent?> currentEvent = new Bindable<APIScosuEvent?>();
+        private readonly BindableBool hasEvent = new BindableBool();
+
+        /// <summary>
+        /// Whether there is an event to show. Without one the hub leaves this tile out and gives its room to the others.
+        /// </summary>
+        public IBindable<bool> HasEvent => hasEvent;
 
         public HubEventTile()
             : base(ScosuMenuStyle.ICE)
@@ -49,6 +55,8 @@ namespace osu.Game.Screens.Menu.Hub
 
         private void refresh(APIScosuEvent? ev)
         {
+            hasEvent.Value = ev != null;
+
             if (ev == null)
             {
                 Eyebrow.Text = ScosuEventStrings.Label.ToUpper();

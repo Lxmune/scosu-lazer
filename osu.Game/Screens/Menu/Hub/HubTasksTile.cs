@@ -101,18 +101,18 @@ namespace osu.Game.Screens.Menu.Hub
                     return;
 
                 request = null;
-                showPlaceholder(ScosuDailyStrings.TasksUnavailable);
+                showPlaceholder(ScosuDailyStrings.TasksUnavailable, empty: true);
             });
 
             api.Queue(req);
         }
 
-        private void showPlaceholder(LocalisableString text)
+        private void showPlaceholder(LocalisableString text, bool empty = false)
         {
             lastTasks = null;
             TasksChanged?.Invoke(null);
             TooltipText = default;
-            ShowPlaceholder(FontAwesome.Solid.CheckSquare, text);
+            ShowPlaceholder(FontAwesome.Solid.CheckSquare, text, empty);
         }
 
         protected override void OnAccentHueChanged()
@@ -125,7 +125,7 @@ namespace osu.Game.Screens.Menu.Hub
         {
             if (tasks.Tasks.Count == 0)
             {
-                showPlaceholder(ScosuDailyStrings.TasksUnavailable);
+                showPlaceholder(ScosuDailyStrings.TasksUnavailable, empty: true);
                 return;
             }
 
@@ -143,6 +143,19 @@ namespace osu.Game.Screens.Menu.Hub
             TooltipText = tasks.DayComplete
                 ? LocalisableString.Interpolate($@"{ScosuDailyStrings.DayCounts} · {ScosuDailyStrings.DayStreak(tasks.Streaks.Daily)}")
                 : ScosuDailyStrings.DayStreak(tasks.Streaks.Daily);
+        }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            int count = Body.Count;
+            if (count == 0)
+                return;
+
+            float rowHeight = Math.Clamp((AvailableBodyHeight - (count - 1) * Body.Spacing.Y) / count, 14, 26);
+            foreach (var row in Body)
+                row.Height = rowHeight;
         }
 
         protected override void Dispose(bool isDisposing)

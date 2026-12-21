@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
@@ -13,7 +14,8 @@ namespace osu.Game.Screens.Menu
 {
     /// <summary>
     /// scosu: the main menu's second screen, showing social activity, personal progress and events above
-    /// the daily challenge, daily tasks, supporter hearts and news.
+    /// the daily challenge, daily tasks, supporter hearts and news. Tiles with nothing to show leave their room to others:
+    /// friends and the weekly report to smart picks, the rest to their neighbours.
     /// The menu scrolls down to it (the band, the logo and the corner cards leave at the top while it comes in from below),
     /// and back up (see MainMenu.setHub()).
     /// </summary>
@@ -27,12 +29,12 @@ namespace osu.Game.Screens.Menu
         /// <summary>
         /// Below this the tiles stop shrinking and the page scrolls instead.
         /// </summary>
-        private const float min_grid_height = 520;
+        private const float min_grid_height = 680;
 
         private const float cell_gap = 12;
 
         private const int columns = 6;
-        private const int rows = 3;
+        private const int rows = 4;
 
         /// <summary>
         /// Called when the daily challenge tile is clicked, with the challenge's room.
@@ -49,10 +51,25 @@ namespace osu.Game.Screens.Menu
         private readonly Container gridHolder;
         private readonly HubTile[] tiles;
         private readonly HubDailyTile dailyTile;
+        private readonly HubFriendsTile friendsTile;
+        private readonly HubScoreTile scoreTile;
+        private readonly HubOnlineTile onlineTile;
+        private readonly HubProgressTile progressTile;
+        private readonly HubReportTile reportTile;
+        private readonly HubSmartPickTile smartPickTile;
         private readonly HubNewsTile newsTile;
         private readonly HubTasksTile tasksTile;
         private readonly HubSupporterTile supporterTile;
         private readonly HubProfileProvider profile;
+        private readonly HubEventTile eventTile;
+        private readonly HubBestTile bestTile;
+        private readonly HubMedalsTile medalsTile;
+        private readonly Dictionary<HubTile, HubCell> cells = new Dictionary<HubTile, HubCell>();
+
+        /// <summary>
+        /// Where a tile sits in the grid, in columns and rows.
+        /// </summary>
+        private readonly record struct Cell(int Column, int Row, int Width, int Height = 1);
 
         public MenuHubPage()
         {
@@ -62,32 +79,26 @@ namespace osu.Game.Screens.Menu
 
             dailyTile = new HubDailyTile { OnDailyChallenge = room => OnDailyChallenge?.Invoke(room) };
 
-            var eventTile = new HubEventTile();
+            eventTile = new HubEventTile();
 
-            var score = new HubScoreTile(profile);
-            var friends = new HubFriendsTile();
-            var online = new HubOnlineTile();
-            var report = new HubReportTile();
+            scoreTile = new HubScoreTile(profile);
+            friendsTile = new HubFriendsTile();
+            onlineTile = new HubOnlineTile();
+            reportTile = new HubReportTile();
+            smartPickTile = new HubSmartPickTile();
             newsTile = new HubNewsTile();
-            var progress = new HubProgressTile(profile);
+            progressTile = new HubProgressTile(profile);
+            bestTile = new HubBestTile(profile);
+            medalsTile = new HubMedalsTile(profile);
             supporterTile = new HubSupporterTile();
             tasksTile = new HubTasksTile { TasksChanged = tasks => supporterTile.SetTasks(tasks) };
 
-            // Keep the main tiles in place when an event ends or a new report arrives.
-            var layout = new (HubTile tile, int column, int row, int width)[]
+            // In the order they settle in (see PopIn()).
+            tiles = new HubTile[]
             {
-                (friends, 0, 0, 2),
-                (score, 2, 0, 2),
-                (eventTile, 4, 0, 2),
-                (online, 0, 1, 2),
-                (progress, 2, 1, 2),
-                (report, 4, 1, 2),
-                (dailyTile, 0, 2, 2),
-                (tasksTile, 2, 2, 2),
-                (supporterTile, 4, 2, 1),
-                (newsTile, 5, 2, 1),
+                friendsTile, scoreTile, eventTile, onlineTile, progressTile, reportTile, smartPickTile,
+                dailyTile, tasksTile, supporterTile, newsTile, bestTile, medalsTile,
             };
-            tiles = new HubTile[layout.Length];
 
             gridHolder = new Container
             {
@@ -95,20 +106,18 @@ namespace osu.Game.Screens.Menu
                 Padding = new MarginPadding(-cell_gap / 2),
             };
 
-            for (int i = 0; i < layout.Length; i++)
+            foreach (var tile in tiles)
             {
-                var (tile, column, row, width) = layout[i];
-                tiles[i] = tile;
-                gridHolder.Add(new Container
+                gridHolder.Add(cells[tile] = new HubCell
                 {
                     RelativeSizeAxes = Axes.Both,
                     RelativePositionAxes = Axes.Both,
-                    Position = new Vector2((float)column / columns, (float)row / rows),
-                    Size = new Vector2((float)width / columns, 1f / rows),
                     Padding = new MarginPadding(cell_gap / 2),
                     Child = tile,
                 });
             }
+
+            placeTiles();
 
             InternalChildren = new Drawable[]
             {
@@ -136,6 +145,90 @@ namespace osu.Game.Screens.Menu
             };
         }
 
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            eventTile.HasEvent.BindValueChanged(_ => placeTiles());
+            smartPickTile.HasPicks.BindValueChanged(_ => placeTiles());
+
+            foreach (var tile in new HubTile[] { friendsTile, reportTile, tasksTile, supporterTile })
+                tile.IsEmpty.BindValueChanged(_ => placeTiles());
+
+            placeTiles();
+        }
+
+        private void placeTiles()
+        {
+            bool showEvent = eventTile.HasEvent.Value;
+
+            place(eventTile, showEvent ? new Cell(4, 0, 2) : null);
+            place(scoreTile, new Cell(showEvent ? 2 : 0, 0, 2));
+            // Without an event, the score takes the friends' place, the friends the event's, and personal progress grows
+            // down the middle column over two rows.
+            place(progressTile, showEvent ? new Cell(2, 1, 2) : new Cell(2, 0, 2, 2));
+
+            // Smart picks only come in for a tile that has nothing to show, and only once there are some.
+            bool wantsPicks = friendsTile.IsEmpty.Value || reportTile.IsEmpty.Value;
+            bool showPicks = wantsPicks && smartPickTile.HasPicks.Value;
+            bool showFriends = !(showPicks && friendsTile.IsEmpty.Value);
+            bool showReport = !(showPicks && reportTile.IsEmpty.Value);
+
+            var friendsCell = new Cell(showEvent ? 0 : 4, 0, 2);
+            var reportCell = new Cell(4, 1, 2);
+            var onlineCell = new Cell(0, 1, 2);
+            var picksCell = showReport ? friendsCell : reportCell;
+
+            if (!showFriends && !showReport)
+            {
+                // Both places go to a list of picks, over two rows. With an event they aren't next to each other:
+                // the players online, between them, move to the report's.
+                picksCell = new Cell(friendsCell.Column, 0, 2, 2);
+
+                if (showEvent)
+                    onlineCell = reportCell;
+            }
+
+            place(friendsTile, showFriends ? friendsCell : null);
+            place(reportTile, showReport ? reportCell : null);
+            place(onlineTile, onlineCell);
+            place(smartPickTile, showPicks ? picksCell : null);
+            smartPickTile.ShowList = picksCell.Height > 1;
+
+            // The third row is always full: the daily challenge and the news take the room of what is missing between them.
+            bool showTasks = !tasksTile.IsEmpty.Value;
+            bool showSupporter = !supporterTile.IsEmpty.Value;
+            int dailyWidth = showTasks ? 2 : 3;
+            int supporterColumn = showTasks ? 4 : 3;
+            int newsColumn = supporterColumn + (showSupporter ? 1 : 0);
+
+            place(dailyTile, new Cell(0, 2, dailyWidth));
+            place(tasksTile, showTasks ? new Cell(2, 2, 2) : null);
+            place(supporterTile, showSupporter ? new Cell(supporterColumn, 2, 1) : null);
+            place(newsTile, new Cell(newsColumn, 2, columns - newsColumn));
+
+            place(bestTile, new Cell(0, 3, 4));
+            place(medalsTile, new Cell(4, 3, 2));
+
+            if (wantsPicks)
+                smartPickTile.RefreshIfStale();
+        }
+
+        /// <summary>
+        /// Moves a tile to its place, or leaves it out: hidden rather than removed, so that it keeps up to date and can come back.
+        /// </summary>
+        private void place(HubTile tile, Cell? cell)
+        {
+            var holder = cells[tile];
+            holder.Shown = cell != null;
+
+            if (cell is not Cell c)
+                return;
+
+            holder.Position = new Vector2((float)c.Column / columns, (float)c.Row / rows);
+            holder.Size = new Vector2((float)c.Width / columns, (float)c.Height / rows);
+        }
+
         protected override void Update()
         {
             base.Update();
@@ -155,6 +248,9 @@ namespace osu.Game.Screens.Menu
             supporterTile.RefreshIfStale();
             profile.RefreshIfStale();
 
+            if (friendsTile.IsEmpty.Value || reportTile.IsEmpty.Value)
+                smartPickTile.RefreshIfStale();
+
             // The tiles settle in with the page, a touch after one another (all within ~0.4s).
             for (int i = 0; i < tiles.Length; i++)
             {
@@ -168,6 +264,34 @@ namespace osu.Game.Screens.Menu
         {
             // Hidden at the end, so that nothing of the panel shows through the bar once it is a screen below.
             panel.MoveToY(1, SCROLL_DURATION, Easing.OutQuint).Then().FadeOut();
+        }
+
+        /// <summary>
+        /// One tile's place in the grid. A cell can be left out (hidden, taking no input) while its tile still keeps up to date,
+        /// as the event tile does while there is no event.
+        /// </summary>
+        private partial class HubCell : Container
+        {
+            private bool shown = true;
+
+            public bool Shown
+            {
+                get => shown;
+                set
+                {
+                    shown = value;
+                    Alpha = value ? 1 : 0;
+                }
+            }
+
+            public HubCell()
+            {
+                AlwaysPresent = true;
+            }
+
+            public override bool PropagatePositionalInputSubTree => shown && base.PropagatePositionalInputSubTree;
+
+            public override bool PropagateNonPositionalInputSubTree => shown && base.PropagateNonPositionalInputSubTree;
         }
 
         /// <summary>

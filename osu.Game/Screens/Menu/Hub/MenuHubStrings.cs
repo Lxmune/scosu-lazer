@@ -103,6 +103,16 @@ namespace osu.Game.Screens.Menu.Hub
         public static LocalisableString NoReport => new TranslatableString(getKey(@"no_report"), @"No weekly report yet");
 
         /// <summary>
+        /// "Smart pick"
+        /// </summary>
+        public static LocalisableString SmartPick => new TranslatableString(getKey(@"smart_pick"), @"Smart pick");
+
+        /// <summary>
+        /// "Smart picks"
+        /// </summary>
+        public static LocalisableString SmartPicks => new TranslatableString(getKey(@"smart_picks"), @"Smart picks");
+
+        /// <summary>
         /// "News"
         /// </summary>
         public static LocalisableString News => new TranslatableString(getKey(@"news"), @"News");

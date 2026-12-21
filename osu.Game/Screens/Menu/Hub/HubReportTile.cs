@@ -82,7 +82,7 @@ namespace osu.Game.Screens.Menu.Hub
 
             if (report == null)
             {
-                ShowPlaceholder(FontAwesome.Solid.FileAlt, MenuHubStrings.NoReport);
+                ShowPlaceholder(FontAwesome.Solid.FileAlt, MenuHubStrings.NoReport, empty: true);
                 return;
             }
 

@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -42,6 +43,8 @@ namespace osu.Game.Screens.Menu.Hub
         private OsuSpriteText? totalText;
         private OsuSpriteText? gainText;
         private Drawable? rangeControls;
+        private Container? historyChart;
+        private FillFlowContainer? rankedSummary;
 
         public HubScoreTile(HubProfileProvider profile)
         {
@@ -73,6 +76,8 @@ namespace osu.Game.Screens.Menu.Hub
             totalText = null;
             gainText = null;
             rangeControls = null;
+            historyChart = null;
+            rankedSummary = null;
 
             var history = summary.Value?.History;
             long? total = history?.TotalScore ?? profile.User.Value?.Statistics.TotalScore;
@@ -90,7 +95,7 @@ namespace osu.Game.Screens.Menu.Hub
             Body.Add(totalText = new OsuSpriteText
             {
                 Text = total.Value.ToString(@"N0"),
-                Font = ScosuMenuStyle.Display(34),
+                Font = ScosuMenuStyle.Display(history?.Daily is { Count: > 0 } ? 34 : 40),
             });
 
             if (history?.Daily is not { Count: > 0 } daily)
@@ -149,7 +154,7 @@ namespace osu.Game.Screens.Menu.Hub
                 });
             }
 
-            Body.Add(chart);
+            Body.Add(historyChart = chart);
             Body.Add(new Box { RelativeSizeAxes = Axes.X, Height = 1, Colour = ScosuMenuStyle.OUTLINE });
             Body.Add(new Container
             {
@@ -168,24 +173,27 @@ namespace osu.Game.Screens.Menu.Hub
             if (stats == null && week == null)
                 return;
 
-            Body.Add(new Box
+            var metrics = new List<Drawable>(2);
+
+            if (stats != null)
+                metrics.Add(rankedStat(MenuHubStrings.RankedScore, stats.RankedScore.ToString(@"N0")));
+            if (week != null)
+                metrics.Add(rankedStat(MenuHubStrings.RankedScoreThisWeek, $@"+{week.RankedScore:N0}"));
+
+            Body.Add(rankedSummary = new FillFlowContainer
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 1,
-                Margin = new MarginPadding { Top = 4 },
-                Colour = ScosuMenuStyle.OUTLINE,
-            });
-            Body.Add(new GridContainer
-            {
-                RelativeSizeAxes = Axes.X,
-                Height = 34,
-                Margin = new MarginPadding { Top = 4 },
-                Content = new[]
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 9),
+                Children = new Drawable[]
                 {
-                    new[]
+                    new Box { RelativeSizeAxes = Axes.X, Height = 1, Colour = ScosuMenuStyle.OUTLINE },
+                    new GridContainer
                     {
-                        stats != null ? rankedStat(MenuHubStrings.RankedScore, stats.RankedScore.ToString(@"N0")) : Empty(),
-                        week != null ? rankedStat(MenuHubStrings.RankedScoreThisWeek, $@"+{week.RankedScore:N0}") : Empty(),
+                        RelativeSizeAxes = Axes.X,
+                        Height = 39,
+                        Content = new[] { metrics.ToArray() },
                     },
                 },
             });
@@ -199,7 +207,7 @@ namespace osu.Game.Screens.Menu.Hub
             Children = new Drawable[]
             {
                 new TruncatingSpriteText { RelativeSizeAxes = Axes.X, Text = label, Font = ScosuMenuStyle.Body(10), Colour = ScosuMenuStyle.TEXT_DIM },
-                new TruncatingSpriteText { RelativeSizeAxes = Axes.X, Text = value, Font = ScosuMenuStyle.Body(15, FontWeight.SemiBold) },
+                new TruncatingSpriteText { RelativeSizeAxes = Axes.X, Text = value, Font = ScosuMenuStyle.Body(18, FontWeight.SemiBold) },
             },
         };
 
@@ -210,6 +218,13 @@ namespace osu.Game.Screens.Menu.Hub
             fitText(totalText, Body.DrawWidth);
             if (rangeControls != null)
                 fitText(gainText, Body.DrawWidth - rangeControls.DrawWidth - 8);
+
+            float spare = AvailableBodyHeight - Body.DrawHeight;
+            if (historyChart != null)
+                historyChart.Height = Math.Clamp(spare + historyChart.Height, 28, 72);
+
+            if (rankedSummary != null)
+                rankedSummary.Margin = new MarginPadding { Top = Math.Clamp(spare + rankedSummary.Margin.Top - 12, 6, 32) };
         }
 
         private static void fitText(OsuSpriteText? text, float width)

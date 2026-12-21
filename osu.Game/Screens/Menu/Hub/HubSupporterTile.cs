@@ -55,6 +55,7 @@ namespace osu.Game.Screens.Menu.Hub
         private GetSupporterStatusRequest? request;
         private DateTimeOffset? lastFetch;
         private APISupporterStatus? status;
+        private Drawable? weekSection;
         private APIDailyTasks? tasks;
 
         public HubSupporterTile()
@@ -124,7 +125,7 @@ namespace osu.Game.Screens.Menu.Hub
                 request = null;
 
                 if (status == null)
-                    showPlaceholder(MenuHubStrings.SupporterUnavailable);
+                    showPlaceholder(MenuHubStrings.SupporterUnavailable, empty: true);
             });
 
             api.Queue(req);
@@ -141,12 +142,13 @@ namespace osu.Game.Screens.Menu.Hub
                 status.DailyTasks = tasks;
         }
 
-        private void showPlaceholder(LocalisableString text)
+        private void showPlaceholder(LocalisableString text, bool empty = false)
         {
             status = null;
+            weekSection = null;
             tooltipArea.Status = null;
             tooltipArea.Alpha = 0;
-            ShowPlaceholder(FontAwesome.Solid.Heart, text);
+            ShowPlaceholder(FontAwesome.Solid.Heart, text, empty);
         }
 
         private void display()
@@ -165,7 +167,7 @@ namespace osu.Game.Screens.Menu.Hub
             SetEyebrowDetail(SupporterHeartsRow.ShortTimeText(status));
 
             Body.Add(summary(status));
-            Body.Add(week(status));
+            Body.Add(weekSection = week(status));
 
             // scosu: show invite progress at the foot; clicking the tile copies the invite link.
             if (status.Invites is APISupporterStatus.SupporterInvites invites)
@@ -187,6 +189,17 @@ namespace osu.Game.Screens.Menu.Hub
 
             tooltipArea.Status = status;
             tooltipArea.Alpha = 1;
+        }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            if (weekSection != null)
+            {
+                float spare = AvailableBodyHeight - Body.DrawHeight + weekSection.Margin.Top;
+                weekSection.Margin = new MarginPadding { Top = Math.Clamp(spare - 5, 6, 24) };
+            }
         }
 
         /// <summary>
@@ -253,9 +266,9 @@ namespace osu.Game.Screens.Menu.Hub
             AutoSizeAxes = Axes.Y,
             Direction = FillDirection.Vertical,
             Spacing = new Vector2(0, 6),
-            Margin = new MarginPadding { Top = 4 },
             Children = new Drawable[]
             {
+                new Box { RelativeSizeAxes = Axes.X, Height = 1, Colour = ScosuMenuStyle.OUTLINE },
                 new GridContainer
                 {
                     RelativeSizeAxes = Axes.X,

@@ -44,6 +44,16 @@ namespace osu.Game.Screens.Menu.Hub
         /// </summary>
         protected FillFlowContainer Body { get; }
 
+        private readonly BindableBool isEmpty = new BindableBool();
+
+        /// <summary>
+        /// Whether the tile is known to have nothing to show, so that the hub can give its room to others.
+        /// Not while it is loading or the player is logged out.
+        /// </summary>
+        public IBindable<bool> IsEmpty => isEmpty;
+
+        protected float AvailableBodyHeight => Math.Max(0, DrawHeight - Body.ToSpaceOfOtherDrawable(Vector2.Zero, this).Y - vertical_padding);
+
         private readonly Box fill;
         private readonly Container background;
         private readonly Container placeholder;
@@ -275,6 +285,7 @@ namespace osu.Game.Screens.Menu.Hub
         /// </summary>
         protected void ShowContent()
         {
+            isEmpty.Value = false;
             placeholder.Hide();
             Body.Clear();
             SetBackground(null);
@@ -329,8 +340,12 @@ namespace osu.Game.Screens.Menu.Hub
         /// <summary>
         /// Replaces the tile's content by a muted icon and line, centred, for when there is nothing to show.
         /// </summary>
-        protected void ShowPlaceholder(IconUsage icon, LocalisableString text)
+        /// <param name="icon">The icon.</param>
+        /// <param name="text">The line.</param>
+        /// <param name="empty">Whether there is nothing to come either (see <see cref="IsEmpty"/>).</param>
+        protected void ShowPlaceholder(IconUsage icon, LocalisableString text, bool empty = false)
         {
+            isEmpty.Value = empty;
             Body.Clear();
             SetBackground(null);
 

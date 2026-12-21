@@ -26,6 +26,7 @@ using osu.Game.Screens.Menu;
 using osu.Game.Screens.Menu.Hub;
 using osu.Game.Tests.Visual.Metadata;
 using osu.Game.Users;
+using osuTK;
 using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.Menus
@@ -67,6 +68,7 @@ namespace osu.Game.Tests.Visual.Menus
         public void TearDownSteps()
         {
             AddStep("reset server kind", () => dummyAPI.Endpoints.RanksByStableScore = false);
+            AddStep("clear friends", () => dummyAPI.LocalUserState.Friends.Clear());
         }
 
         // Text flows split their text into one sprite per word, so the sprites are joined back before looking.
@@ -310,6 +312,8 @@ namespace osu.Game.Tests.Visual.Menus
             AddStep("daily challenge starts", () => metadataClient.DailyChallengeUpdated(new DailyChallengeInfo { RoomID = 1234 }));
 
             AddUntilStep("score shown", () => tileShows<HubScoreTile>("12,487,236,519") && tileShows<HubScoreTile>("+14,000,000"));
+            AddUntilStep("best play shown", () => tileShows<HubBestTile>("Best Song") && tileShows<HubBestTile>("Another") && tileShows<HubBestTile>("98.76%"));
+            AddUntilStep("medals shown", () => tileShows<HubMedalsTile>("1") && tileShows<HubMedalsTile>("medals"));
             AddStep("show 30 days of score history", () =>
             {
                 var button = this.ChildrenOfType<HubScoreTile>().Single().ChildrenOfType<HubTileButton>()
@@ -337,7 +341,8 @@ namespace osu.Game.Tests.Visual.Menus
             AddAssert("not under the tasks", () => !this.ChildrenOfType<HubTasksTile>().Single().ChildrenOfType<SupporterHeartsRow>().Any());
 
             AddUntilStep("profile stats shown", () => tileShows<HubProgressTile>("1,234") && tileShows<HubProgressTile>("98.45%") && tileShows<HubProgressTile>("#12"));
-            AddUntilStep("recent plays shown", () => tileShows<HubProgressTile>("Best Song") && tileShows<HubProgressTile>("98.76%") && tileShows<HubProgressTile>("Personal best"));
+            AddUntilStep("recent plays shown", () => tileShows<HubProgressTile>("Best Song") && tileShows<HubProgressTile>("98.76%") && tileShows<HubProgressTile>("Personal best")
+                                                      && tileShows<HubProgressTile>(1_234_567.ToString("N0")));
             AddAssert("online roster shortcut", () => tileShows<HubOnlineTile>("Browse online players"));
             AddAssert("recent play uses its beatmap cover", () => this.ChildrenOfType<HubProgressTile>().Single()
                 .ChildrenOfType<UpdateableOnlineBeatmapSetCover>().Single().OnlineInfo is APIBeatmapSet { Title: "Best Song" });
@@ -358,12 +363,13 @@ namespace osu.Game.Tests.Visual.Menus
                 eventAvailable = false;
                 eventProvider.Refresh();
             });
-            AddUntilStep("event placeholder replaces the event", () => tileShows<HubEventTile>("There is no event right now."));
-            AddAssert("progress stays in its column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Width, () => Is.EqualTo(1f / 3));
+            AddUntilStep("event card left out", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.Zero);
+            AddAssert("progress takes two rows of its column", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Size,
+                () => Is.EqualTo(new Vector2(1f / 3, 2f / 4)));
         }
 
         [Test]
-        public void TestSparseHubKeepsTheOriginalGrid()
+        public void TestNoEventGivesItsRoomToProgress()
         {
             AddStep("clear friends", () => dummyAPI.LocalUserState.Friends.Clear());
             AddStep("respond without an event or score history", () => dummyAPI.HandleRequest = request =>
@@ -404,21 +410,179 @@ namespace osu.Game.Tests.Visual.Menus
 
             createPage();
 
-            AddUntilStep("progress previews two rows of a longer list", () =>
+            AddUntilStep("progress spans two rows", () => this.ChildrenOfType<HubProgressTile>().Single().Parent!.Height, () => Is.EqualTo(2f / 4).Within(0.001f));
+            AddUntilStep("progress shows more than two plays", () =>
                 this.ChildrenOfType<HubProgressTile>().Single().ChildrenOfType<HubScrollContainer>().SingleOrDefault()?.DrawHeight,
-                () => Is.EqualTo(68));
-            AddAssert("ten cards occupy the three rows", () =>
+                () => Is.GreaterThan(3 * 36f));
+            AddAssert("event card left out", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.Zero);
+            // Neither the daily tasks nor the supporter hearts are available here: the daily challenge and the news take their room.
+            AddUntilStep("score, progress and friends across the top, best play and medals at the bottom", () =>
             {
-                var cells = page.ChildrenOfType<HubTile>().Select(tile => tile.Parent!).ToArray();
-                return cells.Length == 10 && cells.All(cell => cell.Alpha == 1)
-                       && cells.GroupBy(cell => cell.Y).OrderBy(row => row.Key).Select(row => row.Count()).SequenceEqual(new[] { 3, 3, 4 });
+                var cells = shownTiles().Select(tile => tile.Parent!).ToArray();
+                return cells.GroupBy(cell => cell.Y).OrderBy(row => row.Key).Select(row => row.Count()).SequenceEqual(new[] { 3, 2, 2, 2 })
+                       && this.ChildrenOfType<HubScoreTile>().Single().Parent!.X == 0
+                       && this.ChildrenOfType<HubFriendsTile>().Single().Parent!.X > 0.6f;
             });
             AddUntilStep("empty friends card", () => tileShows<HubFriendsTile>("No friends added yet"));
-            AddUntilStep("empty event card", () => tileShows<HubEventTile>("There is no event right now."));
             AddUntilStep("empty report card", () => tileShows<HubReportTile>("No weekly report yet"));
             AddUntilStep("empty news card", () => tileShows<HubNewsTile>("No news right now"));
             AddUntilStep("ranked score fills the score history fallback", () =>
                 tileShows<HubScoreTile>("2,500,000") && tileShows<HubScoreTile>("1,750,000") && tileShows<HubScoreTile>("+123,456"));
+        }
+
+        private HubTile[] shownTiles() => page.ChildrenOfType<HubTile>().Where(tile => tile.Parent!.Alpha > 0).ToArray();
+
+        /// <summary>
+        /// Every cell of the 6x4 grid is covered by exactly one shown tile.
+        /// </summary>
+        private bool gridIsFull()
+        {
+            int[] covered = new int[6 * 4];
+
+            foreach (var cell in shownTiles().Select(tile => tile.Parent!))
+            {
+                int column = (int)Math.Round(cell.X * 6), row = (int)Math.Round(cell.Y * 4);
+
+                for (int x = 0; x < (int)Math.Round(cell.Width * 6); x++)
+                {
+                    for (int y = 0; y < (int)Math.Round(cell.Height * 4); y++)
+                        covered[(row + y) * 6 + column + x]++;
+                }
+            }
+
+            return covered.All(count => count == 1);
+        }
+
+        [Test]
+        public void TestEmptyTilesLeaveTheirRoom([Values] bool withEvent, [Values] bool hasFriends, [Values] bool hasReport, [Values] bool hasTasks, [Values] bool hasSupporter)
+        {
+            AddStep("friends", () =>
+            {
+                dummyAPI.LocalUserState.Friends.Clear();
+                if (hasFriends)
+                    dummyAPI.LocalUserState.Friends.Add(new APIRelation { TargetID = 3001, TargetUser = new APIUser { Id = 3001, Username = "One" } });
+            });
+            AddStep("respond", () => dummyAPI.HandleRequest = request => respondPartly(request, withEvent, hasReport, hasTasks, hasSupporter, picks: 8));
+            createPage();
+
+            bool picksWanted = !hasFriends || !hasReport;
+
+            AddUntilStep("event settled", () => this.ChildrenOfType<HubEventTile>().Single().Parent!.Alpha, () => Is.EqualTo(withEvent ? 1 : 0));
+            AddUntilStep("only tiles with something to show", () => shownTiles().Select(tile => tile.GetType()).ToHashSet(), () => Is.EquivalentTo(new[]
+            {
+                (typeof(HubScoreTile), true), (typeof(HubOnlineTile), true), (typeof(HubProgressTile), true), (typeof(HubDailyTile), true),
+                (typeof(HubNewsTile), true), (typeof(HubBestTile), true), (typeof(HubMedalsTile), true),
+                (typeof(HubEventTile), withEvent), (typeof(HubFriendsTile), hasFriends), (typeof(HubReportTile), hasReport),
+                (typeof(HubTasksTile), hasTasks), (typeof(HubSupporterTile), hasSupporter), (typeof(HubSmartPickTile), picksWanted),
+            }.Where(t => t.Item2).Select(t => t.Item1)));
+            AddAssert("no holes and no overlaps", gridIsFull);
+
+            if (picksWanted)
+                AddUntilStep("pick shown", () => tileShows<HubSmartPickTile>("Pick 1") && tileShows<HubSmartPickTile>("+3.10M"));
+
+            if (!hasFriends && !hasReport)
+            {
+                AddUntilStep("several picks listed", () => this.ChildrenOfType<HubSmartPickTile.PickRow>().Count(row => row.IsPresent), () => Is.GreaterThan(2));
+                AddAssert("only whole rows", () =>
+                {
+                    var tile = this.ChildrenOfType<HubSmartPickTile>().Single();
+                    return this.ChildrenOfType<HubSmartPickTile.PickRow>().Where(row => row.IsPresent)
+                               .All(row => row.ScreenSpaceDrawQuad.BottomLeft.Y <= tile.ScreenSpaceDrawQuad.BottomLeft.Y);
+                });
+            }
+        }
+
+        [Test]
+        public void TestNoSmartPicksKeepsEmptyTiles()
+        {
+            AddStep("clear friends", () => dummyAPI.LocalUserState.Friends.Clear());
+            AddStep("respond without picks", () => dummyAPI.HandleRequest = request => respondPartly(request, true, false, true, true, picks: 0));
+            createPage();
+
+            AddUntilStep("friends and report still there", () => tileShows<HubFriendsTile>("No friends added yet") && tileShows<HubReportTile>("No weekly report yet")
+                                                                 && this.ChildrenOfType<HubFriendsTile>().Single().Parent!.Alpha == 1
+                                                                 && this.ChildrenOfType<HubReportTile>().Single().Parent!.Alpha == 1);
+            AddUntilStep("picks left out", () => this.ChildrenOfType<HubSmartPickTile>().Single().Parent!.Alpha, () => Is.Zero);
+            AddAssert("no holes and no overlaps", gridIsFull);
+
+            AddStep("add a friend", () => dummyAPI.LocalUserState.Friends.Add(new APIRelation { TargetID = 3001, TargetUser = new APIUser { Id = 3001, Username = "One" } }));
+            AddUntilStep("friends listed", () => tileShows<HubFriendsTile>("0 of 1 online"));
+        }
+
+        private bool respondPartly(APIRequest request, bool withEvent, bool hasReport, bool hasTasks, bool hasSupporter, int picks)
+        {
+            switch (request)
+            {
+                case GetScosuEventRequest ev:
+                    ev.TriggerSuccess(new GetScosuEventRequest.CurrentEvent
+                    {
+                        Event = withEvent ? new APIScosuEvent { Title = "Advent Rush 2026", Status = ScosuEventStatus.Live, EndsAt = DateTimeOffset.Now.AddDays(4) } : null,
+                    });
+                    return true;
+
+                case GetWeeklyReportsRequest reports:
+                    reports.TriggerSuccess(hasReport ? new List<APIWeeklyReport> { new APIWeeklyReport { WeekStart = lastMonday() } } : new List<APIWeeklyReport>());
+                    return true;
+
+                case GetDailyTasksRequest tasks when hasTasks:
+                    tasks.TriggerSuccess(new APIDailyTasks { Tasks = new List<APIDailyTasks.DailyTask> { new APIDailyTasks.DailyTask { Kind = "one_miss", Target = 1 } } });
+                    return true;
+
+                case GetSupporterStatusRequest supporter when hasSupporter:
+                    supporter.TriggerSuccess(new APISupporterStatus { Hearts = 2, Rewards = new List<int> { 0, 7, 14, 21, 28 }, Week = new APISupporterStatus.SupporterWeek { StillPossible = true } });
+                    return true;
+
+                case GetSmartPicksRequest smartPicks:
+                    smartPicks.TriggerSuccess(new APISmartPicksResponse
+                    {
+                        Picks = Enumerable.Range(1, picks).Select(i => new APISmartPick
+                        {
+                            BeatmapId = i,
+                            BeatmapSetId = i,
+                            Title = $"Pick {i}",
+                            Artist = "Someone",
+                            Difficulty = "Extra",
+                            Stars = 5.5,
+                            LengthSeconds = 90,
+                            EstimatedGain = 3_000_000 + i * 100_000,
+                            Explanation = "You missed once near the end.",
+                            Kind = "almost_fc",
+                        }).ToList(),
+                    });
+                    return true;
+            }
+
+            return false;
+        }
+
+        [Test]
+        public void TestReportForSupporters()
+        {
+            AddStep("respond", () => dummyAPI.HandleRequest = request =>
+            {
+                if (request is not GetWeeklyReportsRequest reports)
+                    return false;
+
+                reports.TriggerSuccess(new List<APIWeeklyReport> { new APIWeeklyReport { WeekStart = lastMonday() } });
+                return true;
+            });
+            createPage();
+            AddUntilStep("report shown", () => tileShows<HubReportTile>("Read weekly report"));
+
+            AddStep("no longer a supporter", () =>
+            {
+                dummyAPI.LocalUser.Value.SupportLevel = 0;
+                reportProvider.Refresh();
+            });
+            AddUntilStep("report locked", () => tileShows<HubReportTile>("For supporters") && tileShows<HubReportTile>("How to become a supporter"));
+            AddAssert("report not shown", () => !tileShows<HubReportTile>("Read weekly report"));
+
+            AddStep("a supporter again", () =>
+            {
+                dummyAPI.LocalUser.Value.SupportLevel = 1;
+                reportProvider.Refresh();
+            });
+            AddUntilStep("report back", () => tileShows<HubReportTile>("Read weekly report") && !tileShows<HubReportTile>("For supporters"));
         }
 
         [Test]

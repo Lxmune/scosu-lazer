@@ -196,6 +196,7 @@ namespace osu.Game.Screens.Menu.Hub
                     shown[user.Id] = row;
                 }
 
+                row.Width = ordered.Length == 1 ? 1 : 0.5f;
                 bool self = user.Id == localId;
                 row.SetPresence(self ? metadataClient.LocalUserPresence : presences.TryGetValue(user.Id, out var presence) ? presence : null, self, friendIds.Contains(user.Id));
                 rows.SetLayoutPosition(row, i);
@@ -242,17 +243,17 @@ namespace osu.Game.Screens.Menu.Hub
         {
             base.UpdateAfterChildren();
 
-            // Only whole rows show, stretched to fill the list (as in the recent plays).
+            // Centre short rosters between the heading and the footer; keep whole rows in longer lists.
             float available = Math.Max(min_row_height, DrawHeight - list_top - 37);
-            float rowHeight = available / Math.Max(1, (int)(available / min_row_height));
+            int capacity = Math.Max(1, (int)(available / min_row_height));
+            int visibleRows = Math.Min((rows.Count + 1) / 2, capacity);
+            float rowHeight = Math.Min(42, available / capacity);
 
-            list.Height = available;
+            list.Height = visibleRows * rowHeight;
+            list.Y = list_top + (available - list.Height) * 0.45f;
 
             foreach (var row in rows)
-            {
-                if (row.Height != rowHeight)
-                    row.Height = rowHeight;
-            }
+                row.Height = rowHeight;
         }
 
         protected override void Dispose(bool isDisposing)
@@ -277,7 +278,6 @@ namespace osu.Game.Screens.Menu.Hub
             private readonly Circle statusDot;
             private readonly TruncatingSpriteText activity;
             private readonly SpriteIcon friendIcon;
-            private readonly OsuSpriteText youTag;
             private readonly TruncatingSpriteText name;
 
             public OnlineRow(APIUser user, float height)
@@ -386,15 +386,6 @@ namespace osu.Game.Screens.Menu.Hub
                                 Colour = ScosuMenuStyle.TEXT_DIM,
                                 Alpha = 0,
                             },
-                            youTag = new OsuSpriteText
-                            {
-                                Anchor = Anchor.CentreRight,
-                                Origin = Anchor.CentreRight,
-                                Text = MenuHubStrings.OnlineYou.ToUpper(),
-                                Font = ScosuMenuStyle.Body(10, FontWeight.Bold),
-                                Colour = ScosuMenuStyle.TEXT_DIM,
-                                Alpha = 0,
-                            },
                         },
                     },
                 };
@@ -411,13 +402,13 @@ namespace osu.Game.Screens.Menu.Hub
                 statusDot.Colour = status == UserStatus.DoNotDisturb ? colours.Red : colours.Lime1;
 
                 string? details = current?.GetDetails();
-                activity.Text = current == null
+                LocalisableString activityText = current == null
                     ? MenuHubStrings.OnlineIdle
                     : string.IsNullOrEmpty(details) ? current.GetStatus() : $@"{current.GetStatus()} · {details}";
+                activity.Text = self ? LocalisableString.Interpolate($@"{activityText} · {MenuHubStrings.OnlineYou.ToUpper()}") : activityText;
 
                 name.Colour = friend ? ScosuMenuStyle.VIOLET_INK : Color4.White;
                 friendIcon.Alpha = friend && !self ? 1 : 0;
-                youTag.Alpha = self ? 1 : 0;
                 TooltipText = friend && !self ? MenuHubStrings.OnlineFriend : default;
             }
 

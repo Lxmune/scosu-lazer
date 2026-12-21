@@ -81,7 +81,7 @@ namespace osu.Game.Screens.Menu.Hub
 
             if (friends.Count == 0)
             {
-                ShowPlaceholder(FontAwesome.Solid.UserFriends, MenuHubStrings.NoFriends);
+                ShowPlaceholder(FontAwesome.Solid.UserFriends, MenuHubStrings.NoFriends, empty: true);
                 SetAction(openFriends);
                 return;
             }

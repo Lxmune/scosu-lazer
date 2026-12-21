@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -24,12 +25,21 @@ using osuTK;
 namespace osu.Game.Screens.Menu.Hub
 {
     /// <summary>
-    /// Recent plays with shortcuts to their results or beatmaps, and the player's profile statistics.
+    /// Recent plays (with the score obtained) with shortcuts to their results or beatmaps, and the player's profile statistics.
     /// </summary>
     public partial class HubProgressTile : HubTile
     {
         private readonly HubProfileProvider profile;
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+
+        private const float min_play_height = 32;
+        private const float max_play_height = 41;
+        private const float play_spacing = 4;
+        private const int min_visible_plays = 2;
+
+        private HubScrollContainer? recentList;
+        private FillFlowContainer? recentRows;
+        private FillFlowContainer? statsPanel;
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -55,6 +65,10 @@ namespace osu.Game.Screens.Menu.Hub
 
         private void refresh()
         {
+            recentList = null;
+            recentRows = null;
+            statsPanel = null;
+
             if (!api.IsLoggedIn || apiState.Value != APIState.Online || (profile.User.Value == null && profile.Recent.Value == null))
             {
                 ShowPlaceholder(FontAwesome.Solid.History, api.IsLoggedIn ? MenuHubStrings.ProfileUnavailable : MenuHubStrings.LogInForProfile);
@@ -67,20 +81,20 @@ namespace osu.Game.Screens.Menu.Hub
 
             if (profile.Recent.Value is { Count: > 0 } recent)
             {
-                var plays = new FillFlowContainer
+                recentRows = new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Right = recent.Count > 2 ? 14 : 0 },
-                    Spacing = new Vector2(0, 4),
+                    Padding = new MarginPadding { Right = recent.Count > min_visible_plays ? 14 : 0 },
+                    Spacing = new Vector2(0, play_spacing),
                     ChildrenEnumerable = recent.Select(recentPlay),
                 };
-                Body.Add(new HubScrollContainer
+                Body.Add(recentList = new HubScrollContainer
                 {
                     RelativeSizeAxes = Axes.X,
-                    Height = recent.Count == 1 ? 32 : 68,
-                    Child = plays,
+                    Height = Math.Min(recent.Count, min_visible_plays) * (min_play_height + play_spacing) - play_spacing,
+                    Child = recentRows,
                 });
             }
             else
@@ -90,28 +104,58 @@ namespace osu.Game.Screens.Menu.Hub
                 return;
 
             var stats = user.Statistics;
-            Body.Add(new Box
+            Body.Add(statsPanel = new FillFlowContainer
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 1,
-                Margin = new MarginPadding { Top = 4 },
-                Colour = ScosuMenuStyle.OUTLINE,
-            });
-            Body.Add(new GridContainer
-            {
-                RelativeSizeAxes = Axes.X,
-                Height = 28,
-                Content = new[]
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 6),
+                Children = new Drawable[]
                 {
-                    new Drawable[]
+                    new Box { RelativeSizeAxes = Axes.X, Height = 1, Colour = ScosuMenuStyle.OUTLINE },
+                    new GridContainer
                     {
-                        stat(MenuHubStrings.Accuracy, $@"{stats.Accuracy:0.00}%"),
-                        stat(MenuHubStrings.PlayCount, stats.PlayCount.ToString(@"N0")),
-                        stat(MenuHubStrings.CountryRank, stats.CountryRank is int rank ? $@"#{rank:N0}" : @"—"),
-                        stat(MenuHubStrings.Medals, user.Achievements?.Length.ToString(@"N0") ?? @"—"),
+                        RelativeSizeAxes = Axes.X,
+                        Height = 28,
+                        Content = new[]
+                        {
+                            new Drawable[]
+                            {
+                                stat(MenuHubStrings.Accuracy, $@"{stats.Accuracy:0.00}%"),
+                                stat(MenuHubStrings.PlayCount, stats.PlayCount.ToString(@"N0")),
+                                stat(MenuHubStrings.CountryRank, stats.CountryRank is int rank ? $@"#{rank:N0}" : @"—"),
+                                stat(MenuHubStrings.Medals, user.Achievements?.Length.ToString(@"N0") ?? @"—"),
+                            },
+                        },
                     },
                 },
             });
+        }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            float spare = AvailableBodyHeight - Body.DrawHeight + (statsPanel?.Margin.Top ?? 0);
+
+            if (recentList != null && recentRows is { Count: > 0 } rows)
+            {
+                // As many plays as fit (at least two when there are), stretched a little to fill the rest.
+                float budget = recentList.Height + spare - (statsPanel != null ? 8 : 0);
+                int fit = (int)((budget + play_spacing) / (min_play_height + play_spacing));
+                int visibleCount = Math.Min(rows.Count, Math.Max(min_visible_plays, fit));
+                float rowHeight = Math.Clamp((budget - (visibleCount - 1) * play_spacing) / visibleCount, min_play_height, max_play_height);
+                float listHeight = visibleCount * (rowHeight + play_spacing) - play_spacing;
+
+                spare -= listHeight - recentList.Height;
+                recentList.Height = listHeight;
+                rows.Padding = new MarginPadding { Right = rows.Count > visibleCount ? 14 : 0 };
+                foreach (var row in rows)
+                    row.Height = rowHeight;
+            }
+
+            if (statsPanel != null)
+                statsPanel.Margin = new MarginPadding { Top = Math.Clamp(spare, 0, 18) };
         }
 
         private Drawable recentPlay(SoloScoreInfo score)
@@ -128,12 +172,13 @@ namespace osu.Game.Screens.Menu.Hub
             return new GridContainer
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 32,
+                Height = min_play_height,
                 ColumnDimensions = new[]
                 {
                     new Dimension(GridSizeMode.Absolute, 52),
                     new Dimension(GridSizeMode.Absolute, 31),
                     new Dimension(),
+                    new Dimension(GridSizeMode.AutoSize),
                     new Dimension(GridSizeMode.AutoSize),
                 },
                 Content = new[]
@@ -167,6 +212,15 @@ namespace osu.Game.Screens.Menu.Hub
                                     Colour = score.ScosuPersonalBest ? HubTileButton.Mint : ScosuMenuStyle.TEXT_DIM,
                                 },
                             },
+                        },
+                        // The score obtained.
+                        new OsuSpriteText
+                        {
+                            Anchor = Anchor.CentreRight,
+                            Origin = Anchor.CentreRight,
+                            Margin = new MarginPadding { Right = 8 },
+                            Text = score.TotalScore.ToString(@"N0"),
+                            Font = ScosuMenuStyle.Body(13, FontWeight.SemiBold),
                         },
                         new FillFlowContainer
                         {

@@ -43,11 +43,18 @@ namespace osu.Game.Screens.Menu.Hub
 
         public IBindable<IReadOnlyList<SoloScoreInfo>?> Recent => recent;
 
+        /// <summary>
+        /// The user's best play (at most one score), for the best play tile.
+        /// </summary>
+        public IBindable<IReadOnlyList<SoloScoreInfo>?> Best => best;
+
         private readonly Bindable<APIUser?> user = new Bindable<APIUser?>();
         private readonly Bindable<IReadOnlyList<SoloScoreInfo>?> recent = new Bindable<IReadOnlyList<SoloScoreInfo>?>();
+        private readonly Bindable<IReadOnlyList<SoloScoreInfo>?> best = new Bindable<IReadOnlyList<SoloScoreInfo>?>();
 
         private APIRequest? userRequest;
         private APIRequest? recentRequest;
+        private APIRequest? bestRequest;
 
         private DateTimeOffset? lastFetch;
         private int lastRuleset = -1;
@@ -96,6 +103,7 @@ namespace osu.Game.Screens.Menu.Hub
                 cancel();
                 user.Value = null;
                 recent.Value = null;
+                best.Value = null;
                 lastFetch = null;
                 return;
             }
@@ -111,6 +119,7 @@ namespace osu.Game.Screens.Menu.Hub
             {
                 user.Value = null;
                 recent.Value = null;
+                best.Value = null;
             }
 
             lastFetch = DateTimeOffset.Now;
@@ -136,6 +145,15 @@ namespace osu.Game.Screens.Menu.Hub
             });
             recentRequest = recentReq;
             api.Queue(recentReq);
+
+            var bestReq = new GetUserScoresRequest(userId, ScoreType.Best, new PaginationParameters(1), rulesetInfo);
+            bestReq.Success += s => Schedule(() =>
+            {
+                if (bestReq == bestRequest)
+                    best.Value = s;
+            });
+            bestRequest = bestReq;
+            api.Queue(bestReq);
         }
 
         private void cancel()
@@ -144,6 +162,8 @@ namespace osu.Game.Screens.Menu.Hub
             userRequest = null;
             recentRequest?.Cancel();
             recentRequest = null;
+            bestRequest?.Cancel();
+            bestRequest = null;
         }
 
         protected override void Dispose(bool isDisposing)
