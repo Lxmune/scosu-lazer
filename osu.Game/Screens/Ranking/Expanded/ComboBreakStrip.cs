@@ -72,7 +72,7 @@ namespace osu.Game.Screens.Ranking.Expanded
                     Origin = Anchor.CentreLeft,
                     RelativeSizeAxes = Axes.X,
                     Height = track_height,
-                    Colour = Color4Extensions.FromHex(@"222"),
+                    Colour = Color4Extensions.FromHex(@"121215"),
                 },
                 // ...lit over what was played (a failed play stops before the end).
                 played = new Circle

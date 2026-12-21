@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -24,6 +25,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Screens.Menu;
 using osuTK;
 
 namespace osu.Game.Screens.Ranking.Statistics
@@ -132,13 +134,13 @@ namespace osu.Game.Screens.Ranking.Statistics
                             new Box
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Colour = OsuColour.Gray(0.2f),
+                                Colour = Color4Extensions.FromHex("#121215"),
                             },
                             fill = new Box
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Width = 0,
-                                Colour = colours.Lime1,
+                                Colour = ScosuMenuStyle.VIOLET,
                             },
                         }
                     },

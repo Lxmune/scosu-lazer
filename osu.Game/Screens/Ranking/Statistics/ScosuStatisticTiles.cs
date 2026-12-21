@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -14,6 +15,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Screens.Menu;
 using osuTK;
 using osuTK.Graphics;
 
@@ -124,7 +126,7 @@ namespace osu.Game.Screens.Ranking.Statistics
                     AutoSizeAxes = Axes.Both,
                     Direction = FillDirection.Horizontal,
                     Spacing = new Vector2(1, 0),
-                    Colour = colours.Green1,
+                    Colour = ScosuMenuStyle.MINT,
                     Children = new Drawable[]
                     {
                         new SpriteIcon
@@ -150,13 +152,15 @@ namespace osu.Game.Screens.Ranking.Statistics
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
                 CornerRadius = 10,
+                BorderThickness = 1,
+                BorderColour = Color4.White.Opacity(0.05f),
                 Children = new Drawable[]
                 {
                     new Box
                     {
                         RelativeSizeAxes = Axes.Both,
                         Colour = Color4.White,
-                        Alpha = 0.05f,
+                        Alpha = 0.035f,
                     },
                     new FillFlowContainer
                     {

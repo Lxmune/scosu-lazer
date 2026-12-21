@@ -11,6 +11,7 @@ using osu.Game.Online.API;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Scoring;
+using osu.Game.Screens.Menu;
 using osuTK;
 
 namespace osu.Game.Screens.Ranking
@@ -48,6 +49,8 @@ namespace osu.Game.Screens.Ranking
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            Background.Colour = ScosuMenuStyle.BUTTON_SURFACE;
 
             // Scores without a website page (offline, or not from this server) can't be shared.
             Score.BindValueChanged(_ => Enabled.Value = !string.IsNullOrEmpty(api.Endpoints.WebsiteUrl), true);

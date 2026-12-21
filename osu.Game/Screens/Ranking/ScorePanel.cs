@@ -83,10 +83,10 @@ namespace osu.Game.Screens.Ranking
         /// </summary>
         private const double content_fade_duration = 50;
 
-        private static readonly ColourInfo expanded_top_layer_colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#444"), Color4Extensions.FromHex("#333"));
-        private static readonly ColourInfo expanded_middle_layer_colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#555"), Color4Extensions.FromHex("#333"));
-        private static readonly Color4 contracted_top_layer_colour = Color4Extensions.FromHex("#353535");
-        private static readonly Color4 contracted_middle_layer_colour = Color4Extensions.FromHex("#353535");
+        private static readonly ColourInfo expanded_top_layer_colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#222227"), Color4Extensions.FromHex("#1b1b20"));
+        private static readonly ColourInfo expanded_middle_layer_colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#202025"), Color4Extensions.FromHex("#17171b"));
+        private static readonly Color4 contracted_top_layer_colour = Color4Extensions.FromHex("#1d1d22");
+        private static readonly Color4 contracted_middle_layer_colour = Color4Extensions.FromHex("#19191e");
 
         public event Action<PanelState>? StateChanged;
 
@@ -184,7 +184,7 @@ namespace osu.Game.Screens.Ranking
                                     {
                                         RelativeSizeAxes = Axes.Both,
                                         Model = Score.User,
-                                        Colour = ColourInfo.GradientVertical(Color4.White.Opacity(0.5f), Color4Extensions.FromHex("#444").Opacity(0))
+                                        Colour = ColourInfo.GradientVertical(Color4.White.Opacity(0.45f), Color4Extensions.FromHex("#1b1b20").Opacity(0))
                                     }
                                 }
                             },

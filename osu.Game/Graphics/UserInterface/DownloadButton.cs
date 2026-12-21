@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Game.Localisation;
 using osu.Game.Online;
 using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.Graphics.UserInterface
 {
@@ -42,12 +43,15 @@ namespace osu.Game.Graphics.UserInterface
             State.BindValueChanged(updateState, true);
         }
 
+        protected virtual Color4 NotDownloadedColour => colours.Gray4;
+        protected virtual Color4 LocallyAvailableColour => colours.Green;
+
         private void updateState(ValueChangedEvent<DownloadState> state)
         {
             switch (state.NewValue)
             {
                 case DownloadState.NotDownloaded:
-                    Background.FadeColour(colours.Gray4, 500, Easing.InOutExpo);
+                    Background.FadeColour(NotDownloadedColour, 500, Easing.InOutExpo);
                     Icon.MoveToX(0, 500, Easing.InOutExpo);
                     checkmark.ScaleTo(Vector2.Zero, 500, Easing.InOutExpo);
                     TooltipText = CommonStrings.Download;
@@ -66,7 +70,7 @@ namespace osu.Game.Graphics.UserInterface
                     break;
 
                 case DownloadState.LocallyAvailable:
-                    Background.FadeColour(colours.Green, 500, Easing.InOutExpo);
+                    Background.FadeColour(LocallyAvailableColour, 500, Easing.InOutExpo);
                     Icon.MoveToX(-8, 500, Easing.InOutExpo);
                     checkmark.ScaleTo(new Vector2(13), 500, Easing.InOutExpo);
                     break;

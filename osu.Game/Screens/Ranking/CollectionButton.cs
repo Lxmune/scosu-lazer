@@ -16,6 +16,7 @@ using osu.Game.Collections;
 using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Screens.Menu;
 using osu.Game.Localisation;
 using osuTK;
 using Realms;
@@ -75,7 +76,7 @@ namespace osu.Game.Screens.Ranking
 
         private void updateState()
         {
-            Background.FadeColour(isInAnyCollection.Value ? colours.Green : colours.Gray4, 500, Easing.InOutExpo);
+            Background.FadeColour(isInAnyCollection.Value ? ScosuMenuStyle.VIOLET_DEEP : ScosuMenuStyle.BUTTON_SURFACE, 500, Easing.InOutExpo);
         }
 
         public Popover GetPopover() => new CollectionPopover(beatmapInfo);

@@ -7,6 +7,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Graphics;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
 using osuTK;
 
@@ -41,9 +42,9 @@ namespace osu.Game.Screens.Ranking
         }
 
         [BackgroundDependencyLoader]
-        private void load(OsuColour colours)
+        private void load()
         {
-            background.Colour = colours.Green;
+            background.Colour = ScosuMenuStyle.VIOLET_DEEP;
 
             if (player != null)
             {

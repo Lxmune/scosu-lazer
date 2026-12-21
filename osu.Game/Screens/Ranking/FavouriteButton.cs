@@ -8,7 +8,9 @@ using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables.Cards;
 using osu.Game.Graphics;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Screens.Menu;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -151,13 +153,13 @@ namespace osu.Game.Screens.Ranking
         {
             if (current.Value.Favourited)
             {
-                Background.Colour = colours.Green;
+                Background.Colour = Color4Extensions.FromHex("#d45c7d");
                 Icon.Icon = FontAwesome.Solid.Heart;
                 TooltipText = BeatmapsetsStrings.ShowDetailsUnfavourite;
             }
             else
             {
-                Background.Colour = colours.Gray4;
+                Background.Colour = ScosuMenuStyle.BUTTON_SURFACE;
                 Icon.Icon = FontAwesome.Regular.Heart;
                 TooltipText = BeatmapsetsStrings.ShowDetailsFavourite;
             }

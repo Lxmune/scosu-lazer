@@ -12,7 +12,9 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
 using osu.Game.Online;
 using osu.Game.Scoring;
+using osu.Game.Screens.Menu;
 using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.Screens.Ranking
 {
@@ -56,7 +58,7 @@ namespace osu.Game.Screens.Ranking
             InternalChild = shakeContainer = new ShakeContainer
             {
                 RelativeSizeAxes = Axes.Both,
-                Child = button = new DownloadButton
+                Child = button = new ReplayInnerDownloadButton
                 {
                     RelativeSizeAxes = Axes.Both,
                 }
@@ -182,6 +184,12 @@ namespace osu.Game.Screens.Ranking
             Local,
             Online,
             NotAvailable,
+        }
+
+        private partial class ReplayInnerDownloadButton : DownloadButton
+        {
+            protected override Color4 NotDownloadedColour => ScosuMenuStyle.BUTTON_SURFACE;
+            protected override Color4 LocallyAvailableColour => ScosuMenuStyle.VIOLET_DEEP;
         }
     }
 }

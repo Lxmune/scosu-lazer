@@ -6,6 +6,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Scoring;
+using osu.Game.Screens.Menu;
 using osuTK;
 
 namespace osu.Game.Screens.Ranking
@@ -28,6 +29,8 @@ namespace osu.Game.Screens.Ranking
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            Background.Colour = ScosuMenuStyle.BUTTON_SURFACE;
 
             Score.BindValueChanged(score =>
             {

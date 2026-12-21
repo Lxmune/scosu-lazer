@@ -2,7 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
-using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -11,6 +11,7 @@ using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays;
+using osu.Game.Screens.Menu;
 
 namespace osu.Game.Screens.Ranking.Statistics
 {
@@ -31,6 +32,8 @@ namespace osu.Game.Screens.Ranking.Statistics
 
         private LocalisableString text;
         private OsuSpriteText spriteText = null!;
+        private Box underline = null!;
+        private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider? colourProvider)
@@ -54,18 +57,21 @@ namespace osu.Game.Screens.Ranking.Statistics
                             Text = text,
                             Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
                         },
-                        new Box
+                        underline = new Box
                         {
                             Anchor = Anchor.BottomCentre,
                             Origin = Anchor.TopCentre,
                             Margin = new MarginPadding { Top = 4 },
                             RelativeSizeAxes = Axes.X,
                             Height = 2,
-                            Colour = colourProvider?.Highlight1 ?? Color4Extensions.FromHex("#66FFCC")
+                            Colour = colourProvider?.Highlight1 ?? ScosuMenuStyle.VIOLET,
                         }
                     }
                 }
             };
+
+            if (colourProvider == null)
+                accentHue.BindValueChanged(_ => underline.Colour = ScosuMenuStyle.VIOLET, true);
         }
     }
 }

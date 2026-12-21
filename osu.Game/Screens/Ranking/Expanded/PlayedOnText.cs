@@ -4,12 +4,14 @@
 using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osuTK.Graphics;
 
 namespace osu.Game.Screens.Ranking.Expanded
 {
@@ -27,6 +29,7 @@ namespace osu.Game.Screens.Ranking.Expanded
             Anchor = Anchor.BottomCentre;
             Origin = Anchor.BottomCentre;
             Font = OsuFont.GetFont(size: 10, weight: FontWeight.SemiBold);
+            Colour = Color4.White.Opacity(0.48f);
         }
 
         [BackgroundDependencyLoader]

@@ -84,6 +84,21 @@ namespace osu.Game.Screens.Menu
         public static readonly Color4 ICE = Color4Extensions.FromHex(@"7fb6e8");
 
         /// <summary>
+        /// Soft mint for positive deltas and full combos (matches scosu-web's --color-mint).
+        /// </summary>
+        public static readonly Color4 MINT = Color4Extensions.FromHex(@"7fd48f");
+
+        /// <summary>
+        /// Soft coral for losses and combo breaks (harmonizes with dark charcoal and violet).
+        /// </summary>
+        public static readonly Color4 CORAL = Color4Extensions.FromHex(@"e56b73");
+
+        /// <summary>
+        /// Neutral dark charcoal resting surface for secondary buttons on dark bars.
+        /// </summary>
+        public static readonly Color4 BUTTON_SURFACE = Color4Extensions.FromHex(@"25252b");
+
+        /// <summary>
         /// Secondary text.
         /// </summary>
         public static readonly Color4 TEXT_DIM = Color4.White.Opacity(0.69f);

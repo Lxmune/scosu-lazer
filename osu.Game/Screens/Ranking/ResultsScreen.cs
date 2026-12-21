@@ -155,7 +155,15 @@ namespace osu.Game.Screens.Ranking
                                     new Box
                                     {
                                         RelativeSizeAxes = Axes.Both,
-                                        Colour = Color4Extensions.FromHex("#333")
+                                        Colour = Color4Extensions.FromHex("#121215").Opacity(0.96f)
+                                    },
+                                    new Box
+                                    {
+                                        Anchor = Anchor.TopLeft,
+                                        Origin = Anchor.TopLeft,
+                                        RelativeSizeAxes = Axes.X,
+                                        Height = 1,
+                                        Colour = osuTK.Graphics.Color4.White.Opacity(0.06f)
                                     },
                                     buttons = new FillFlowContainer
                                     {
@@ -405,7 +413,7 @@ namespace osu.Game.Screens.Ranking
             ApplyToBackground(b =>
             {
                 b.BlurAmount.Value = BACKGROUND_BLUR;
-                b.FadeColour(OsuColour.Gray(0.5f), 250);
+                b.FadeColour(OsuColour.Gray(0.40f), 250);
             });
 
             bottomPanel.FadeTo(1, 250);
@@ -468,7 +476,7 @@ namespace osu.Game.Screens.Ranking
                 ScorePanelList.HandleInput = false;
 
                 // Dim background.
-                ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.4f), 400, Easing.OutQuint));
+                ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.28f), 400, Easing.OutQuint));
 
                 detachedPanel = expandedPanel;
             }
@@ -492,7 +500,7 @@ namespace osu.Game.Screens.Ranking
                 ScorePanelList.HandleInput = true;
 
                 // Un-dim background.
-                ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.5f), 250, Easing.OutQuint));
+                ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.40f), 250, Easing.OutQuint));
 
                 detachedPanel = null;
             }

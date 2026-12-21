@@ -76,13 +76,13 @@ namespace osu.Game.Screens.Ranking.Contracted
                                 new Box
                                 {
                                     RelativeSizeAxes = Axes.Both,
-                                    Colour = Color4Extensions.FromHex("444")
+                                    Colour = Color4Extensions.FromHex("1c1c1f")
                                 },
                                 new CoverBackground
                                 {
                                     RelativeSizeAxes = Axes.Both,
                                     Model = score.User,
-                                    Colour = ColourInfo.GradientVertical(Color4.White.Opacity(0.5f), Color4Extensions.FromHex("#444").Opacity(0))
+                                    Colour = ColourInfo.GradientVertical(Color4.White.Opacity(0.45f), Color4Extensions.FromHex("#1c1c1f").Opacity(0))
                                 },
                                 new FillFlowContainer
                                 {

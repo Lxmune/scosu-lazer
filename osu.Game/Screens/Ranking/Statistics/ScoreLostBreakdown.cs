@@ -14,6 +14,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Scoring;
+using osu.Game.Screens.Menu;
 
 namespace osu.Game.Screens.Ranking.Statistics
 {
@@ -90,7 +91,7 @@ namespace osu.Game.Screens.Ranking.Statistics
             tiles.AddTile(new ScosuStatTile(ScosuResultsStrings.ShareOfMaximum, breakdown.Fraction.ToLocalisableString(@"0.0%"),
                 ScosuOutcomeStrings.ScoreOfMaximum(ScosuPlayOutcomeFormatter.Compact(breakdown.Score), ScosuPlayOutcomeFormatter.Compact(breakdown.MaxScore)))
             {
-                ValueColour = colours.Lime1,
+                ValueColour = ScosuMenuStyle.VIOLET,
             });
             tiles.AddTile(new ScosuStatTile(ScosuOutcomeStrings.TileMissing, LocalisableString.Interpolate($@"−{ScosuPlayOutcomeFormatter.Compact(breakdown.Missing)}"),
                 breakdown.Missing.ToLocalisableString(@"N0"))
@@ -105,7 +106,7 @@ namespace osu.Game.Screens.Ranking.Statistics
             {
                 rows.Add(new ScosuStatisticRow(ScosuResultsStrings.LostToComboBreaks, formatLoss(split.ComboLoss, split.Exact))
                 {
-                    DotColour = colours.Red1,
+                    DotColour = ScosuMenuStyle.CORAL,
                     Detail = share(split.ComboLoss).ToLocalisableString(@"0%"),
                 });
                 rows.Add(new ScosuStatisticRow(ScosuResultsStrings.LostToJudgements, split.JudgementLoss.ToLocalisableString(@"N0"))

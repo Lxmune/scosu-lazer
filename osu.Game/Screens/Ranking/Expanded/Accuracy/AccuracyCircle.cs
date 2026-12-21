@@ -148,8 +148,8 @@ namespace osu.Game.Screens.Ranking.Expanded.Accuracy
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     RelativeSizeAxes = Axes.Both,
-                    Colour = OsuColour.Gray(47),
-                    Alpha = 0.5f,
+                    Colour = Color4Extensions.FromHex("#1e1e22"),
+                    Alpha = 0.7f,
                     InnerRadius = accuracy_circle_radius + 0.01f, // Extends a little bit into the circle
                     Progress = 1,
                 },

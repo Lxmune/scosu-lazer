@@ -18,6 +18,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Scoring;
+using osu.Game.Screens.Menu;
 using osuTK;
 
 namespace osu.Game.Screens.Ranking.Statistics
@@ -69,7 +70,7 @@ namespace osu.Game.Screens.Ranking.Statistics
                 {
                     Text = ScosuOutcomeStrings.NothingBroke,
                     Font = OsuFont.GetFont(size: StatisticItem.FONT_SIZE, weight: FontWeight.Bold),
-                    Colour = colours.Lime1,
+                    Colour = ScosuMenuStyle.MINT,
                 });
                 return;
             }
@@ -203,7 +204,7 @@ namespace osu.Game.Screens.Ranking.Statistics
                             {
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
-                                Colour = withCost ? colours.Red1 : colours.GrayA,
+                                Colour = withCost ? ScosuMenuStyle.CORAL : colours.GrayA,
                             },
                             new WatchButton
                             {

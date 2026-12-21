@@ -55,7 +55,7 @@ namespace osu.Game.Screens.Ranking.Expanded.Statistics
                             new Box
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Colour = Color4Extensions.FromHex("#222")
+                                Colour = Color4Extensions.FromHex("#121215")
                             },
                             HeaderText = new OsuSpriteText
                             {

@@ -8,7 +8,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
-using osu.Game.Graphics;
+using osu.Game.Screens.Menu;
 using osuTK.Graphics;
 
 namespace osu.Game.Screens.Ranking.Statistics
@@ -36,6 +36,10 @@ namespace osu.Game.Screens.Ranking.Statistics
         /// </summary>
         public readonly bool FullWidth;
 
+        private readonly Container card;
+        private readonly Box cardBackground;
+        private readonly Box topFade;
+        private readonly Box bottomFade;
         private readonly Container content;
         private readonly Container minimumHeight;
 
@@ -52,21 +56,25 @@ namespace osu.Game.Screens.Ranking.Statistics
             Width = item.FullWidth ? 1 : 0.5f;
             FullWidth = item.FullWidth;
 
-            InternalChild = new Container
+            InternalChild = card = new Container
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
                 Masking = true,
-                CornerRadius = 20,
+                CornerRadius = 16,
                 CornerExponent = 2.5f,
+                BorderThickness = 1f,
+                BorderColour = Color4.White.Opacity(0.06f),
+                EdgeEffect = new EdgeEffectParameters
+                {
+                    Type = EdgeEffectType.Shadow,
+                    Colour = Color4.Black.Opacity(0.32f),
+                    Radius = 10,
+                },
                 Children = new[]
                 {
-                    new Box
+                    cardBackground = new Box
                     {
-                        Colour = ColourInfo.GradientVertical(
-                            OsuColour.Gray(0.25f).Opacity(0.8f),
-                            OsuColour.Gray(0.18f).Opacity(0.95f)
-                        ),
                         RelativeSizeAxes = Axes.Both,
                     },
                     // scosu: an empty space as tall as the card must be (the content takes the rest).
@@ -95,23 +103,15 @@ namespace osu.Game.Screens.Ranking.Statistics
                         RelativeSizeAxes = Axes.Both,
                         Children = new Drawable[]
                         {
-                            new Box
+                            topFade = new Box
                             {
-                                Colour = ColourInfo.GradientVertical(
-                                    OsuColour.Gray(0.25f),
-                                    OsuColour.Gray(0.25f).Opacity(0)
-                                ),
                                 RelativeSizeAxes = Axes.X,
                                 Height = 30,
                             },
-                            new Box
+                            bottomFade = new Box
                             {
                                 Anchor = Anchor.BottomLeft,
                                 Origin = Anchor.BottomLeft,
-                                Colour = ColourInfo.GradientVertical(
-                                    OsuColour.Gray(0.18f).Opacity(0),
-                                    OsuColour.Gray(0.18f)
-                                ),
                                 RelativeSizeAxes = Axes.X,
                                 Height = 20,
                             },
@@ -130,29 +130,20 @@ namespace osu.Game.Screens.Ranking.Statistics
                         },
                 }
             };
+        }
 
-            AddInternal(new Container
-            {
-                RelativeSizeAxes = Axes.Both,
-                Masking = true,
-                CornerRadius = 20,
-                CornerExponent = 2.5f,
-                EdgeEffect = new EdgeEffectParameters
-                {
-                    Radius = 2,
-                    Hollow = true,
-                    Colour = OsuColour.Gray(0.18f),
-                    Type = EdgeEffectType.Shadow,
-                },
-                Children = new[]
-                {
-                    new Box
-                    {
-                        Colour = Color4.Transparent,
-                        RelativeSizeAxes = Axes.Both,
-                    },
-                }
-            });
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            // scosu: neutral dark charcoal cards with gentle depth and a quiet hairline border.
+            Color4 top = Color4Extensions.FromHex("#1c1c20").Opacity(0.95f);
+            Color4 bottom = Color4Extensions.FromHex("#17171b").Opacity(0.98f);
+
+            cardBackground.Colour = ColourInfo.GradientVertical(top, bottom);
+            topFade.Colour = ColourInfo.GradientVertical(top, top.Opacity(0));
+            bottomFade.Colour = ColourInfo.GradientVertical(bottom.Opacity(0), bottom);
+            card.BorderColour = Color4.White.Opacity(0.06f);
         }
     }
 }

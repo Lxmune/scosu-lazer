@@ -31,6 +31,7 @@ using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
+using osu.Game.Screens.Menu;
 using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
@@ -309,24 +310,27 @@ namespace osu.Game.Screens.Ranking.Statistics
 
             var plots = new List<Plot>();
 
+            var playColour = ScosuMenuStyle.VIOLET;
+            var lossColour = ScosuMenuStyle.CORAL;
+
             var labels = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Alpha = 0,
-                Child = rightLabel(ScosuOutcomeStrings.ThisPlayScore(ScosuPlayOutcomeFormatter.Compact(playScore)), colours.Lime1, play[^1], above: !withFullCombo),
+                Child = rightLabel(ScosuOutcomeStrings.ThisPlayScore(ScosuPlayOutcomeFormatter.Compact(playScore)), playColour, play[^1], above: !withFullCombo),
             };
 
             if (withFullCombo)
             {
-                plots.Add(new PlotArea(xs, play, fullCombo, ColourInfo.GradientVertical(colours.Red1.Opacity(0.24f), colours.Red1.Opacity(0.06f))));
+                plots.Add(new PlotArea(xs, play, fullCombo, ColourInfo.GradientVertical(lossColour.Opacity(0.24f), lossColour.Opacity(0.06f))));
                 plots.Add(new PlotLine(xs, fullCombo, 1.5f, dashed: true) { Colour = colours.GrayA, Alpha = 0.8f });
                 labels.Add(rightLabel(ScosuOutcomeStrings.FullComboScore(ScosuPlayOutcomeFormatter.Compact(maximum)), colours.GrayA, fullCombo[^1], above: true));
             }
 
             // The play: a fill fading down under it, a soft glow, and the line itself.
-            plots.Add(new PlotArea(xs, new float[xs.Length], play, ColourInfo.GradientVertical(colours.Lime1.Opacity(0.3f), colours.Lime1.Opacity(0.02f))));
-            plots.Add(new PlotLine(xs, play, 8) { Colour = colours.Lime1, Alpha = 0.12f });
-            plots.Add(new PlotLine(xs, play, 2.5f) { Colour = colours.Lime1 });
+            plots.Add(new PlotArea(xs, new float[xs.Length], play, ColourInfo.GradientVertical(playColour.Opacity(0.30f), playColour.Opacity(0.02f))));
+            plots.Add(new PlotLine(xs, play, 8) { Colour = playColour, Alpha = 0.14f });
+            plots.Add(new PlotLine(xs, play, 2.5f) { Colour = playColour });
 
             // Where the play ended, glowing.
             labels.Add(new Circle
@@ -337,11 +341,11 @@ namespace osu.Game.Screens.Ranking.Statistics
                 X = xs[^1],
                 Y = -play[^1],
                 Size = new Vector2(8),
-                Colour = colours.Lime1,
+                Colour = playColour,
                 EdgeEffect = new EdgeEffectParameters
                 {
                     Type = EdgeEffectType.Glow,
-                    Colour = colours.Lime1.Opacity(0.5f),
+                    Colour = playColour.Opacity(0.55f),
                     Radius = 8,
                 },
             });
@@ -360,7 +364,7 @@ namespace osu.Game.Screens.Ranking.Statistics
                     Y = -lower,
                     Height = upper - lower,
                     Width = 2,
-                    Colour = colours.Red1,
+                    Colour = lossColour,
                 });
             }
 
@@ -447,8 +451,8 @@ namespace osu.Game.Screens.Ranking.Statistics
             float[] xs = Enumerable.Range(0, columns.Length).Select(i => (i + 0.5f) / columns.Length).ToArray();
             float[] combo = columns.Select(c => c / highest).ToArray();
 
-            var area = new PlotArea(xs, new float[xs.Length], combo, ColourInfo.GradientVertical(colours.Lime1.Opacity(0.4f), colours.Lime1.Opacity(0.06f)));
-            var line = new PlotLine(xs, combo, 2) { Colour = colours.Lime1 };
+            var area = new PlotArea(xs, new float[xs.Length], combo, ColourInfo.GradientVertical(ScosuMenuStyle.VIOLET.Opacity(0.35f), ScosuMenuStyle.VIOLET.Opacity(0.05f)));
+            var line = new PlotLine(xs, combo, 2) { Colour = ScosuMenuStyle.VIOLET };
 
             var label = new OsuSpriteText
             {

@@ -19,6 +19,7 @@ using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Extensions;
 using osu.Game.Scoring;
+using osu.Game.Screens.Menu;
 using osu.Game.Screens.Ranking.Expanded.Accuracy;
 using osuTK;
 using osuTK.Graphics;
@@ -100,7 +101,7 @@ namespace osu.Game.Screens.Ranking.Expanded
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 // As the statistic headers below.
-                                Colour = Color4Extensions.FromHex(@"222"),
+                                Colour = Color4Extensions.FromHex(@"121215"),
                             },
                             bar = new FillFlowContainer
                             {
@@ -143,7 +144,7 @@ namespace osu.Game.Screens.Ranking.Expanded
 
             float fraction(long part) => (float)System.Math.Clamp((double)part / breakdown.MaxScore, 0, 1);
 
-            var parts = new List<(float Width, Color4 Colour)> { (fraction(breakdown.Score), colours.Lime1) };
+            var parts = new List<(float Width, Color4 Colour)> { (fraction(breakdown.Score), ScosuMenuStyle.VIOLET) };
 
             legend.Add(new OsuSpriteText
             {
@@ -155,12 +156,12 @@ namespace osu.Game.Screens.Ranking.Expanded
 
             if (breakdown.Split is APIScoreBreakdown.ScoreSplit s)
             {
-                parts.Add((fraction(s.ComboLoss), colours.Red1));
+                parts.Add((fraction(s.ComboLoss), ScosuMenuStyle.CORAL));
                 // Grey, not a hue: orange is slider breaks in this panel, and judgements are the quieter loss.
                 parts.Add((fraction(s.JudgementLoss), colours.GrayA));
 
                 if (s.ComboLoss > 0)
-                    legend.Add(new LegendItem(ScosuOutcomeStrings.ScoreBarBreaks(ScosuPlayOutcomeFormatter.Compact(s.ComboLoss)), colours.Red1));
+                    legend.Add(new LegendItem(ScosuOutcomeStrings.ScoreBarBreaks(ScosuPlayOutcomeFormatter.Compact(s.ComboLoss)), ScosuMenuStyle.CORAL));
                 if (s.JudgementLoss > 0)
                     legend.Add(new LegendItem(ScosuOutcomeStrings.ScoreBarJudgements(ScosuPlayOutcomeFormatter.Compact(s.JudgementLoss)), colours.GrayA));
 
