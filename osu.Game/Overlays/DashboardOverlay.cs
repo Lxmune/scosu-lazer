@@ -6,6 +6,7 @@ using osu.Framework.Bindables;
 using osu.Game.Overlays.Dashboard;
 using osu.Game.Overlays.Dashboard.CurrentlyOnline;
 using osu.Game.Overlays.Dashboard.Friends;
+using osu.Game.Overlays.Dashboard.Now;
 using osu.Game.Overlays.Dashboard.UserSearch;
 
 namespace osu.Game.Overlays
@@ -33,6 +34,15 @@ namespace osu.Game.Overlays
         }
 
         /// <summary>
+        /// scosu: opens the dashboard on its "now" tab (what can be joined, watched or played right now).
+        /// </summary>
+        public void ShowNow()
+        {
+            Header.Current.Value = DashboardOverlayTabs.Now;
+            Show();
+        }
+
+        /// <summary>
         /// scosu: opens the dashboard on its list of everyone online.
         /// </summary>
         public void ShowCurrentlyOnline()
@@ -49,6 +59,14 @@ namespace osu.Game.Overlays
         {
             switch (tab)
             {
+                case DashboardOverlayTabs.Now:
+                    LoadDisplay(new NowDisplay
+                    {
+                        Loading = { BindTarget = loading },
+                        OverlayState = { BindTarget = State }
+                    });
+                    break;
+
                 case DashboardOverlayTabs.Friends:
                     LoadDisplay(new FriendDisplay
                     {

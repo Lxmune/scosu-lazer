@@ -27,7 +27,7 @@ namespace osu.Game.Overlays.Toolbar
 {
     /// <summary>
     /// scosu: a status dot and live player count beside the toolbar account.
-    /// Clicking it opens the online roster, or the login overlay when disconnected.
+    /// Clicking it opens the dashboard's list of everyone online, or the login overlay when disconnected.
     /// </summary>
     public partial class ToolbarServerStatus : OsuClickableContainer
     {

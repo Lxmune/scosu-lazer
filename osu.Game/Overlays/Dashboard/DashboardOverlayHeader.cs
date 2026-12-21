@@ -25,6 +25,12 @@ namespace osu.Game.Overlays.Dashboard
 
     public enum DashboardOverlayTabs
     {
+        /// <summary>
+        /// scosu: what can be joined or watched right now, beside the local user's ladder (see <see cref="Now.NowDisplay"/>).
+        /// </summary>
+        [LocalisableDescription(typeof(ScosuDashboardStrings), nameof(ScosuDashboardStrings.NowTab))]
+        Now,
+
         [LocalisableDescription(typeof(FriendsStrings), nameof(FriendsStrings.TitleCompact))]
         Friends,
 

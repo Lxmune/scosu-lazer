@@ -185,7 +185,7 @@ namespace osu.Game.Screens.Menu
                             OnQuickPlay = loadQuickPlay,
                             OnRankedPlay = loadRankedPlay,
                             OnPlaylists = () => this.Push(new Playlists()),
-                            OnDailyChallenge = openDailyChallenge,
+                            OnDailyChallenge = OpenDailyChallenge,
                             OnExit = _ => exitMenu(),
                             OnHub = () => setHub(!hubOpen),
                             OnBack = () =>
@@ -312,7 +312,7 @@ namespace osu.Game.Screens.Menu
                         // The hub: the menu's second screen, a grid of tiles that scrolls in from below (see setHub()).
                         hubPage = new MenuHubPage
                         {
-                            OnDailyChallenge = openDailyChallenge,
+                            OnDailyChallenge = OpenDailyChallenge,
                         },
                         // The bar along the bottom (today's score, the event, players and friends online, the song playing),
                         // there whenever the band is out, on both screens. In front of the hub, which scrolls in from behind it.
@@ -340,7 +340,7 @@ namespace osu.Game.Screens.Menu
                             new HubDock.Item(MenuHubStrings.Daily, OsuIcon.DailyChallenge, () =>
                             {
                                 if (hubPage.DailyChallengeRoom is Room room)
-                                    openDailyChallenge(room);
+                                    OpenDailyChallenge(room);
                             }),
                             new HubDock.Item(ButtonSystemStrings.Browse, OsuIcon.Beatmap, () => beatmapListing?.ToggleVisibility()),
                             new HubDock.Item(ButtonSystemStrings.Edit, OsuIcon.EditCircle, editBeatmap),
@@ -768,9 +768,9 @@ namespace osu.Game.Screens.Menu
         private void loadSongSelect() => this.Push(new SoloSongSelect());
 
         /// <summary>
-        /// Opens the daily challenge (from the band's button or the hub's tile), with its intro the first time.
+        /// Opens the daily challenge (from the band's button, the hub's tile or the dashboard), with its intro the first time.
         /// </summary>
-        private void openDailyChallenge(Room room)
+        public void OpenDailyChallenge(Room room)
         {
             if (sessionStatics.Get<bool>(Static.DailyChallengeIntroPlayed))
                 this.Push(new DailyChallenge(room));
