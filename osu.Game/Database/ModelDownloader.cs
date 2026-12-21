@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using Humanizer;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Logging;
 using osu.Game.Extensions;
 using osu.Game.Localisation;
@@ -122,6 +123,16 @@ namespace osu.Game.Database
                     {
                         notification.Close(false);
                         PostNotification?.Invoke(new TooManyDownloadsNotification());
+                    }
+                    else if (error is WebException notFound && notFound.Message == @"NotFound")
+                    {
+                        notification.Close(false);
+                        Logger.Log($"{importer.HumanisedModelName.Titleize()} download unavailable (404 NotFound).", LoggingTarget.Network);
+                        PostNotification?.Invoke(new SimpleNotification
+                        {
+                            Text = $"{importer.HumanisedModelName.Titleize()} is not available on the server.",
+                            Icon = FontAwesome.Solid.ExclamationTriangle,
+                        });
                     }
                     else
                         Logger.Error(error, $"{importer.HumanisedModelName.Titleize()} download failed!");
