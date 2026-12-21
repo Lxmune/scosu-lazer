@@ -88,7 +88,7 @@ namespace osu.Game.Overlays.Chat
         private ChatOverlay? chatOverlay { get; set; }
 
         [Resolved(canBeNull: true)]
-        private UserProfileOverlay? profileOverlay { get; set; }
+        private OsuGame? game { get; set; }
 
         [Resolved]
         private Bindable<Channel?>? currentChannel { get; set; }
@@ -228,7 +228,7 @@ namespace osu.Game.Overlays.Chat
 
         private void openUserProfile()
         {
-            profileOverlay?.ShowUser(user);
+            game?.ShowUser(user);
         }
 
         protected override bool OnHover(HoverEvent e)

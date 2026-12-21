@@ -372,7 +372,7 @@ namespace osu.Game.Online
                     if (parsed.BeatmapSetId is int setId)
                         game?.ShowBeatmapSet(setId);
                     else
-                        game?.OpenUrlExternally($@"{websiteUrl}{parsed.WebsitePath}");
+                        game?.ShowWebsite($@"{websiteUrl}{parsed.WebsitePath}");
 
                     return true;
                 };

@@ -47,7 +47,7 @@ namespace osu.Game.Overlays.Toolbar
         private LocalUserStatisticsProvider? statisticsProvider { get; set; }
 
         [Resolved]
-        private UserProfileOverlay? profile { get; set; }
+        private OsuGame? game { get; set; }
 
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
 
@@ -171,7 +171,7 @@ namespace osu.Game.Overlays.Toolbar
         protected override bool OnClick(ClickEvent e)
         {
             if (api.IsLoggedIn && content.Alpha > 0)
-                profile?.ShowUser(api.LocalUser.Value, leaderboard);
+                game?.ShowUser(api.LocalUser.Value, leaderboard);
 
             return base.OnClick(e);
         }

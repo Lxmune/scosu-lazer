@@ -24,6 +24,11 @@ namespace osu.Game.Graphics.Cursor
         {
         }
 
+        /// <summary>
+        /// scosu: the tooltip on screen, if any.
+        /// </summary>
+        public Drawable? ShownTooltip => CurrentTooltip is Drawable { IsPresent: true } tooltip ? tooltip : null;
+
         protected override double AppearDelay => (1 - CurrentTooltip.Alpha) * base.AppearDelay; // reduce appear delay if the tooltip is already partly visible.
 
         public partial class OsuTooltip : Tooltip

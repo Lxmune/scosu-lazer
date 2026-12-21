@@ -20,6 +20,7 @@ using osu.Framework.Allocation;
 using osu.Game.Configuration;
 using osu.Game.IO;
 using osu.Game.IPC;
+using osu.Game.Online;
 using osu.Game.Performance;
 using osu.Game.Utils;
 using Velopack.Locators;
@@ -187,7 +188,11 @@ namespace osu.Desktop
             host.Window.Title = Name;
         }
 
-        protected override BatteryInfo CreateBatteryInfo() => FrameworkEnvironment.UseSDL3 ? new SDL3BatteryInfo() : new SDL2BatteryInfo();
+        // scosu: the website in the game, on Windows (WebView2).
+        protected override IInGameBrowser? CreateInGameBrowser() =>
+            OperatingSystem.IsWindows() ? WebView2Browser.Create(Host, Storage.GetFullPath(@"webview2", true), API.Endpoints.WebsiteUrl) : null;
+
+                protected override BatteryInfo CreateBatteryInfo() => FrameworkEnvironment.UseSDL3 ? new SDL3BatteryInfo() : new SDL2BatteryInfo();
 
         protected override void Dispose(bool isDisposing)
         {

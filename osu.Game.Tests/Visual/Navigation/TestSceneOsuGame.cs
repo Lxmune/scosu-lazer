@@ -46,7 +46,6 @@ namespace osu.Game.Tests.Visual.Navigation
             typeof(ChannelManager),
             typeof(ChatOverlay),
             typeof(SettingsOverlay),
-            typeof(UserProfileOverlay),
             typeof(BeatmapSetOverlay),
             typeof(LoginOverlay),
             typeof(MusicController),

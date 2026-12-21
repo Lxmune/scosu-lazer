@@ -168,6 +168,11 @@ namespace osu.Game
 
         protected GlobalCursorDisplay GlobalCursorDisplay { get; private set; }
 
+        /// <summary>
+        /// scosu: the game's tooltips.
+        /// </summary>
+        protected OsuTooltipContainer GlobalTooltips { get; private set; }
+
         protected MusicController MusicController { get; private set; }
 
         protected IAPIProvider API { get; set; }
@@ -443,7 +448,7 @@ namespace osu.Game
                         (GlobalCursorDisplay = new GlobalCursorDisplay
                         {
                             RelativeSizeAxes = Axes.Both
-                        }).WithChild(content = new OsuTooltipContainer(GlobalCursorDisplay.MenuCursor)
+                        }).WithChild(content = GlobalTooltips = new OsuTooltipContainer(GlobalCursorDisplay.MenuCursor)
                         {
                             RelativeSizeAxes = Axes.Both
                         }),

@@ -1,0 +1,583 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using osu.Framework.Extensions;
+using osu.Framework.Graphics.Primitives;
+using osu.Framework.Logging;
+using osu.Framework.Platform;
+using osu.Game.Online;
+
+namespace osu.Desktop.Windows
+{
+    /// <summary>
+    /// scosu: the in-game browser on Windows: a WebView2 (Microsoft Edge's engine, part of Windows 10 and 11) made a child of the game's window.
+    /// WebView2 must be used from the thread of that window, which is the input thread: every call goes there.
+    /// It only goes to this server's website and osu.ppy.sh; any other link is refused.
+    /// To be quick, it's made in the background (<see cref="Preload"/>), a page of the website already shown opens another one in place
+    /// (the site's <c>scosuNavigate</c>, without loading it again), and a page being loaded only shows once it has something to show.
+    /// What the game shows over it (<see cref="SetCutouts"/>) is cut out of its window (a window region), for the game to show through.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal class WebView2Browser : IInGameBrowser
+    {
+        private readonly GameHost host;
+        private readonly string userDataFolder;
+        private readonly string websiteHost;
+
+        private const string osu_host = @"osu.ppy.sh";
+
+        private CoreWebView2Controller? controller;
+        private bool creating;
+        private bool failed;
+        private bool disposed;
+
+        private string? pendingUrl;
+        private System.Drawing.Rectangle bounds;
+        private bool visible;
+        private float scale = 1;
+        private string language = @"en";
+        private string? defaultUserAgent;
+
+        private IReadOnlyList<RectangleI> cutouts = Array.Empty<RectangleI>();
+
+        // The windows the view made in the game's (its direct children), which the cutouts are taken out of.
+        private IntPtr[] viewWindows = Array.Empty<IntPtr>();
+        private HashSet<IntPtr> windowsBefore = new HashSet<IntPtr>();
+
+        // A page is being loaded in place of the one shown: the view stays hidden until it has something to show.
+        private bool awaitingContent;
+
+        public event Action<string>? TitleChanged;
+        public event Action<string>? UrlChanged;
+        public event Action<bool>? LoadingChanged;
+        public event Action? CloseRequested;
+        public event Action<string>? OsuLinkRequested;
+        public event Action<int>? BeatmapDownloadRequested;
+        public event Action<string>? Failed;
+
+        private WebView2Browser(GameHost host, string userDataFolder, string websiteUrl)
+        {
+            this.host = host;
+            this.userDataFolder = userDataFolder;
+            websiteHost = new Uri(websiteUrl).Host;
+        }
+
+        /// <summary>
+        /// The browser, or null where WebView2 isn't installed.
+        /// </summary>
+        public static WebView2Browser? Create(GameHost host, string userDataFolder, string websiteUrl)
+        {
+            try
+            {
+                string version = CoreWebView2Environment.GetAvailableBrowserVersionString();
+
+                if (string.IsNullOrEmpty(version))
+                    return null;
+
+                Logger.Log($@"In-game browser: WebView2 {version}");
+                return new WebView2Browser(host, userDataFolder, websiteUrl);
+            }
+            catch (Exception e)
+            {
+                Logger.Log($@"In-game browser unavailable (WebView2 isn't installed?): {e.Message}");
+                return null;
+            }
+        }
+
+        public void Navigate(string url) => onWindowThread(() =>
+        {
+            if (!isAllowed(url))
+            {
+                Logger.Log($@"In-game browser: refused {url}");
+                LoadingChanged?.Invoke(false);
+                return;
+            }
+
+            pendingUrl = url;
+
+            if (controller == null)
+            {
+                ensureCreated();
+                return;
+            }
+
+            var web = controller.CoreWebView2;
+
+            if (web.Source == url)
+            {
+                LoadingChanged?.Invoke(false);
+                return;
+            }
+
+            // A page of the website opens another one in place: much quicker than loading the site again.
+            if (sameWebsitePage(web.Source, url, out string path))
+            {
+                web.ExecuteScriptAsync($@"typeof window.scosuNavigate === 'function' ? (window.scosuNavigate({JsonSerializer.Serialize(path)}), true) : false")
+                   .ContinueWith(t => onWindowThread(() =>
+                   {
+                       if (pendingUrl != url)
+                           return;
+
+                       if (!t.IsFaulted && t.GetResultSafely() == @"true")
+                           LoadingChanged?.Invoke(false);
+                       else
+                           load(url);
+                   }));
+                return;
+            }
+
+            load(url);
+        });
+
+        public void Preload(string url) => onWindowThread(() =>
+        {
+            if (controller != null || creating || !isAllowed(url))
+                return;
+
+            pendingUrl ??= url;
+            ensureCreated();
+        });
+
+        // A whole new page: hidden until it has something to show.
+        private void load(string url)
+        {
+            awaitingContent = true;
+            applyVisibility();
+            controller!.CoreWebView2.Navigate(url);
+        }
+
+        private void applyVisibility()
+        {
+            // Without its windows (not found), the cutouts can't be made: the view steps aside while there are any.
+            if (controller != null)
+                controller.IsVisible = visible && !awaitingContent && (cutouts.Count == 0 || viewWindows.Length > 0);
+        }
+
+        public void SetCutouts(IReadOnlyList<RectangleI> value) => onWindowThread(() =>
+        {
+            cutouts = value;
+
+            if (controller == null)
+                return;
+
+            applyCutouts();
+            applyVisibility();
+        });
+
+        private void applyCutouts()
+        {
+            foreach (IntPtr window in viewWindows)
+            {
+                if (cutouts.Count == 0)
+                {
+                    SetWindowRgn(window, IntPtr.Zero, true);
+                    continue;
+                }
+
+                // In the window's coordinates, which start at the view's corner.
+                IntPtr region = CreateRectRgn(0, 0, bounds.Width, bounds.Height);
+
+                foreach (var cutout in cutouts)
+                {
+                    IntPtr hole = CreateRectRgn(cutout.X - bounds.X, cutout.Y - bounds.Y, cutout.Right - bounds.X, cutout.Bottom - bounds.Y);
+                    CombineRgn(region, region, hole, rgn_diff);
+                    DeleteObject(hole);
+                }
+
+                // The window owns the region from there.
+                if (SetWindowRgn(window, region, true) == 0)
+                    DeleteObject(region);
+            }
+        }
+
+        private void findViewWindows()
+        {
+            IntPtr parent = windowHandle();
+
+            if (parent == IntPtr.Zero)
+                return;
+
+            viewWindows = childWindows(parent).Where(w => !windowsBefore.Contains(w)).ToArray();
+
+            if (viewWindows.Length == 0)
+                Logger.Log(@"In-game browser: its window wasn't found, it steps aside for tooltips");
+        }
+
+        private static IEnumerable<IntPtr> childWindows(IntPtr parent)
+        {
+            for (IntPtr child = GetWindow(parent, gw_child); child != IntPtr.Zero; child = GetWindow(child, gw_hwndnext))
+                yield return child;
+        }
+
+        public void SetBounds(RectangleI rect) => onWindowThread(() =>
+        {
+            bounds = new System.Drawing.Rectangle(rect.X, rect.Y, rect.Width, rect.Height);
+
+            if (controller == null)
+                return;
+
+            controller.Bounds = bounds;
+
+            // The cutouts are relative to the view's corner.
+            if (cutouts.Count > 0)
+                applyCutouts();
+        });
+
+        public void SetVisible(bool value) => onWindowThread(() =>
+        {
+            visible = value;
+
+            if (controller == null)
+                return;
+
+            applyVisibility();
+
+            // Give the keyboard back to the game.
+            if (!value && windowHandle() is IntPtr hwnd && hwnd != IntPtr.Zero)
+                SetFocus(hwnd);
+        });
+
+        public void SetScale(float value) => onWindowThread(() =>
+        {
+            scale = value;
+            applyZoom();
+        });
+
+        // Pages are shown two zoom steps below the game's scale (100% → 90% → 80%): the website is made for a browser, its text is bigger than the game's.
+        private const double page_zoom = 0.8;
+
+        // The page's zoom on top of Windows' display scaling, which the view applies itself.
+        private void applyZoom()
+        {
+            if (controller != null)
+                controller.ZoomFactor = Math.Clamp(scale * page_zoom / controller.RasterizationScale, 0.25, 4);
+        }
+
+        public void SetLanguage(string culture) => onWindowThread(() =>
+        {
+            if (culture == language)
+                return;
+
+            language = culture;
+
+            if (controller == null)
+                return;
+
+            applyUserAgent();
+
+            // The site picks its language when it loads.
+            if (!string.IsNullOrEmpty(controller.CoreWebView2.Source) && controller.CoreWebView2.Source != @"about:blank")
+                controller.CoreWebView2.Reload();
+        });
+
+        // The website knows it's in the game (it leaves its navigation bar out) and in which language (see scosu-web's utils/inGame.ts).
+        private void applyUserAgent()
+        {
+            var settings = controller!.CoreWebView2.Settings;
+            defaultUserAgent ??= settings.UserAgent;
+            settings.UserAgent = $@"{defaultUserAgent} scosu-lazer/1 scosu-lang/{language}";
+        }
+
+        public void GoBack() => onWindowThread(() =>
+        {
+            if (controller?.CoreWebView2.CanGoBack == true)
+                controller.CoreWebView2.GoBack();
+        });
+
+        public void GoForward() => onWindowThread(() =>
+        {
+            if (controller?.CoreWebView2.CanGoForward == true)
+                controller.CoreWebView2.GoForward();
+        });
+
+        public void Reload() => onWindowThread(() => controller?.CoreWebView2.Reload());
+
+        private void onWindowThread(Action action) => host.InputThread.Scheduler.Add(() =>
+        {
+            if (disposed || failed)
+                return;
+
+            try
+            {
+                action();
+            }
+            catch (Exception e)
+            {
+                fail(e);
+            }
+        });
+
+        private void ensureCreated()
+        {
+            if (creating || controller != null)
+                return;
+
+            IntPtr hwnd = windowHandle();
+
+            if (hwnd == IntPtr.Zero)
+            {
+                fail(new InvalidOperationException(@"The game's window handle isn't known."));
+                return;
+            }
+
+            creating = true;
+            windowsBefore = childWindows(hwnd).ToHashSet();
+
+            // Nothing it needs takes time: no SmartScreen check of each page (only two sites are allowed), no background networking of its own.
+            var options = new CoreWebView2EnvironmentOptions
+            {
+                AdditionalBrowserArguments = @"--disable-features=msSmartScreenProtection --disable-background-networking",
+                Language = language,
+            };
+
+            CoreWebView2Environment.CreateAsync(null, userDataFolder, options).ContinueWith(environment => onWindowThread(() =>
+            {
+                if (environment.Exception != null)
+                {
+                    fail(environment.Exception);
+                    return;
+                }
+
+                environment.GetResultSafely().CreateCoreWebView2ControllerAsync(hwnd).ContinueWith(created => onWindowThread(() =>
+                {
+                    creating = false;
+
+                    if (created.Exception != null)
+                    {
+                        fail(created.Exception);
+                        return;
+                    }
+
+                    setUp(created.GetResultSafely());
+                }));
+            }));
+        }
+
+        private void setUp(CoreWebView2Controller c)
+        {
+            controller = c;
+            controller.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 24, 22, 30);
+            controller.Bounds = bounds;
+            findViewWindows();
+            applyCutouts();
+            applyZoom();
+            controller.RasterizationScaleChanged += (_, _) => applyZoom();
+
+            var web = controller.CoreWebView2;
+            web.Settings.AreDevToolsEnabled = false;
+            web.Settings.IsStatusBarEnabled = false;
+            web.Settings.IsZoomControlEnabled = true;
+            applyUserAgent();
+
+            web.DocumentTitleChanged += (_, _) => TitleChanged?.Invoke(web.DocumentTitle);
+            web.SourceChanged += (_, _) => UrlChanged?.Invoke(web.Source);
+            web.ContentLoading += (_, _) => contentShown();
+            web.NavigationCompleted += (_, _) =>
+            {
+                contentShown();
+                LoadingChanged?.Invoke(false);
+            };
+
+            // This server's website and osu.ppy.sh only; osu:// links and beatmap downloads are handed back to the game.
+            web.NavigationStarting += (_, e) =>
+            {
+                if (isOsuLink(e.Uri))
+                {
+                    Logger.Log($@"In-game browser: osu link {e.Uri}");
+                    e.Cancel = true;
+                    OsuLinkRequested?.Invoke(e.Uri);
+                    return;
+                }
+
+                if (tryParseBeatmapDownload(e.Uri, out int setId))
+                {
+                    Logger.Log($@"In-game browser: beatmap download {setId} ({e.Uri})");
+                    e.Cancel = true;
+                    BeatmapDownloadRequested?.Invoke(setId);
+                    return;
+                }
+
+                if (isAllowed(e.Uri))
+                {
+                    LoadingChanged?.Invoke(true);
+                    return;
+                }
+
+                Logger.Log($@"In-game browser: refused {e.Uri}");
+                e.Cancel = true;
+            };
+
+            web.DownloadStarting += (_, e) =>
+            {
+                if (tryParseBeatmapDownload(e.DownloadOperation.Uri, out int setId))
+                {
+                    Logger.Log($@"In-game browser: intercepted download {setId} ({e.DownloadOperation.Uri})");
+                    e.Cancel = true;
+                    e.Handled = true;
+                    BeatmapDownloadRequested?.Invoke(setId);
+                }
+            };
+
+            web.NewWindowRequested += (_, e) =>
+            {
+                e.Handled = true;
+
+                if (isOsuLink(e.Uri))
+                {
+                    Logger.Log($@"In-game browser: osu link (new window) {e.Uri}");
+                    OsuLinkRequested?.Invoke(e.Uri);
+                }
+                else if (tryParseBeatmapDownload(e.Uri, out int setId))
+                {
+                    Logger.Log($@"In-game browser: beatmap download (new window) {setId} ({e.Uri})");
+                    BeatmapDownloadRequested?.Invoke(setId);
+                }
+                else if (isAllowed(e.Uri))
+                {
+                    load(e.Uri);
+                }
+            };
+
+            controller.AcceleratorKeyPressed += (_, e) =>
+            {
+                const uint escape = 0x1B;
+
+                if (e.VirtualKey == escape && e.KeyEventKind == CoreWebView2KeyEventKind.KeyDown)
+                {
+                    e.Handled = true;
+                    CloseRequested?.Invoke();
+                }
+            };
+
+            if (pendingUrl != null)
+                load(pendingUrl);
+        }
+
+        private void contentShown()
+        {
+            if (!awaitingContent)
+                return;
+
+            awaitingContent = false;
+            applyVisibility();
+        }
+
+        private static bool isOsuLink(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && string.Equals(uri.Scheme, @"osu", StringComparison.OrdinalIgnoreCase);
+
+        // Matches /api/v2/beatmapsets/{id}/download or /beatmapsets/{id}/download on this website or osu.ppy.sh,
+        // as well as direct mirror links (e.g. osu.direct/api/d/{id}).
+        private bool tryParseBeatmapDownload(string url, out int setId)
+        {
+            setId = 0;
+
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                return false;
+
+            if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+                return false;
+
+            string[] parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+            if (isWebsiteHost(uri.Host) || uri.Host == osu_host)
+            {
+                if (parts.Length == 5
+                    && parts[0] == @"api" && parts[1] == @"v2" && parts[2] == @"beatmapsets" && parts[4] == @"download"
+                    && int.TryParse(parts[3], out setId) && setId > 0)
+                    return true;
+
+                if (parts.Length == 3
+                    && parts[0] == @"beatmapsets" && parts[2] == @"download"
+                    && int.TryParse(parts[1], out setId) && setId > 0)
+                    return true;
+            }
+
+            if (uri.Host.EndsWith(@"osu.direct", StringComparison.OrdinalIgnoreCase)
+                && parts.Length == 3 && parts[0] == @"api" && parts[1] == @"d"
+                && int.TryParse(parts[2].TrimEnd('n'), out setId) && setId > 0)
+                return true;
+
+            return false;
+        }
+
+        private bool isAllowed(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            && (isWebsiteHost(uri.Host) || uri.Host == osu_host);
+
+        private bool isWebsiteHost(string host) => host == websiteHost || host.EndsWith($@".{websiteHost}", StringComparison.Ordinal);
+
+        // Both pages are the website's (the same host): the path (and query, and fragment) of the one to open.
+        private bool sameWebsitePage(string current, string next, out string path)
+        {
+            path = string.Empty;
+
+            if (!Uri.TryCreate(current, UriKind.Absolute, out var from) || !Uri.TryCreate(next, UriKind.Absolute, out var to))
+                return false;
+
+            if (from.Host != to.Host || from.Scheme != to.Scheme || !isWebsiteHost(to.Host))
+                return false;
+
+            path = to.PathAndQuery + to.Fragment;
+            return true;
+        }
+
+        // The SDL window's handle (HWND); the framework has it on a type of its own.
+        private IntPtr windowHandle()
+        {
+            object? window = host.Window;
+            return window?.GetType().GetProperty(@"WindowHandle")?.GetValue(window) is IntPtr handle ? handle : IntPtr.Zero;
+        }
+
+        private void fail(Exception e)
+        {
+            if (failed)
+                return;
+
+            failed = true;
+            creating = false;
+            Logger.Error(e, @"The in-game browser failed");
+            Failed?.Invoke(e.Message);
+        }
+
+        public void Dispose()
+        {
+            host.InputThread.Scheduler.Add(() =>
+            {
+                disposed = true;
+                controller?.Close();
+                controller = null;
+            });
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetFocus(IntPtr hWnd);
+
+        private const uint gw_hwndnext = 2;
+        private const uint gw_child = 5;
+        private const int rgn_diff = 4;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+        [DllImport("gdi32.dll")]
+        private static extern int CombineRgn(IntPtr dest, IntPtr src1, IntPtr src2, int mode);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+    }
+}

@@ -60,9 +60,6 @@ namespace osu.Game.Users
         }
 
         [Resolved]
-        private UserProfileOverlay? profileOverlay { get; set; }
-
-        [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
         [Resolved]
@@ -115,7 +112,7 @@ namespace osu.Game.Users
             base.Action = ViewProfile = () =>
             {
                 Action?.Invoke();
-                profileOverlay?.ShowUser(User);
+                game?.ShowUser(User);
             };
         }
 

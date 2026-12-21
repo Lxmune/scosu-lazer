@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -145,7 +146,6 @@ namespace osu.Game
 
         private NewsOverlay news;
 
-        private UserProfileOverlay userProfile;
 
         private LoginOverlay loginOverlay;
 
@@ -180,6 +180,8 @@ namespace osu.Game
         private OnScreenDisplay onScreenDisplay;
 
         private DialogOverlay dialogOverlay;
+
+        private WebsiteOverlay websiteOverlay;
 
         [Resolved]
         private FrameworkConfigManager frameworkConfig { get; set; }
@@ -385,6 +387,19 @@ namespace osu.Game
                 host.Window.CursorState |= CursorState.Hidden;
                 host.Window.DragDrop += onWindowDragDrop;
             }
+        }
+
+        private void useSystemCursor(bool value)
+        {
+            GlobalCursorDisplay.UseSystemCursor = value;
+
+            if (Host.Window == null)
+                return;
+
+            if (value)
+                Host.Window.CursorState &= ~CursorState.Hidden;
+            else
+                Host.Window.CursorState |= CursorState.Hidden;
         }
 
         private void onWindowDragDrop(string path)
@@ -607,10 +622,44 @@ namespace osu.Game
         public void ShowBeatmapSet(int setId) => waitForReady(() => beatmapSetOverlay, _ => beatmapSetOverlay.FetchAndShowBeatmapSet(setId));
 
         /// <summary>
-        /// Show a user's profile as an overlay.
+        /// scosu: opens a user's profile on the website (the in-game profile overlay is no longer used).
         /// </summary>
         /// <param name="user">The user to display.</param>
-        public void ShowUser(IUser user) => waitForReady(() => userProfile, _ => userProfile.ShowUser(user));
+        /// <param name="ruleset">The mode to open the profile on ("osurx" for Relax, ...), or their default mode.</param>
+        public void ShowUser(IUser user, IRulesetInfo ruleset = null)
+        {
+            if (user == null || user.OnlineID == APIUser.SYSTEM_USER_ID)
+                return;
+
+            ShowWebsite(GetProfileUrl(API.Endpoints.WebsiteUrl, user, ruleset));
+        }
+
+        /// <summary>
+        /// scosu: opens a page of the website in the game, where there's an in-game browser (<see cref="CreateInGameBrowser"/>); in the system's browser elsewhere.
+        /// </summary>
+        public void ShowWebsite(string url)
+        {
+            if (websiteOverlay?.Usable == true)
+                waitForReady(() => websiteOverlay, _ => websiteOverlay.Open(url));
+            else
+                OpenUrlExternally(url);
+        }
+
+        /// <summary>
+        /// scosu: the web view the website is shown in, on the platforms that have one.
+        /// </summary>
+        protected virtual IInGameBrowser CreateInGameBrowser() => null;
+
+        /// <summary>
+        /// The website's page for <paramref name="user"/>: <c>/users/{id}</c>, or <c>/users/{id}/{mode}</c> on a given mode.
+        /// </summary>
+        public static string GetProfileUrl(string websiteUrl, IUser user, IRulesetInfo ruleset = null)
+        {
+            string id = user.OnlineID > 1 ? user.OnlineID.ToString(CultureInfo.InvariantCulture) : Uri.EscapeDataString(user.Username);
+            string url = $@"{websiteUrl.TrimEnd('/')}/users/{id}";
+
+            return string.IsNullOrEmpty(ruleset?.ShortName) ? url : $@"{url}/{ruleset.ShortName}";
+        }
 
         /// <summary>
         /// Opens a recent play from the hub, or selects its exact difficulty and mods for a retry.
@@ -1309,9 +1358,18 @@ namespace osu.Game
             loadComponentSingleFile(new ScoreSubmissionQueue(), Add, true);
             loadComponentSingleFile(Settings = new SettingsOverlay(), leftFloatingOverlayContent.Add, true);
             loadComponentSingleFile(changelogOverlay = new ChangelogOverlay(), overlayContent.Add, true);
-            loadComponentSingleFile(userProfile = new UserProfileOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(beatmapSetOverlay = new BeatmapSetOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(wikiOverlay = new WikiOverlay(), overlayContent.Add, true);
+
+            // scosu: profiles (and other pages of the website) in the game.
+            var inGameBrowser = CreateInGameBrowser();
+            if (inGameBrowser != null)
+            {
+                loadComponentSingleFile(websiteOverlay = new WebsiteOverlay(inGameBrowser), overlayContent.Add, true);
+
+                // Started in the background once the game is up, so that profiles open quickly.
+                Scheduler.AddDelayed(() => waitForReady(() => websiteOverlay, o => o.Preload()), 4000);
+            }
             // scosu: the scosu event (shown by the main menu's card and by its page, opened from the card).
             loadComponentSingleFile(new ScosuEventProvider(), Add, true);
             // scosu: tells the player right away when the server no longer accepts plays from this build.
@@ -1364,7 +1422,7 @@ namespace osu.Game
             }
 
             // eventually informational overlays should be displayed in a stack, but for now let's only allow one to stay open at a time.
-            var informationalOverlays = new OverlayContainer[] { beatmapSetOverlay, userProfile };
+            var informationalOverlays = new OverlayContainer[] { beatmapSetOverlay };
 
             foreach (var overlay in informationalOverlays)
             {
@@ -1376,7 +1434,21 @@ namespace osu.Game
             }
 
             // ensure only one of these overlays are open at once.
-            var singleDisplayOverlays = new OverlayContainer[] { chatOverlay, news, dashboard, beatmapListing, changelogOverlay, rankingsOverlay, wikiOverlay, eventOverlay };
+            var singleDisplayOverlays = new OverlayContainer[] { chatOverlay, news, dashboard, beatmapListing, changelogOverlay, rankingsOverlay, wikiOverlay, eventOverlay, websiteOverlay }
+                                        .Where(o => o != null).ToArray();
+
+            // scosu: the in-game browser is a window over the game's: it steps aside while anything it would cover is open.
+            if (websiteOverlay != null)
+            {
+                var coveredOverlays = new OverlayContainer[] { Settings, Notifications, FirstRunOverlay, loginOverlay, nowPlayingOverlay, dialogOverlay, beatmapSetOverlay, skinEditor };
+                websiteOverlay.IsObscured = () => coveredOverlays.Any(o => o?.State.Value == Visibility.Visible);
+
+                // What it can't cover: tooltips (the toolbar's, its header's) and notifications popping up are cut out of it.
+                websiteOverlay.DrawnOver = () => Notifications.ShownToasts.Prepend(GlobalTooltips.ShownTooltip).Where(d => d != null);
+
+                // The game's cursor can't be drawn over the view: the system's one is used while it's open, in and out of it alike.
+                websiteOverlay.State.BindValueChanged(state => useSystemCursor(state.NewValue == Visibility.Visible));
+            }
 
             foreach (var overlay in singleDisplayOverlays)
             {
@@ -1766,8 +1838,8 @@ namespace osu.Game
                     return true;
 
                 case GlobalAction.ToggleProfile:
-                    if (userProfile.State.Value == Visibility.Visible)
-                        userProfile.Hide();
+                    if (websiteOverlay?.State.Value == Visibility.Visible)
+                        websiteOverlay.Hide();
                     else
                         ShowUser(API.LocalUser.Value);
                     return true;

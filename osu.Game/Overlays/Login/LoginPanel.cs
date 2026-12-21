@@ -289,7 +289,12 @@ namespace osu.Game.Overlays.Login
                 Height = 38;
                 Masking = true;
                 CornerRadius = 6;
-                Action = () => game?.OpenUrlExternally(url);
+                Action = () =>
+                {
+                    // In the game's browser, which the login overlay would cover.
+                    this.FindClosestParent<LoginOverlay>()?.Hide();
+                    game?.ShowWebsite(url);
+                };
             }
 
             [BackgroundDependencyLoader]

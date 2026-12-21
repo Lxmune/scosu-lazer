@@ -43,6 +43,12 @@ namespace osu.Game.Overlays
         public IEnumerable<Notification> AllNotifications =>
             IsLoaded ? toastTray.Notifications.Concat(sections.SelectMany(s => s.Notifications)) : Array.Empty<Notification>();
 
+        /// <summary>
+        /// scosu: the notifications popping up (toasts) on screen.
+        /// </summary>
+        public IEnumerable<Drawable> ShownToasts =>
+            IsLoaded && toastTray.IsPresent ? toastTray.Notifications.Where(n => n.IsPresent) : Array.Empty<Drawable>();
+
         private FlowContainer<NotificationSection> sections = null!;
 
         [Resolved]

@@ -23,6 +23,12 @@ namespace osu.Game.Graphics.Cursor
         /// </summary>
         internal bool ShowCursor = true;
 
+        /// <summary>
+        /// scosu: the system's cursor is shown in place of the game's (while the in-game browser, a window of its own, is open:
+        /// the game's cursor can't be drawn over it, and the system's one follows the mouse in and out of it).
+        /// </summary>
+        internal bool UseSystemCursor;
+
         CursorContainer IProvideCursor.Cursor => MenuCursor;
 
         public MenuCursorContainer MenuCursor { get; }
@@ -64,7 +70,7 @@ namespace osu.Game.Graphics.Cursor
             var lastMouseSource = inputManager.CurrentState.Mouse.LastSource;
             bool hasValidInput = lastMouseSource != null && (showDuringTouch.Value || lastMouseSource is not ISourcedFromTouch);
 
-            if (!hasValidInput || !ShowCursor)
+            if (!hasValidInput || !ShowCursor || UseSystemCursor)
             {
                 currentOverrideProvider?.Cursor?.Hide();
                 currentOverrideProvider = null;

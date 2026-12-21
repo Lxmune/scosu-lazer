@@ -66,7 +66,7 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Match
         private IAPIProvider api { get; set; } = null!;
 
         [Resolved]
-        private UserProfileOverlay? profileOverlay { get; set; }
+        private OsuGame? game { get; set; }
 
         [Resolved]
         private ChannelManager? channelManager { get; set; }
@@ -140,7 +140,7 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Match
             base.Action = viewProfile = () =>
             {
                 Action?.Invoke();
-                profileOverlay?.ShowUser(User);
+                game?.ShowUser(User);
             };
         }
 
