@@ -92,6 +92,21 @@ namespace osu.Game.Tests.Visual.Online
         }
 
         [Test]
+        public void TestDefaultRelaxLeaderboard()
+        {
+            AddStep("set up request handling", () => dummyAPI.HandleRequest = req =>
+            {
+                if (!(req is GetUserRequest getUserRequest))
+                    return false;
+
+                getUserRequest.TriggerSuccess(new APIUser { Id = 1, Username = "relax player", PlayMode = "osu", StatisticsMode = "osurx" });
+                return true;
+            });
+            AddStep("show user", () => profile.ShowUser(new APIUser { Id = 1 }));
+            AddAssert("relax leaderboard shown", () => profile.Header.User.Value?.Ruleset.ShortName, () => Is.EqualTo("osurx"));
+        }
+
+        [Test]
         public void TestEmptySectionsHidden()
         {
             AddStep("set up request handling", () =>

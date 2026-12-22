@@ -142,7 +142,7 @@ namespace osu.Game.Overlays
         {
             Debug.Assert(sections != null && sectionsContainer != null && tabs != null);
 
-            var actualRuleset = rulesets.GetLeaderboardRuleset(userRuleset?.ShortName ?? loadedUser.PlayMode).AsNonNull();
+            var actualRuleset = rulesets.GetLeaderboardRuleset(userRuleset?.ShortName ?? loadedUser.StatisticsMode ?? loadedUser.PlayMode).AsNonNull();
 
             var userProfile = new UserProfileData(loadedUser, actualRuleset);
             Header.User.Value = userProfile;

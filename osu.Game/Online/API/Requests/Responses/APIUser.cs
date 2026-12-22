@@ -223,6 +223,13 @@ namespace osu.Game.Online.API.Requests.Responses
         [JsonProperty(@"playmode")]
         public string PlayMode;
 
+        /// <summary>
+        /// scosu: the leaderboard <see cref="Statistics"/> are about ("osurx" for Relax, ...).
+        /// <see cref="PlayMode"/> only names the base ruleset.
+        /// </summary>
+        [JsonProperty(@"statistics_mode")]
+        public string StatisticsMode;
+
         [JsonProperty(@"profile_hue")]
         public int? ProfileHue;
 
