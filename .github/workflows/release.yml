@@ -42,7 +42,7 @@ jobs:
           - { rid: win-arm64, channel: win-arm64, os: windows-11-arm, exe: scosu.exe, icon: osu.Desktop/lazer.ico }
           # Velopack only takes .icns icons on macOS, so the app bundle gets its default one.
           - { rid: osx-x64, channel: osx-x64, os: macos-15-intel, exe: scosu, icon: '' }
-          - { rid: osx-arm64, channel: osx-arm64, os: macos-latest, exe: scosu, icon: '' }
+          - { rid: osx-arm64, channel: osx-arm64, os: macos-15-intel, exe: scosu, icon: '' }
           - { rid: linux-x64, channel: linux-x64, os: ubuntu-latest, exe: scosu, icon: assets/lazer.png }
           - { rid: linux-arm64, channel: linux-arm64, os: ubuntu-24.04-arm, exe: scosu, icon: assets/lazer.png }
     defaults:
