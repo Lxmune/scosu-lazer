@@ -197,7 +197,9 @@ namespace osu.Game.Screens.Menu.Hub
 
             if (weekSection != null)
             {
-                float spare = AvailableBodyHeight - Body.DrawHeight + weekSection.Margin.Top;
+                // scosu: leave room for the invites foot at the bottom of the tile.
+                float foot = status?.Invites != null ? 22 : 0;
+                float spare = AvailableBodyHeight - Body.DrawHeight + weekSection.Margin.Top - foot;
                 weekSection.Margin = new MarginPadding { Top = Math.Clamp(spare - 5, 6, 24) };
             }
         }
