@@ -908,13 +908,15 @@ namespace osu.Game.Tests.Visual.Multiplayer
 
         public override Task<MatchmakingPool[]> GetMatchmakingPoolsOfType(MatchmakingPoolType type)
         {
+            int firstId = type == MatchmakingPoolType.QuickPlay ? 0 : 5;
+
             return Task.FromResult<MatchmakingPool[]>(
             [
-                new MatchmakingPool { Id = 0, RulesetId = 0 },
-                new MatchmakingPool { Id = 1, RulesetId = 1 },
-                new MatchmakingPool { Id = 2, RulesetId = 2 },
-                new MatchmakingPool { Id = 3, RulesetId = 3, Variant = 4 },
-                new MatchmakingPool { Id = 4, RulesetId = 3, Variant = 7 },
+                new MatchmakingPool { Id = firstId, Type = type, RulesetId = 0 },
+                new MatchmakingPool { Id = firstId + 1, Type = type, RulesetId = 1 },
+                new MatchmakingPool { Id = firstId + 2, Type = type, RulesetId = 2 },
+                new MatchmakingPool { Id = firstId + 3, Type = type, RulesetId = 3, Variant = 4 },
+                new MatchmakingPool { Id = firstId + 4, Type = type, RulesetId = 3, Variant = 7 },
             ]);
         }
 

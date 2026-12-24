@@ -391,10 +391,12 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Queue
 
                 Schedule(() =>
                 {
-                    availablePools.Value = pools.Where(p => p.Type == poolType).ToList();
+                    var poolsOfType = pools.Where(p => p.Type == poolType).ToList();
+
+                    availablePools.Value = poolsOfType;
 
                     // Default to the currently queueing pool, or fallback to the user's ruleset for the initial pool selection.
-                    selectedPool.Value ??= pools.FirstOrDefault(p => p.RulesetId == ruleset.Value.OnlineID) ?? pools.FirstOrDefault();
+                    selectedPool.Value ??= poolsOfType.FirstOrDefault(p => p.RulesetId == ruleset.Value.OnlineID) ?? poolsOfType.FirstOrDefault();
                 });
             });
 
@@ -585,7 +587,7 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Queue
                                 Anchor = Anchor.TopCentre,
                                 Origin = Anchor.TopCentre,
                                 Width = 200,
-                                Enabled = { BindTarget = isConnected },
+                                IsConnected = { BindTarget = isConnected },
                                 SelectedPool = { BindTarget = selectedPool },
                                 Action = () =>
                                 {
@@ -826,12 +828,19 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Queue
         {
             public readonly IBindable<MatchmakingPool?> SelectedPool = new Bindable<MatchmakingPool?>();
 
+            // Not bound to `Enabled` directly, as writing to that would mark the whole client as disconnected.
+            public readonly IBindable<bool> IsConnected = new Bindable<bool>();
+
             protected override void LoadComplete()
             {
                 base.LoadComplete();
 
-                SelectedPool.BindValueChanged(p => Enabled.Value = p.NewValue != null, true);
+                SelectedPool.BindValueChanged(_ => updateEnabledState());
+                IsConnected.BindValueChanged(_ => Schedule(updateEnabledState));
+                updateEnabledState();
             }
+
+            private void updateEnabledState() => Enabled.Value = IsConnected.Value && SelectedPool.Value != null;
         }
 
         private partial class SelectionButton : ShearedButton, IKeyBindingHandler<GlobalAction>
