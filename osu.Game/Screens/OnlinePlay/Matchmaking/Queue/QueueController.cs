@@ -92,10 +92,11 @@ namespace osu.Game.Screens.OnlinePlay.Matchmaking.Queue
 
         private async Task populateAvailablePools()
         {
-            // Currently hardcoded to ranked play as that's what's being used and refactoring
-            // this to allow switching pool types is probably not worth the effort at the
-            // moment.
-            availablePools = await client.GetMatchmakingPoolsOfType(MatchmakingPoolType.RankedPlay).ConfigureAwait(false);
+            // Users of the list pick the type they need.
+            var quickPlay = await client.GetMatchmakingPoolsOfType(MatchmakingPoolType.QuickPlay).ConfigureAwait(false);
+            var rankedPlay = await client.GetMatchmakingPoolsOfType(MatchmakingPoolType.RankedPlay).ConfigureAwait(false);
+
+            availablePools = [..quickPlay, ..rankedPlay];
         }
 
         public async Task<IReadOnlyList<MatchmakingPool>> GetMatchmakingPools()

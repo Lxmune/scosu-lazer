@@ -210,19 +210,17 @@ namespace osu.Game.Users
                         //   - the check in `canDuelUser` below ensures that the task completes immediately,
                         //     meaning that the pools were returned from the local cache instead of being
                         //     fetched.
-                        var pools = queueController.GetMatchmakingPools().GetResultSafely();
+                        var pools = queueController.GetMatchmakingPools().GetResultSafely().Where(p => p.Type == MatchmakingPoolType.RankedPlay).ToArray();
 
-                        if (pools.Count > 0)
+                        if (pools.Length > 0)
                         {
                             items.Add(new OsuMenuItem(ContextMenuStrings.DuelPlayer)
                             {
-                                Items = pools
-                                        .Where(p => p.Type == MatchmakingPoolType.RankedPlay)
-                                        .Select(p => new OsuMenuItem(p.DisplayName, MenuItemType.Standard, () =>
-                                        {
-                                            if (canDuelUser())
-                                                queueController?.IssueDuel(p, User.Id);
-                                        })).ToArray()
+                                Items = pools.Select(p => new OsuMenuItem(p.DisplayName, MenuItemType.Standard, () =>
+                                {
+                                    if (canDuelUser())
+                                        queueController?.IssueDuel(p, User.Id);
+                                })).ToArray()
                             });
                         }
                     }

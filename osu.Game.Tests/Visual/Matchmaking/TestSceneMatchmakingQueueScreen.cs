@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Testing;
+using osu.Game.Graphics.UserInterface;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Matchmaking;
 using osu.Game.Online.Multiplayer;
@@ -79,6 +80,36 @@ namespace osu.Game.Tests.Visual.Matchmaking
             AddStep("change state to in room", () => setState(ScreenQueue.MatchmakingScreenState.InRoom));
             waitForMatchScreenLoad();
         }
+
+        [Test]
+        public void TestOnlyQuickPlayPoolsOffered()
+        {
+            AddUntilStep("wait for pools", () => queueScreen.ChildrenOfType<PoolSelector>().SingleOrDefault()?.AvailablePools.Value, () => Is.Not.Null);
+            AddAssert("quick play pools listed", () => queueScreen.ChildrenOfType<PoolSelector>().Single().AvailablePools.Value!.Select(p => p.Type).Distinct(),
+                () => Is.EqualTo(new[] { MatchmakingPoolType.QuickPlay }));
+            AddAssert("quick play pool selected", () => QueueController.SelectedPool.Value?.Type, () => Is.EqualTo(MatchmakingPoolType.QuickPlay));
+        }
+
+        [Test]
+        public void TestDeselectingPoolDoesNotAffectConnection()
+        {
+            AddStep("select pool", selectPool);
+            AddUntilStep("can queue", () => beginQueueingEnabled);
+
+            AddStep("deselect pool", () => QueueController.SelectedPool.Value = null);
+            AddUntilStep("can't queue", () => !beginQueueingEnabled);
+            AddAssert("client still connected", () => MultiplayerClient.IsConnected.Value);
+
+            AddStep("disconnect", () => MultiplayerClient.Disconnect());
+            AddStep("select pool", selectPool);
+            AddWaitStep("wait a little bit", 3);
+            AddAssert("still can't queue", () => !beginQueueingEnabled);
+            AddAssert("client still disconnected", () => !MultiplayerClient.IsConnected.Value);
+
+            void selectPool() => QueueController.SelectedPool.Value = new MatchmakingPool { Id = 0, RulesetId = 0 };
+        }
+
+        private bool beginQueueingEnabled => queueScreen.ChildrenOfType<ShearedButton>().SingleOrDefault(b => b.Text == "Begin queueing")?.Enabled.Value == true;
 
         [Test]
         public void TestDelayedRoomScreenPushDoesNotRunIfRoomIsLeftPrematurely()
