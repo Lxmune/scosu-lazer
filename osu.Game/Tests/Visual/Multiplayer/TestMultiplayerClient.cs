@@ -912,11 +912,11 @@ namespace osu.Game.Tests.Visual.Multiplayer
 
             return Task.FromResult<MatchmakingPool[]>(
             [
-                new MatchmakingPool { Id = firstId, Type = type, RulesetId = 0 },
-                new MatchmakingPool { Id = firstId + 1, Type = type, RulesetId = 1 },
-                new MatchmakingPool { Id = firstId + 2, Type = type, RulesetId = 2 },
-                new MatchmakingPool { Id = firstId + 3, Type = type, RulesetId = 3, Variant = 4 },
-                new MatchmakingPool { Id = firstId + 4, Type = type, RulesetId = 3, Variant = 7 },
+                new MatchmakingPool { Id = firstId, Type = type, RulesetId = 0, Name = "Pool 0" },
+                new MatchmakingPool { Id = firstId + 1, Type = type, RulesetId = 1, Name = "Pool 1" },
+                new MatchmakingPool { Id = firstId + 2, Type = type, RulesetId = 2, Name = "Pool 2" },
+                new MatchmakingPool { Id = firstId + 3, Type = type, RulesetId = 3, Variant = 4, Name = "Pool 3" },
+                new MatchmakingPool { Id = firstId + 4, Type = type, RulesetId = 3, Variant = 7, Name = "Pool 4" },
             ]);
         }
 

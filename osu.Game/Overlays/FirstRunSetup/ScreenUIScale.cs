@@ -27,6 +27,7 @@ using osu.Game.Screens.Footer;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Select;
 using osu.Game.Tests.Visual;
+using osu.Game.Utils;
 using osuTK;
 
 namespace osu.Game.Overlays.FirstRunSetup
@@ -150,7 +151,10 @@ namespace osu.Game.Overlays.FirstRunSetup
             }
 
             protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent) =>
-                new DependencyContainer(new DependencyIsolationContainer(base.CreateChildDependencies(parent)));
+                new DependencyContainer(new DependencyIsolationContainer(base.CreateChildDependencies(parent))
+                {
+                    BlockedTypes = [typeof(OsuGame), typeof(BackgroundScreenStack)]
+                });
 
             private ScreenFooter footer;
 
@@ -206,43 +210,6 @@ namespace osu.Game.Overlays.FirstRunSetup
                 base.LoadComplete();
 
                 footer.Show();
-            }
-        }
-
-        private class DependencyIsolationContainer : IReadOnlyDependencyContainer
-        {
-            private readonly IReadOnlyDependencyContainer parentDependencies;
-
-            private readonly Type[] isolatedTypes =
-            {
-                typeof(OsuGame),
-                typeof(BackgroundScreenStack)
-            };
-
-            public DependencyIsolationContainer(IReadOnlyDependencyContainer parentDependencies)
-            {
-                this.parentDependencies = parentDependencies;
-            }
-
-            public object Get(Type type)
-            {
-                if (isolatedTypes.Contains(type))
-                    return null;
-
-                return parentDependencies.Get(type);
-            }
-
-            public object Get(Type type, CacheInfo info)
-            {
-                if (isolatedTypes.Contains(type))
-                    return null;
-
-                return parentDependencies.Get(type, info);
-            }
-
-            public void Inject<T>(T instance) where T : class, IDependencyInjectionCandidate
-            {
-                parentDependencies.Inject(instance);
             }
         }
     }
