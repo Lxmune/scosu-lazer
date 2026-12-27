@@ -33,7 +33,6 @@ namespace osu.Game.Overlays.Profile.Sections.Recent
         [BackgroundDependencyLoader]
         private void load(LargeTextureStore textures, IAPIProvider api)
         {
-            // scosu medals' art comes from the connected server, osu!'s from osu!.
             sprite.Texture = textures.Get(ScosuMedals.GetImageUrl(slug, api.Endpoints.APIUrl));
         }
     }

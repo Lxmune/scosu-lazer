@@ -120,7 +120,6 @@ namespace osu.Game.Overlays.MedalSplash
         [BackgroundDependencyLoader]
         private void load(OsuColour colours, TextureStore textures, LargeTextureStore largeTextures, IAPIProvider api)
         {
-            // scosu medals' art comes from the connected server, osu!'s from osu!.
             medalSprite.Texture = largeTextures.Get(medal.GetImageUrl(api.Endpoints.APIUrl));
             medalGlow.Texture = textures.Get(@"MedalSplash/medal-glow");
             description.Colour = colours.BlueLight;

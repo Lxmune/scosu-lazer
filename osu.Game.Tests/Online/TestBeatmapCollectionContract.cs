@@ -344,34 +344,13 @@ namespace osu.Game.Tests.Online
         }
 
         [TestCase("scosu-ranked-score-1b")]
-        [TestCase("scosu-ranked-score-10b")]
-        [TestCase("scosu-ranked-score-100b")]
-        [TestCase("scosu-ranked-score-1t")]
-        [TestCase("scosu-ranked-score-10t")]
-        [TestCase("scosu-ranked-score-100t")]
-        public void TestScosuMedalArtFromServer(string slug)
-        {
-            Assert.That(ScosuMedals.RANKED_SCORE_SLUGS, Does.Contain(slug));
-            Assert.That(ScosuMedals.IsScosuMedal(slug), Is.True);
-            Assert.That(ScosuMedals.GetImageUrl(slug, "https://dev.scosu.net/"), Is.EqualTo($"https://dev.scosu.net/api/v2/medal-art/{slug}"));
-            Assert.That(new Medal { InternalName = slug }.GetImageUrl("https://scosu.net"), Is.EqualTo($"https://scosu.net/api/v2/medal-art/{slug}"));
-        }
-
         [TestCase("all-secret-jackpot")]
         [TestCase("osu-skill-pass-1")]
-        [TestCase("scosu-ranked-score-")]
-        public void TestOfficialMedalArtUnchanged(string slug)
+        public void TestMedalArtFromServer(string slug)
         {
-            Assert.That(ScosuMedals.IsScosuMedal(slug), Is.False);
-            Assert.That(ScosuMedals.GetImageUrl(slug, "https://scosu.net"), Is.EqualTo($"https://s.ppy.sh/images/medals-client/{slug}@2x.png"));
-            Assert.That(new Medal { InternalName = slug }.ImageUrl, Is.EqualTo($"https://s.ppy.sh/images/medals-client/{slug}@2x.png"));
-        }
-
-        [Test]
-        public void TestSixScosuMedals()
-        {
-            Assert.That(ScosuMedals.RANKED_SCORE_SLUGS, Has.Count.EqualTo(6));
-            Assert.That(ScosuMedals.RANKED_SCORE_SLUGS, Is.Unique);
+            Assert.That(ScosuMedals.GetImageUrl(slug, "https://dev.scosu.net/"), Is.EqualTo($"https://dev.scosu.net/api/v2/medal-art/{slug}"));
+            Assert.That(new Medal { InternalName = slug }.GetImageUrl("https://scosu.net"), Is.EqualTo($"https://scosu.net/api/v2/medal-art/{slug}"));
+            Assert.That(ScosuMedals.GetImageUrl(slug, null), Is.Null);
         }
 
         [Test]

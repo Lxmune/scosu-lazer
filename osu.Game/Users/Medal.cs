@@ -9,10 +9,9 @@ namespace osu.Game.Users
     {
         public string Name { get; set; }
         public string InternalName { get; set; }
-        public string ImageUrl => ScosuMedals.GetOfficialImageUrl(InternalName);
 
         /// <summary>
-        /// The URL of this medal's art, which for scosu medals the server at <paramref name="apiUrl"/> serves (see <see cref="ScosuMedals"/>).
+        /// The URL of this medal's art, which the server at <paramref name="apiUrl"/> serves (see <see cref="ScosuMedals"/>).
         /// </summary>
         public string GetImageUrl(string apiUrl) => ScosuMedals.GetImageUrl(InternalName, apiUrl);
         public string Description { get; set; }
