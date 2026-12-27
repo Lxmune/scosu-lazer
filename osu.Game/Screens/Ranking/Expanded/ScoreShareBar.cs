@@ -27,8 +27,8 @@ using osuTK.Graphics;
 namespace osu.Game.Screens.Ranking.Expanded
 {
     /// <summary>
-    /// scosu: under the score, how much of the beatmap's maximum (with the play's mods) it earned, then what combo breaks and judgements cost,
-    /// as the server splits it (see <see cref="APIScoreBreakdown"/>). Fills once the score has counted up; stays empty if the server can't tell.
+    /// scosu: under the score, how much of the beatmap's maximum (with the play's mods) it earned, then what each cause cost it,
+    /// as the server splits it (see <see cref="APIScoreBreakdown"/>). The legend has room for the biggest losses, the tooltip has them all. Fills once the score has counted up; stays empty if the server can't tell.
     /// </summary>
     public partial class ScoreShareBar : CompositeDrawable, IHasTooltip
     {
@@ -38,6 +38,11 @@ namespace osu.Game.Screens.Ranking.Expanded
         /// The legend's height, kept from the start: the panel is a fixed size, and nothing in it should move when the server answers.
         /// </summary>
         private const float legend_height = 15;
+
+        /// <summary>
+        /// How many losses the legend names, next to the share of the maximum: its one line has no room for more.
+        /// </summary>
+        private const int legend_losses = 2;
 
         public LocalisableString TooltipText { get; private set; }
 
@@ -156,17 +161,22 @@ namespace osu.Game.Screens.Ranking.Expanded
 
             if (breakdown.Split is APIScoreBreakdown.ScoreSplit s)
             {
-                parts.Add((fraction(s.ComboLoss), ScosuMenuStyle.CORAL));
-                // Grey, not a hue: orange is slider breaks in this panel, and judgements are the quieter loss.
-                parts.Add((fraction(s.JudgementLoss), colours.GrayA));
+                LocalisableString tooltip = LocalisableString.Interpolate($"{ScosuResultsStrings.ScoreMissing}: {breakdown.Missing.ToLocalisableString(@"N0")}");
 
-                if (s.ComboLoss > 0)
-                    legend.Add(new LegendItem(ScosuOutcomeStrings.ScoreBarBreaks(ScosuPlayOutcomeFormatter.Compact(s.ComboLoss)), ScosuMenuStyle.CORAL));
-                if (s.JudgementLoss > 0)
-                    legend.Add(new LegendItem(ScosuOutcomeStrings.ScoreBarJudgements(ScosuPlayOutcomeFormatter.Compact(s.JudgementLoss)), colours.GrayA));
+                for (int i = 0; i < s.Parts.Length; i++)
+                {
+                    var loss = s.Parts[i];
+                    var name = ScoreLossCauses.GetName(loss.Cause);
+                    var colour = ScoreLossCauses.GetColour(loss.Cause, colours);
 
-                TooltipText = LocalisableString.Interpolate(
-                    $"{ScosuResultsStrings.ScoreMissing}: {breakdown.Missing.ToLocalisableString(@"N0")}\n{ScosuResultsStrings.LostToComboBreaks}: {formatLoss(s.ComboLoss, s.Exact)}\n{ScosuResultsStrings.LostToJudgements}: {s.JudgementLoss.ToLocalisableString(@"N0")}");
+                    parts.Add((fraction(loss.Score), colour));
+                    tooltip = LocalisableString.Interpolate($"{tooltip}\n{name}: {ScoreLossCauses.FormatScore(loss, s.Exact)}");
+
+                    if (i < legend_losses)
+                        legend.Add(new LegendItem(ScosuOutcomeStrings.ScoreBarLoss(ScosuPlayOutcomeFormatter.Compact(loss.Score), name.ToLower()), colour));
+                }
+
+                TooltipText = tooltip;
             }
             else
             {
@@ -217,12 +227,6 @@ namespace osu.Game.Screens.Ranking.Expanded
                     legendDelay += 250;
                 }
             }
-        }
-
-        private static LocalisableString formatLoss(long loss, bool exact)
-        {
-            var text = loss.ToLocalisableString(@"N0");
-            return exact ? text : ScosuResultsStrings.Estimate(text);
         }
 
         /// <summary>

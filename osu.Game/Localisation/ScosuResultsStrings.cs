@@ -56,14 +56,59 @@ namespace osu.Game.Localisation
         public static LocalisableString ScoreMissing => new TranslatableString(getKey(@"score_missing"), @"Score missing");
 
         /// <summary>
-        /// "Lost to combo breaks"
+        /// "Combo breaks"
         /// </summary>
-        public static LocalisableString LostToComboBreaks => new TranslatableString(getKey(@"lost_to_combo_breaks"), @"Lost to combo breaks");
+        public static LocalisableString LossComboBreaks => new TranslatableString(getKey(@"loss_combo_breaks"), @"Combo breaks");
 
         /// <summary>
-        /// "Lost to judgements"
+        /// "Misses"
         /// </summary>
-        public static LocalisableString LostToJudgements => new TranslatableString(getKey(@"lost_to_judgements"), @"Lost to judgements");
+        public static LocalisableString LossMisses => new TranslatableString(getKey(@"loss_misses"), @"Misses");
+
+        /// <summary>
+        /// "Slider parts"
+        /// </summary>
+        public static LocalisableString LossSliderParts => new TranslatableString(getKey(@"loss_slider_parts"), @"Slider parts");
+
+        /// <summary>
+        /// "Missed fruits"
+        /// </summary>
+        public static LocalisableString LossFruits => new TranslatableString(getKey(@"loss_fruits"), @"Missed fruits");
+
+        /// <summary>
+        /// "Droplets"
+        /// </summary>
+        public static LocalisableString LossDroplets => new TranslatableString(getKey(@"loss_droplets"), @"Droplets");
+
+        /// <summary>
+        /// "Tiny droplets"
+        /// </summary>
+        public static LocalisableString LossTinyDroplets => new TranslatableString(getKey(@"loss_tiny_droplets"), @"Tiny droplets");
+
+        /// <summary>
+        /// "Spinner bonus"
+        /// </summary>
+        public static LocalisableString LossSpinnerBonus => new TranslatableString(getKey(@"loss_spinner_bonus"), @"Spinner bonus");
+
+        /// <summary>
+        /// "Drum roll and big note bonus"
+        /// </summary>
+        public static LocalisableString LossDrumRollBonus => new TranslatableString(getKey(@"loss_drum_roll_bonus"), @"Drum roll and big note bonus");
+
+        /// <summary>
+        /// "Bananas"
+        /// </summary>
+        public static LocalisableString LossBananas => new TranslatableString(getKey(@"loss_bananas"), @"Bananas");
+
+        /// <summary>
+        /// "Not played"
+        /// </summary>
+        public static LocalisableString LossNotPlayed => new TranslatableString(getKey(@"loss_not_played"), @"Not played");
+
+        /// <summary>
+        /// "Other"
+        /// </summary>
+        public static LocalisableString LossOther => new TranslatableString(getKey(@"loss_other"), @"Other");
 
         /// <summary>
         /// "~{0}"

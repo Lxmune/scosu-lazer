@@ -84,7 +84,18 @@ namespace osu.Game.Tests.Visual.Ranking
             Score = 750_000,
             MaxScore = 1_000_000,
             Missing = 250_000,
-            Split = new APIScoreBreakdown.ScoreSplit { ComboLoss = 100_000, JudgementLoss = 150_000, Exact = exact },
+            Split = new APIScoreBreakdown.ScoreSplit
+            {
+                Parts = new[]
+                {
+                    new APIScoreBreakdown.ScoreLoss { Cause = "combo_breaks", Score = 100_000 },
+                    new APIScoreBreakdown.ScoreLoss { Cause = "ok", Score = 90_000 },
+                    new APIScoreBreakdown.ScoreLoss { Cause = "miss", Score = 40_000 },
+                    new APIScoreBreakdown.ScoreLoss { Cause = "spinner_bonus", Score = 15_000 },
+                    new APIScoreBreakdown.ScoreLoss { Cause = "slider_parts", Score = 5_000 },
+                },
+                Exact = exact,
+            },
         };
 
         private void createDisplay(long onlineId) => AddStep("create display", () =>

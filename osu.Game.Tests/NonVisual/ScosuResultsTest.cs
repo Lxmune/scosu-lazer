@@ -1,11 +1,13 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Framework.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Screens.Ranking;
 
 namespace osu.Game.Tests.NonVisual
 {
@@ -18,12 +20,17 @@ namespace osu.Game.Tests.NonVisual
         public void TestBreakdownResponse()
         {
             var breakdown = JsonConvert.DeserializeObject<APIScoreBreakdown>(
-                @"{""score_id"":7,""score"":750000,""max_score"":1000000,""missing"":250000,""split"":{""combo_loss"":100000,""judgement_loss"":150000,""exact"":false}}")!;
+                @"{""score_id"":7,""score"":750000,""max_score"":1000000,""missing"":250000,""split"":{""combo_loss"":100000,""judgement_loss"":150000,"
+                + @"""parts"":[{""cause"":""ok"",""score"":140000},{""cause"":""combo_breaks"",""score"":100000},{""cause"":""something_new"",""score"":10000}],""exact"":false}}")!;
 
             Assert.That(breakdown.Fraction, Is.EqualTo(0.75).Within(1e-9));
             Assert.That(breakdown.Missing, Is.EqualTo(250000));
-            Assert.That(breakdown.Split!.ComboLoss + breakdown.Split.JudgementLoss, Is.EqualTo(breakdown.Missing));
+            Assert.That(breakdown.Split!.Parts.Sum(loss => loss.Score), Is.EqualTo(breakdown.Missing));
             Assert.That(breakdown.Split.Exact, Is.False);
+
+            Assert.That(breakdown.Split.Parts.Select(loss => text(ScoreLossCauses.GetName(loss.Cause))), Is.EqualTo(new[] { "100s", "Combo breaks", "Other" }));
+            // Only the combo breaks are an estimate.
+            Assert.That(breakdown.Split.Parts.Select(loss => text(ScoreLossCauses.FormatScore(loss, breakdown.Split.Exact)).StartsWith('~')), Is.EqualTo(new[] { false, true, false }));
         }
 
         [Test]

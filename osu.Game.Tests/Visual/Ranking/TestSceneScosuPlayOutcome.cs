@@ -211,7 +211,16 @@ namespace osu.Game.Tests.Visual.Ranking
                                 Score = 38_402_115,
                                 MaxScore = 52_970_440,
                                 Missing = 14_568_325,
-                                Split = new APIScoreBreakdown.ScoreSplit { ComboLoss = 12_904_300, JudgementLoss = 1_664_025, Exact = true },
+                                Split = new APIScoreBreakdown.ScoreSplit
+                                {
+                                    Parts = new[]
+                                    {
+                                        new APIScoreBreakdown.ScoreLoss { Cause = "combo_breaks", Score = 12_904_300 },
+                                        new APIScoreBreakdown.ScoreLoss { Cause = "ok", Score = 1_650_125 },
+                                        new APIScoreBreakdown.ScoreLoss { Cause = "spinner_bonus", Score = 13_900 },
+                                    },
+                                    Exact = true,
+                                },
                             });
                             return true;
 
@@ -258,7 +267,7 @@ namespace osu.Game.Tests.Visual.Ranking
             AddAssert("ranked score instead of pp", () => expandedPanel.ChildrenOfType<RankedScoreStatistic>().Count() == 1 && !expandedPanel.ChildrenOfType<PerformanceStatistic>().Any());
             AddUntilStep("ranked score counted up", () => panelTexts<RankedScoreStatistic>(), () => Does.Contain("+1,234,567"));
             AddUntilStep("score bar filled", () => expandedPanel.ChildrenOfType<ScoreShareBar>().Single().Alpha, () => Is.EqualTo(1));
-            AddAssert("score bar legend", () => panelTexts<ScoreShareBar>(), () => Is.EquivalentTo(new[] { "72.5% of max", "−12.9M breaks", "−1.66M judgements" }));
+            AddAssert("score bar legend", () => panelTexts<ScoreShareBar>(), () => Is.EquivalentTo(new[] { "72.5% of max", "−12.9M combo breaks", "−1.65M 100s" }));
             AddAssert("a mark for every break", () => expandedPanel.ChildrenOfType<ComboBreakStrip>().Single().ChildrenOfType<CompositeDrawable>()
                                                                    .Count(d => d.GetType().Name == "Mark"), () => Is.EqualTo(misses.Length));
             AddAssert("slider breaks counted", () => expandedPanel.ChildrenOfType<SliderBreakStatistic>().Count(), () => Is.EqualTo(1));

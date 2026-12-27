@@ -319,14 +319,9 @@ namespace osu.Game.Localisation
         public static LocalisableString SliderBreaksTooltip => new TranslatableString(getKey(@"slider_breaks_tooltip"), @"Slider breaks: slider ticks and repeats let go, which reset the combo.");
 
         /// <summary>
-        /// "−{0} breaks"
+        /// "−{0} {1}"
         /// </summary>
-        public static LocalisableString ScoreBarBreaks(LocalisableString score) => new TranslatableString(getKey(@"score_bar_breaks"), @"−{0} breaks", score);
-
-        /// <summary>
-        /// "−{0} judgements"
-        /// </summary>
-        public static LocalisableString ScoreBarJudgements(LocalisableString score) => new TranslatableString(getKey(@"score_bar_judgements"), @"−{0} judgements", score);
+        public static LocalisableString ScoreBarLoss(LocalisableString score, LocalisableString cause) => new TranslatableString(getKey(@"score_bar_loss"), @"−{0} {1}", score, cause);
 
         /// <summary>
         /// "−{0} missing"

@@ -20,7 +20,7 @@ namespace osu.Game.Screens.Ranking.Statistics
 {
     /// <summary>
     /// On servers that rank plays by osu!stable score (see <see cref="Online.EndpointConfiguration.RanksByStableScore"/>):
-    /// how much of the beatmap's best score a play earned, and the score it missed, split by the server into what the combo breaks and what the judgements cost.
+    /// how much of the beatmap's best score a play earned, and the score it missed, split by the server into what each cause cost, the most costly first.
     /// Stays hidden until the server answers, and if it can't.
     /// </summary>
     public partial class ScoreLostBreakdown : CompositeDrawable, IHasTooltip
@@ -104,26 +104,18 @@ namespace osu.Game.Screens.Ranking.Statistics
             // The gap can't be told apart by cause for osu! and osu!catch plays imported from osu!stable: the "missing" tile says it all then.
             if (breakdown.Split is APIScoreBreakdown.ScoreSplit split)
             {
-                rows.Add(new ScosuStatisticRow(ScosuResultsStrings.LostToComboBreaks, formatLoss(split.ComboLoss, split.Exact))
+                foreach (var loss in split.Parts)
                 {
-                    DotColour = ScosuMenuStyle.CORAL,
-                    Detail = share(split.ComboLoss).ToLocalisableString(@"0%"),
-                });
-                rows.Add(new ScosuStatisticRow(ScosuResultsStrings.LostToJudgements, split.JudgementLoss.ToLocalisableString(@"N0"))
-                {
-                    DotColour = colours.GrayA,
-                    Detail = share(split.JudgementLoss).ToLocalisableString(@"0%"),
-                });
+                    rows.Add(new ScosuStatisticRow(ScoreLossCauses.GetName(loss.Cause), ScoreLossCauses.FormatScore(loss, split.Exact))
+                    {
+                        DotColour = ScoreLossCauses.GetColour(loss.Cause, colours),
+                        Detail = share(loss.Score) < 0.01 ? @"<1%" : share(loss.Score).ToLocalisableString(@"0%"),
+                    });
+                }
             }
 
             card?.FadeIn(250, Easing.OutQuint);
             ScosuStatisticRow.Cascade(rows);
-        }
-
-        private static LocalisableString formatLoss(long loss, bool exact)
-        {
-            var text = loss.ToLocalisableString(@"N0");
-            return exact ? text : ScosuResultsStrings.Estimate(text);
         }
 
         protected override void Dispose(bool isDisposing)
