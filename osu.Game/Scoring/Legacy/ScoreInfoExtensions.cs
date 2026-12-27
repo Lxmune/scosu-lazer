@@ -17,6 +17,13 @@ namespace osu.Game.Scoring.Legacy
         public static long GetDisplayScore(this IScoreInfo scoreInfo, ScoringMode mode)
             => getDisplayScore(scoreInfo.Ruleset.OnlineID, scoreInfo.TotalScore, mode, scoreInfo.MaximumStatistics);
 
+        /// <summary>
+        /// The score to display on servers that may rank plays by osu!stable score (see <see cref="osu.Game.Online.EndpointConfiguration.RanksByStableScore"/>):
+        /// there it's the play's stable score, whatever the display mode, when it has one.
+        /// </summary>
+        public static long GetDisplayScore(this IScoreInfo scoreInfo, ScoringMode mode, bool ranksByStableScore)
+            => ranksByStableScore && scoreInfo.LegacyTotalScore is long stableScore ? stableScore : scoreInfo.GetDisplayScore(mode);
+
         // TODO: implement `IScoreInfo` on `MultiplayerScore` and remove this overload
         public static long GetDisplayScore(this MultiplayerScore multiplayerScore, ScoringMode mode)
             => getDisplayScore(multiplayerScore.RulesetId, multiplayerScore.TotalScore, mode, multiplayerScore.MaximumStatistics);

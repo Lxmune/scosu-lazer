@@ -15,6 +15,7 @@ using osu.Game.Configuration;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
 using osu.Game.Localisation.SkinComponents;
+using osu.Game.Online.API;
 using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Difficulty;
@@ -39,6 +40,9 @@ namespace osu.Game.Skinning.Components
 
         [Resolved]
         private IBindable<IScoreInfo> score { get; set; } = null!;
+
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
 
         [Resolved]
         private IBindable<PerformanceBreakdown?>? performanceBreakdown { get; set; }
@@ -183,7 +187,7 @@ namespace osu.Game.Skinning.Components
                     return score.Value.User.Username;
 
                 case ScoreAttribute.TotalScore:
-                    return score.Value.GetDisplayScore(scoringMode.Value).ToLocalisableString(@"N0");
+                    return score.Value.GetDisplayScore(scoringMode.Value, api.Endpoints.RanksByStableScore).ToLocalisableString(@"N0");
 
                 case ScoreAttribute.MaxCombo:
                     return $@"{score.Value.MaxCombo:N0}x";

@@ -19,6 +19,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
+using osu.Game.Online.API;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
 using osu.Game.Resources.Localisation.Web;
@@ -36,6 +37,9 @@ namespace osu.Game.Screens.RankingV2.Extended
     public partial class ScoreInfoPanel : CompositeDrawable
     {
         public BindableBool ShowGlobalStatistics { get; } = new BindableBool(true);
+
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
 
         private Sprite rankSprite = null!;
         private OsuSpriteText totalScoreText = null!;
@@ -407,7 +411,7 @@ namespace osu.Game.Screens.RankingV2.Extended
 
         private void updateTotalScore()
         {
-            totalScoreText.Text = score.Value.GetDisplayScore(scoringMode.Value).ToLocalisableString(@"N0");
+            totalScoreText.Text = score.Value.GetDisplayScore(scoringMode.Value, api.Endpoints.RanksByStableScore).ToLocalisableString(@"N0");
         }
     }
 }

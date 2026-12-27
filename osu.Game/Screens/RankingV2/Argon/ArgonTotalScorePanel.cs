@@ -201,7 +201,7 @@ namespace osu.Game.Screens.RankingV2.Argon
         {
             // keep the size of the total score text manageable when classic scoring mode is enabled
             // 7 digits is the assumed maximum for standardised - scale any longer score totals proportionally
-            long displayScore = score.Value.GetDisplayScore(scoringMode.Value);
+            long displayScore = score.Value.GetDisplayScore(scoringMode.Value, api.Endpoints.RanksByStableScore);
             int scoreDigits = (int)Math.Ceiling(Math.Log10(displayScore));
             totalScoreText.SetCountWithoutRolling(displayScore);
             totalScoreText.Scale = new Vector2(7f / Math.Max(7, scoreDigits));
@@ -222,7 +222,7 @@ namespace osu.Game.Screens.RankingV2.Argon
                 r.GetAllLocalScoresForUser(api.LocalUser.Value.Id)
                  .Filter($@"{nameof(ScoreInfo.BeatmapInfo)}.{nameof(BeatmapInfo.OnlineID)} == $0", newScore.Beatmap.OnlineID)
                  .AsEnumerable()
-                 .OrderByDescending(score => score.TotalScore)
+                 .OrderByDescending(score => score.GetLeaderboardTotalScore(api.Endpoints.RanksByStableScore))
                  .ThenBy(score => score.Date)
                  .FirstOrDefault());
 
@@ -263,7 +263,7 @@ namespace osu.Game.Screens.RankingV2.Argon
                               .MoveToOffset(new Vector2(50, 0), transition_duration, Easing.OutQuint);
                 totalScoreText.ResetCount();
 
-                totalScoreText.Current.Value = score.Value.GetDisplayScore(scoringMode.Value);
+                totalScoreText.Current.Value = score.Value.GetDisplayScore(scoringMode.Value, api.Endpoints.RanksByStableScore);
                 latestTransformEndTime = totalScoreText.LatestTransformEndTime;
 
                 Schedule(() => popInSample?.Play());
