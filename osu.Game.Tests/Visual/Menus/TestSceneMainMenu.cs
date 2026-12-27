@@ -12,6 +12,7 @@ using osu.Game.Database;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
+using osu.Game.Overlays.Settings.Sections.UserInterface;
 using osu.Game.Screens.Backgrounds;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Menu.Hub;
@@ -149,6 +150,53 @@ namespace osu.Game.Tests.Visual.Menus
             AddAssert("hub closed with the band", () => hub().State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddAssert("band undocked with it", () => dock().State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddAssert("bar hidden with the band", () => bar().State.Value, () => Is.EqualTo(Visibility.Hidden));
+        }
+
+        [Test]
+        public void TestElementsHiddenInSettings()
+        {
+            ButtonSystem buttons() => Game.ChildrenOfType<ButtonSystem>().Single();
+            T element<T>() where T : Drawable => Game.ChildrenOfType<T>().Single();
+
+            AddStep("disable return to top on idle", () => buttons().ReturnToTopOnIdle = false);
+            AddStep("enter menu", () => buttons().State = ButtonSystemState.TopLevel);
+            assertShown(true);
+            AddUntilStep("hint shown", () => element<HubHint>().Alpha, () => Is.EqualTo(1));
+
+            AddStep("hide everything", () => setAll(false));
+            assertShown(false);
+            AddUntilStep("hint hidden", () => element<HubHint>().Alpha, () => Is.Zero);
+            AddAssert("chat hidden", () => !element<MenuChatCard>().IsPresent || element<MenuChatCard>().DrawHeight == 0 || element<MenuChatCard>().ChildrenOfType<MenuChatCard.ResizeHandle>().All(h => !h.IsPresent));
+
+            AddStep("go to the logo and back", () =>
+            {
+                buttons().State = ButtonSystemState.Initial;
+                buttons().State = ButtonSystemState.TopLevel;
+            });
+            assertShown(false);
+
+            AddStep("open song select", () => Game.ScreenStack.Push(new SoloSongSelect()));
+            AddUntilStep("song select open", () => Game.ScreenStack.CurrentScreen is SoloSongSelect { IsLoaded: true });
+            AddStep("show everything from there", () => setAll(true));
+            assertShown(false);
+
+            AddStep("back to the menu", () => Game.ScreenStack.Exit());
+            AddUntilStep("menu back", () => Game.ScreenStack.CurrentScreen is MainMenu);
+            assertShown(true);
+
+            AddStep("go to the logo", () => buttons().State = ButtonSystemState.Initial);
+            assertShown(false);
+
+            void setAll(bool shown)
+            {
+                foreach (var setting in MenuElementsSettings.ALL)
+                    Game.LocalConfig.SetValue(setting, shown);
+            }
+
+            void assertShown(bool shown) => AddUntilStep(shown ? "all shown" : "all hidden", () => new VisibilityContainer[]
+            {
+                element<OnlineMenuBanner>(), element<EventMenuCard>(), element<WeeklyReportMenuCard>(), element<ScoreSummaryDisplay>(), element<HubBar>(),
+            }.Select(e => e.State.Value), () => Is.All.EqualTo(shown ? Visibility.Visible : Visibility.Hidden));
         }
 
         [TestCase(true)]

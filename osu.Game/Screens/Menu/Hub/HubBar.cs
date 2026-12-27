@@ -19,6 +19,7 @@ using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -93,6 +94,9 @@ namespace osu.Game.Screens.Menu.Hub
         private Line friendsLine = null!;
 
         private FillFlowContainer itemFlow = null!;
+        private FillFlowContainer nowPlaying = null!;
+
+        private readonly Bindable<bool> showNowPlaying = new Bindable<bool>(true);
 
         private Container cover = null!;
         private TruncatingSpriteText title = null!;
@@ -114,7 +118,7 @@ namespace osu.Game.Screens.Menu.Hub
         }
 
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(OsuConfigManager config)
         {
             today = new Item(todayLine = new Line(FontAwesome.Solid.Trophy));
             next = new Item(nextLine = new Line(FontAwesome.Solid.ArrowUp) { Colour = ScosuMenuStyle.VIOLET });
@@ -122,6 +126,12 @@ namespace osu.Game.Screens.Menu.Hub
             friendsItem = new Item(new BarButton(openFriends, friendsLine = new Line(FontAwesome.Solid.UserFriends)));
 
             items = new[] { today, next, eventItem, friendsItem };
+
+            config.BindWith(OsuSetting.ScosuMenuShowBarScore, today.Enabled);
+            config.BindWith(OsuSetting.ScosuMenuShowBarNextRank, next.Enabled);
+            config.BindWith(OsuSetting.ScosuMenuShowBarEvent, eventItem.Enabled);
+            config.BindWith(OsuSetting.ScosuMenuShowBarFriends, friendsItem.Enabled);
+            config.BindWith(OsuSetting.ScosuMenuShowBarNowPlaying, showNowPlaying);
 
             InternalChildren = new Drawable[]
             {
@@ -155,7 +165,7 @@ namespace osu.Game.Screens.Menu.Hub
                     Padding = new MarginPadding { Left = side_padding },
                     Children = items,
                 },
-                new FillFlowContainer
+                nowPlaying = new FillFlowContainer
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
@@ -256,6 +266,8 @@ namespace osu.Game.Screens.Menu.Hub
                 coverPlaceholder.Colour = ScosuMenuStyle.VIOLET.Opacity(0.4f);
             }, true);
 
+            showNowPlaying.BindValueChanged(show => nowPlaying.Alpha = show.NewValue ? 1 : 0, true);
+
             Scheduler.AddDelayed(updateEvent, 1000, true);
         }
 
@@ -275,7 +287,7 @@ namespace osu.Game.Screens.Menu.Hub
         /// </summary>
         private void layoutItems()
         {
-            float available = DrawWidth - side_padding - now_playing_width - item_spacing;
+            float available = DrawWidth - side_padding - (showNowPlaying.Value ? now_playing_width : 0) - item_spacing;
 
             foreach (var item in items)
                 item.Squeezed = false;
@@ -283,7 +295,7 @@ namespace osu.Game.Screens.Menu.Hub
             // Least important first. The rank to pass outlasts the friends count: it is what the bar is mostly for.
             var droppable = new[] { friendsItem, next, today, eventItem };
 
-            float total() => items.Where(i => i.Wanted && !i.Squeezed).Sum(i => i.NaturalWidth + item_spacing);
+            float total() => items.Where(i => i.Present).Sum(i => i.NaturalWidth + item_spacing);
 
             foreach (var item in droppable)
             {
@@ -524,11 +536,16 @@ namespace osu.Game.Screens.Menu.Hub
             public bool Wanted;
 
             /// <summary>
+            /// Whether the user wants it (see the settings).
+            /// </summary>
+            public readonly Bindable<bool> Enabled = new Bindable<bool>(true);
+
+            /// <summary>
             /// Whether the bar is too narrow for it right now.
             /// </summary>
             public bool Squeezed;
 
-            public bool Present => Wanted && !Squeezed;
+            public bool Present => Wanted && Enabled.Value && !Squeezed;
 
             /// <summary>
             /// Its width when it was last shown, to know whether it would fit again (0 once its content changed: unknown).

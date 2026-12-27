@@ -25,6 +25,9 @@ namespace osu.Game.Overlays.Settings.Sections
             {
                 new GeneralSettings(),
                 new MainMenuSettings(),
+                new MenuElementsSettings(),
+                new MenuBarSettings(),
+                new MenuHubSettings(),
                 new MenuChatSettings(),
                 new SongSelectSettings()
             };

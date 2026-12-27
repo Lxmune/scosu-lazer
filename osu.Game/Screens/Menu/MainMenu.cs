@@ -12,6 +12,7 @@ using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
@@ -142,6 +143,15 @@ namespace osu.Game.Screens.Menu
         private MenuChatCard chatCard;
         private HubBar hubBar;
 
+        // scosu: what the user wants on the menu (see MenuElementsSettings). The chat, the tips, the bar's pieces and the hub's tiles follow their own settings.
+        private Bindable<bool> showScoreSummary;
+        private Bindable<bool> showEvent;
+        private Bindable<bool> showWeeklyReport;
+        private Bindable<bool> showBriefing;
+        private Bindable<bool> showBanner;
+        private Bindable<bool> showHubHint;
+        private Bindable<bool> showBar;
+
         private Sample reappearSampleSwoosh;
 
         [Resolved(canBeNull: true)]
@@ -158,6 +168,14 @@ namespace osu.Game.Screens.Menu
         {
             loginDisplayed = statics.GetBindable<bool>(Static.LoginOverlayDisplayed);
             showMobileDisclaimer = config.GetBindable<bool>(OsuSetting.ShowMobileDisclaimer);
+
+            showScoreSummary = config.GetBindable<bool>(OsuSetting.ScosuMenuShowScoreSummary);
+            showEvent = config.GetBindable<bool>(OsuSetting.ScosuMenuShowEvent);
+            showWeeklyReport = config.GetBindable<bool>(OsuSetting.ScosuMenuShowWeeklyReport);
+            showBriefing = config.GetBindable<bool>(OsuSetting.ScosuMenuShowBriefing);
+            showBanner = config.GetBindable<bool>(OsuSetting.ScosuMenuShowBanner);
+            showHubHint = config.GetBindable<bool>(OsuSetting.ScosuMenuShowHubHint);
+            showBar = config.GetBindable<bool>(OsuSetting.ScosuMenuShowBar);
 
             AddRangeInternal(new[]
             {
@@ -213,8 +231,7 @@ namespace osu.Game.Screens.Menu
                     Anchor = Anchor.BottomCentre,
                     Origin = Anchor.BottomCentre,
                     Spacing = new Vector2(5),
-                    // Above the bar and the hub's hint.
-                    Margin = new MarginPadding { Bottom = HubBar.HEIGHT + HubHint.HEIGHT + 20 },
+                    // Its margins, and those of everything else above the bar, are set in placeAboveBar().
                     Children = new Drawable[]
                     {
                         menuTipDisplay = new MenuTipDisplay
@@ -264,8 +281,6 @@ namespace osu.Game.Screens.Menu
                             RelativePositionAxes = Axes.Y,
                             Anchor = Anchor.BottomLeft,
                             Origin = Anchor.BottomLeft,
-                            // Above the bar.
-                            Margin = new MarginPadding { Bottom = HubBar.HEIGHT + 10 },
                             Child = eventMenuCard = new EventMenuCard
                             {
                                 Anchor = Anchor.BottomLeft,
@@ -273,18 +288,21 @@ namespace osu.Game.Screens.Menu
                             },
                         },
                         // scosu: #general bottom right, above the bar.
-                        bottomRightDisplays = new FillFlowContainer
+                        new PopoverContainer
                         {
-                            AutoSizeAxes = Axes.Both,
-                            Direction = FillDirection.Vertical,
-                            RelativePositionAxes = Axes.Y,
-                            Anchor = Anchor.BottomRight,
-                            Origin = Anchor.BottomRight,
-                            Margin = new MarginPadding { Bottom = HubBar.HEIGHT + 10 },
-                            Child = chatCard = new MenuChatCard
+                            RelativeSizeAxes = Axes.Both,
+                            Child = bottomRightDisplays = new FillFlowContainer
                             {
+                                AutoSizeAxes = Axes.Both,
+                                Direction = FillDirection.Vertical,
+                                RelativePositionAxes = Axes.Y,
                                 Anchor = Anchor.BottomRight,
                                 Origin = Anchor.BottomRight,
+                                Child = chatCard = new MenuChatCard
+                                {
+                                    Anchor = Anchor.BottomRight,
+                                    Origin = Anchor.BottomRight,
+                                },
                             },
                         },
                         rightDisplays = new FillFlowContainer
@@ -328,7 +346,6 @@ namespace osu.Game.Screens.Menu
                             Anchor = Anchor.BottomCentre,
                             Origin = Anchor.BottomCentre,
                             RelativePositionAxes = Axes.Y,
-                            Margin = new MarginPadding { Bottom = HubBar.HEIGHT + 4 },
                             Alpha = 0,
                             Action = () => setHub(true),
                             Scrolled = onHubScroll,
@@ -364,32 +381,8 @@ namespace osu.Game.Screens.Menu
                 if (!bandIsOut)
                     setHub(false);
                 updateHint();
-
-                switch (state)
-                {
-                    case ButtonSystemState.Initial:
-                    case ButtonSystemState.Exit:
-                        updateBackgroundDim();
-                        onlineMenuBanner.State.Value = Visibility.Hidden;
-                        eventMenuCard.Hide();
-                        weeklyReportCard.Hide();
-                        briefingCard.Hide();
-                        chatCard.Hide();
-                        scoreSummaryDisplay.Hide();
-                        hubBar.Hide();
-                        break;
-
-                    default:
-                        updateBackgroundDim();
-                        onlineMenuBanner.State.Value = Visibility.Visible;
-                        eventMenuCard.Show();
-                        weeklyReportCard.Show();
-                        briefingCard.Show();
-                        chatCard.Show();
-                        scoreSummaryDisplay.Show();
-                        hubBar.Show();
-                        break;
-                }
+                updateBackgroundDim();
+                updateElements();
             };
 
             Buttons.OnSettings = () => settings?.ToggleVisibility();
@@ -405,6 +398,55 @@ namespace osu.Game.Screens.Menu
 
 
             eventMenuCard.MenuPosition.BindValueChanged(position => placeEventCard(position.NewValue), true);
+
+            foreach (var setting in new[] { showScoreSummary, showEvent, showWeeklyReport, showBriefing, showBanner })
+                setting.BindValueChanged(_ => settingChanged());
+
+            showHubHint.BindValueChanged(_ => updateHint());
+            showBar.BindValueChanged(_ =>
+            {
+                placeAboveBar();
+                settingChanged();
+            });
+            placeAboveBar();
+
+            // Behind another screen, everything waits for the menu to come back (see OnResuming).
+            void settingChanged()
+            {
+                if (this.IsCurrentScreen())
+                    updateElements();
+            }
+        }
+
+        /// <summary>
+        /// Shows what the user wants on the menu while it is out (not on the logo, nor leaving the game).
+        /// </summary>
+        private void updateElements()
+        {
+            bool menuOut = Buttons.State is not (ButtonSystemState.Initial or ButtonSystemState.Exit);
+
+            show(onlineMenuBanner, showBanner.Value);
+            show(eventMenuCard, showEvent.Value);
+            show(weeklyReportCard, showWeeklyReport.Value);
+            show(briefingCard, showBriefing.Value);
+            show(chatCard, true);
+            show(scoreSummaryDisplay, showScoreSummary.Value);
+            show(hubBar, showBar.Value);
+
+            void show(VisibilityContainer element, bool wanted) => element.State.Value = menuOut && wanted ? Visibility.Visible : Visibility.Hidden;
+        }
+
+        /// <summary>
+        /// Keeps what sits along the bottom above the bar, or closer to the screen's edge without it.
+        /// </summary>
+        private void placeAboveBar()
+        {
+            float bar = showBar.Value ? HubBar.HEIGHT : 0;
+
+            bottomElementsFlow.Margin = new MarginPadding { Bottom = bar + HubHint.HEIGHT + 20 };
+            bottomLeftDisplays.Margin = bottomRightDisplays.Margin = new MarginPadding { Bottom = bar + 10 };
+            hubHint.Margin = new MarginPadding { Bottom = bar + 4 };
+            hubPage.BottomInset = bar;
         }
 
         /// <summary>
@@ -456,7 +498,7 @@ namespace osu.Game.Screens.Menu
         /// </summary>
         private void updateHint()
         {
-            bool shown = bandIsOut && !hubOpen;
+            bool shown = bandIsOut && !hubOpen && showHubHint.Value;
 
             hubHint.FadeTo(shown ? 1 : 0, shown ? 400 : 200, Easing.OutQuint);
             hubHint.Enabled.Value = shown;
@@ -673,12 +715,9 @@ namespace osu.Game.Screens.Menu
 
             // After a play, the score gained (and the event's standing) has likely changed.
             eventMenuCard.Refresh();
-            eventMenuCard.Show();
             weeklyReportCard.Refresh();
-            weeklyReportCard.Show();
             scoreSummaryDisplay.Refresh();
-            scoreSummaryDisplay.Show();
-            hubBar.Show();
+            updateElements();
 
             samplePlaybackDisabled.Value = false;
         }

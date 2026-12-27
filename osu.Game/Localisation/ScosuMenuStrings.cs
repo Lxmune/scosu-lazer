@@ -132,11 +132,6 @@ namespace osu.Game.Localisation
         public static LocalisableString MenuChatHeader => new TranslatableString(getKey(@"menu_chat_header"), @"Main menu chat");
 
         /// <summary>
-        /// "Show chat on main menu"
-        /// </summary>
-        public static LocalisableString MenuChatVisible => new TranslatableString(getKey(@"menu_chat_visible"), @"Show chat on main menu");
-
-        /// <summary>
         /// "Channel tabs"
         /// </summary>
         public static LocalisableString MenuChatChannelBar => new TranslatableString(getKey(@"menu_chat_channel_bar"), @"Channel tabs");
@@ -215,6 +210,166 @@ namespace osu.Game.Localisation
         /// "Size presets"
         /// </summary>
         public static LocalisableString MenuChatPresets => new TranslatableString(getKey(@"menu_chat_presets"), @"Size presets");
+
+        /// <summary>
+        /// "Today's score"
+        /// </summary>
+        public static LocalisableString MenuShowScoreSummary => new TranslatableString(getKey(@"menu_show_score_summary"), @"Today's score");
+
+        /// <summary>
+        /// "Event"
+        /// </summary>
+        public static LocalisableString MenuShowEvent => new TranslatableString(getKey(@"menu_show_event"), @"Event");
+
+        /// <summary>
+        /// "Weekly report"
+        /// </summary>
+        public static LocalisableString MenuShowWeeklyReport => new TranslatableString(getKey(@"menu_show_weekly_report"), @"Weekly report");
+
+        /// <summary>
+        /// "Since last time"
+        /// </summary>
+        public static LocalisableString MenuShowBriefing => new TranslatableString(getKey(@"menu_show_briefing"), @"Since last time");
+
+        /// <summary>
+        /// "Banner"
+        /// </summary>
+        public static LocalisableString MenuShowBanner => new TranslatableString(getKey(@"menu_show_banner"), @"Banner");
+
+        /// <summary>
+        /// "Players online above the bar"
+        /// </summary>
+        public static LocalisableString MenuShowHubHint => new TranslatableString(getKey(@"menu_show_hub_hint"), @"Players online above the bar");
+
+        /// <summary>
+        /// "Today's score"
+        /// </summary>
+        public static LocalisableString MenuShowBarScore => new TranslatableString(getKey(@"menu_show_bar_score"), @"Today's score");
+
+        /// <summary>
+        /// "Next player to pass"
+        /// </summary>
+        public static LocalisableString MenuShowBarNextRank => new TranslatableString(getKey(@"menu_show_bar_next_rank"), @"Next player to pass");
+
+        /// <summary>
+        /// "Event"
+        /// </summary>
+        public static LocalisableString MenuShowBarEvent => new TranslatableString(getKey(@"menu_show_bar_event"), @"Event");
+
+        /// <summary>
+        /// "Friends online"
+        /// </summary>
+        public static LocalisableString MenuShowBarFriends => new TranslatableString(getKey(@"menu_show_bar_friends"), @"Friends online");
+
+        /// <summary>
+        /// "Song playing"
+        /// </summary>
+        public static LocalisableString MenuShowBarNowPlaying => new TranslatableString(getKey(@"menu_show_bar_now_playing"), @"Song playing");
+
+        /// <summary>
+        /// "Friends"
+        /// </summary>
+        public static LocalisableString HubShowFriends => new TranslatableString(getKey(@"hub_show_friends"), @"Friends");
+
+        /// <summary>
+        /// "Ranked score"
+        /// </summary>
+        public static LocalisableString HubShowScore => new TranslatableString(getKey(@"hub_show_score"), @"Ranked score");
+
+        /// <summary>
+        /// "Event"
+        /// </summary>
+        public static LocalisableString HubShowEvent => new TranslatableString(getKey(@"hub_show_event"), @"Event");
+
+        /// <summary>
+        /// "Players online"
+        /// </summary>
+        public static LocalisableString HubShowOnline => new TranslatableString(getKey(@"hub_show_online"), @"Players online");
+
+        /// <summary>
+        /// "Your progress"
+        /// </summary>
+        public static LocalisableString HubShowProgress => new TranslatableString(getKey(@"hub_show_progress"), @"Your progress");
+
+        /// <summary>
+        /// "Weekly report"
+        /// </summary>
+        public static LocalisableString HubShowReport => new TranslatableString(getKey(@"hub_show_report"), @"Weekly report");
+
+        /// <summary>
+        /// "Smart picks"
+        /// </summary>
+        public static LocalisableString HubShowSmartPicks => new TranslatableString(getKey(@"hub_show_smart_picks"), @"Smart picks");
+
+        /// <summary>
+        /// "Daily challenge"
+        /// </summary>
+        public static LocalisableString HubShowDailyChallenge => new TranslatableString(getKey(@"hub_show_daily_challenge"), @"Daily challenge");
+
+        /// <summary>
+        /// "Daily tasks"
+        /// </summary>
+        public static LocalisableString HubShowTasks => new TranslatableString(getKey(@"hub_show_tasks"), @"Daily tasks");
+
+        /// <summary>
+        /// "Supporter hearts"
+        /// </summary>
+        public static LocalisableString HubShowSupporter => new TranslatableString(getKey(@"hub_show_supporter"), @"Supporter hearts");
+
+        /// <summary>
+        /// "News"
+        /// </summary>
+        public static LocalisableString HubShowNews => new TranslatableString(getKey(@"hub_show_news"), @"News");
+
+        /// <summary>
+        /// "Best play"
+        /// </summary>
+        public static LocalisableString HubShowBestPlay => new TranslatableString(getKey(@"hub_show_best_play"), @"Best play");
+
+        /// <summary>
+        /// "Medals"
+        /// </summary>
+        public static LocalisableString HubShowMedals => new TranslatableString(getKey(@"hub_show_medals"), @"Medals");
+
+        /// <summary>
+        /// "Show the bottom bar"
+        /// </summary>
+        public static LocalisableString MenuShowBar => new TranslatableString(getKey(@"menu_show_bar"), @"Show the bottom bar");
+
+        /// <summary>
+        /// "Main menu: what to show"
+        /// </summary>
+        public static LocalisableString MenuElementsHeader => new TranslatableString(getKey(@"menu_elements_header"), @"Main menu: what to show");
+
+        /// <summary>
+        /// "Main menu: bottom bar"
+        /// </summary>
+        public static LocalisableString MenuBarHeader => new TranslatableString(getKey(@"menu_bar_header"), @"Main menu: bottom bar");
+
+        /// <summary>
+        /// "Main menu: hub"
+        /// </summary>
+        public static LocalisableString MenuHubHeader => new TranslatableString(getKey(@"menu_hub_header"), @"Main menu: hub");
+
+        /// <summary>
+        /// "Chat"
+        /// </summary>
+        public static LocalisableString MenuShowChat => new TranslatableString(getKey(@"menu_show_chat"), @"Chat");
+
+        /// <summary>
+        /// "Show everything"
+        /// </summary>
+        public static LocalisableString MenuShowEverything => new TranslatableString(getKey(@"menu_show_everything"), @"Show everything");
+
+        /// <summary>
+        /// "Hide everything"
+        /// </summary>
+        public static LocalisableString MenuHideEverything => new TranslatableString(getKey(@"menu_hide_everything"), @"Hide everything");
+
+        /// <summary>
+        /// "Nothing to show here. Choose what the hub shows in the settings, under User interface."
+        /// </summary>
+        public static LocalisableString HubNothingShown => new TranslatableString(getKey(@"hub_nothing_shown"), @"Nothing to show here. Choose what the hub shows in the settings, under User interface.");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -25,6 +24,7 @@ using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.Chat;
 using osu.Game.Overlays;
+using osu.Game.Screens.Menu.Hub;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
@@ -34,7 +34,7 @@ namespace osu.Game.Screens.Menu
     /// <summary>
     /// scosu: customizable live chat card on the bottom-right of the main menu.
     /// Supports switching between joined channels (with unread counts), compact inline or column layout,
-    /// live timestamps, optional ScosuBot quick commands, inline customization, collapse/expand, and corner resizing.
+    /// live timestamps, optional ScosuBot quick commands, inline customization, collapse/expand, and resizing by its corner and its top and left edges.
     /// Typing needs a click in the box first, and Esc or sending a message gives the keyboard back to the menu.
     /// </summary>
     public partial class MenuChatCard : CornerCard
@@ -45,9 +45,14 @@ namespace osu.Game.Screens.Menu
         public const string CHANNEL_NAME = @"#general";
 
         public const float MIN_WIDTH = 280;
-        public const float MAX_WIDTH = 560;
+        public const float MAX_WIDTH = 900;
         public const float MIN_HEIGHT = 140;
-        public const float MAX_HEIGHT = 460;
+        public const float MAX_HEIGHT = 800;
+
+        /// <summary>
+        /// The room to leave for the cards at the top of the menu (such as the weekly report).
+        /// </summary>
+        private const float top_cards_height = 110;
 
         private const float header_height = 30;
         private const float channel_bar_height = 26;
@@ -70,6 +75,7 @@ namespace osu.Game.Screens.Menu
             (@"Default", 360, 240),
             (@"Tall", 380, 360),
             (@"Wide", 480, 280),
+            (@"Large", 640, 480),
         };
 
         [Resolved]
@@ -84,19 +90,21 @@ namespace osu.Game.Screens.Menu
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
 
+        private readonly IBindable<APIState> apiState = new Bindable<APIState>();
         private readonly IBindableList<Channel> joinedChannels = new BindableList<Channel>();
         private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
         private readonly Bindable<bool> cardVisible = new Bindable<bool>(true);
         private readonly Bindable<bool> collapsed = new Bindable<bool>(false);
-        private readonly BindableFloat cardWidth = new BindableFloat(360) { MinValue = MIN_WIDTH, MaxValue = MAX_WIDTH, Precision = 10f };
-        private readonly BindableFloat cardHeight = new BindableFloat(240) { MinValue = MIN_HEIGHT, MaxValue = MAX_HEIGHT, Precision = 10f };
+        private readonly BindableFloat cardWidth = new BindableFloat(360) { MinValue = MIN_WIDTH, MaxValue = MAX_WIDTH, Precision = 1f };
+        private readonly BindableFloat cardHeight = new BindableFloat(240) { MinValue = MIN_HEIGHT, MaxValue = MAX_HEIGHT, Precision = 1f };
         private readonly BindableFloat backgroundOpacity = new BindableFloat(0.82f) { MinValue = 0.35f, MaxValue = 1f, Precision = 0.01f };
         private readonly BindableFloat fontSize = new BindableFloat(12.5f) { MinValue = 10.5f, MaxValue = 16f, Precision = 0.5f };
         private readonly Bindable<bool> showTimestamps = new Bindable<bool>(false);
         private readonly Bindable<bool> compactLayout = new Bindable<bool>(true);
         private readonly Bindable<bool> showChannelBar = new Bindable<bool>(true);
         private readonly Bindable<bool> showQuickCommands = new Bindable<bool>(false);
+        private readonly Bindable<string> hiddenChannels = new Bindable<string>();
         private readonly Bindable<string> pinnedChannelName = new Bindable<string>(CHANNEL_NAME);
         private readonly Bindable<bool> prefer24HourTime = new Bindable<bool>(true);
 
@@ -120,6 +128,7 @@ namespace osu.Game.Screens.Menu
         private IconButton openChatButton = null!;
         private Container bodyContainer = null!;
         private Container channelBarContainer = null!;
+        private OsuScrollContainer tabScroll = null!;
         private FillFlowContainer<ChannelTab> channelTabFlow = null!;
         private MenuMessageFeed messageFeed = null!;
         private Container quickBarContainer = null!;
@@ -134,7 +143,13 @@ namespace osu.Game.Screens.Menu
         private RoundedSliderBar<float> fontSizeSlider = null!;
         private readonly List<ToggleChip> toggleChips = new List<ToggleChip>();
         private readonly List<PresetChip> presetChips = new List<PresetChip>();
-        private ResizeHandle resizeHandle = null!;
+        private Container<ResizeHandle> resizeHandles = null!;
+        private PopoverContainer? menuArea;
+
+        /// <summary>
+        /// The most room the menu has for the card right now.
+        /// </summary>
+        private Vector2 availableSize = new Vector2(MAX_WIDTH, MAX_HEIGHT);
 
         [BackgroundDependencyLoader]
         private void load()
@@ -151,6 +166,7 @@ namespace osu.Game.Screens.Menu
             config.BindWith(OsuSetting.ScosuMenuChatCompactLayout, compactLayout);
             config.BindWith(OsuSetting.ScosuMenuChatShowChannelBar, showChannelBar);
             config.BindWith(OsuSetting.ScosuMenuChatShowQuickCommands, showQuickCommands);
+            config.BindWith(OsuSetting.ScosuMenuChatHiddenChannels, hiddenChannels);
             config.BindWith(OsuSetting.ScosuMenuChatPinnedChannel, pinnedChannelName);
             config.BindWith(OsuSetting.Prefer24HourTime, prefer24HourTime);
 
@@ -186,10 +202,16 @@ namespace osu.Game.Screens.Menu
                         },
                     },
                     customizeOverlay = buildCustomizeOverlay(),
-                    resizeHandle = new ResizeHandle(this)
+                    resizeHandles = new Container<ResizeHandle>
                     {
-                        Anchor = Anchor.TopLeft,
-                        Origin = Anchor.TopLeft,
+                        RelativeSizeAxes = Axes.Both,
+                        // The corner last, so that it is in front where it meets the edges.
+                        Children = new[]
+                        {
+                            new ResizeHandle(this, Axes.X),
+                            new ResizeHandle(this, Axes.Y),
+                            new ResizeHandle(this, Axes.Both),
+                        },
                     },
                 },
             };
@@ -216,7 +238,7 @@ namespace osu.Game.Screens.Menu
                             Spacing = new Vector2(6, 0),
                             Children = new Drawable[]
                             {
-                                headerText = new OsuSpriteText
+                                headerText = new TruncatingSpriteText
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
@@ -282,6 +304,7 @@ namespace osu.Game.Screens.Menu
                             Spacing = new Vector2(2, 0),
                             Children = new Drawable[]
                             {
+                                new ChatPickerButton(this),
                                 customizeButton = createHeaderButton(FontAwesome.Solid.SlidersH, ScosuMenuStrings.MenuChatCustomize, toggleCustomize),
                                 collapseButton = createHeaderButton(FontAwesome.Solid.ChevronDown, ScosuMenuStrings.MenuChatCollapse, toggleCollapse),
                                 openChatButton = createHeaderButton(FontAwesome.Solid.Comments, ChatStrings.HeaderDescription, openChat),
@@ -337,7 +360,7 @@ namespace osu.Game.Screens.Menu
                             Masking = true,
                             Children = new Drawable[]
                             {
-                                new OsuScrollContainer(Direction.Horizontal)
+                                tabScroll = new OsuScrollContainer(Direction.Horizontal)
                                 {
                                     RelativeSizeAxes = Axes.Both,
                                     ScrollbarVisible = false,
@@ -576,6 +599,8 @@ namespace osu.Game.Screens.Menu
         {
             base.LoadComplete();
 
+            menuArea = this.FindClosestParent<PopoverContainer>();
+
             textBox.OnCommit += onCommit;
             textBox.Focused += () =>
             {
@@ -604,8 +629,15 @@ namespace osu.Game.Screens.Menu
                 return;
             }
 
+            if (api != null)
+            {
+                apiState.BindTo(api.State);
+                apiState.BindValueChanged(_ => updateCardVisibility(), true);
+            }
+
             joinedChannels.BindTo(channelManager.JoinedChannels);
-            joinedChannels.BindCollectionChanged(onJoinedChannelsChanged, true);
+            joinedChannels.BindCollectionChanged((_, _) => Schedule(refreshTabs), true);
+            hiddenChannels.BindValueChanged(_ => refreshTabs());
 
             applyLayout(animate: false);
             FinishTransforms(true);
@@ -634,23 +666,26 @@ namespace osu.Game.Screens.Menu
             foreach (var chip in quickCommandFlow)
                 chip.ApplyTheme();
 
-            resizeHandle.ApplyTheme();
+            foreach (var handle in resizeHandles)
+                handle.ApplyTheme();
+
             messageFeed.ApplyTheme();
         }
 
         private void updateSubBars()
         {
-            channelBarContainer.Height = showChannelBar.Value && joinedChannels.Count > 1 ? channel_bar_height : 0;
+            channelBarContainer.Height = showChannelBar.Value && channelTabs.Count > 0 ? channel_bar_height : 0;
             channelBarContainer.Alpha = channelBarContainer.Height > 0 ? 1 : 0;
 
-            quickBarContainer.Height = showQuickCommands.Value ? quick_bar_height : 0;
-            quickBarContainer.Alpha = showQuickCommands.Value ? 1 : 0;
+            quickBarContainer.Height = showQuickCommands.Value && activeChannel != null ? quick_bar_height : 0;
+            quickBarContainer.Alpha = quickBarContainer.Height > 0 ? 1 : 0;
         }
 
         private void applyLayout(bool animate)
         {
-            float targetWidth = Math.Clamp(cardWidth.Value, MIN_WIDTH, MAX_WIDTH);
-            float targetHeight = collapsed.Value ? header_height + 2 : Math.Clamp(cardHeight.Value, MIN_HEIGHT, MAX_HEIGHT);
+            float targetWidth = Math.Clamp(cardWidth.Value, MIN_WIDTH, availableSize.X);
+            headerText.MaxWidth = targetWidth - 184;
+            float targetHeight = collapsed.Value ? header_height + 2 : Math.Clamp(cardHeight.Value, MIN_HEIGHT, availableSize.Y);
 
             if (animate)
             {
@@ -665,7 +700,7 @@ namespace osu.Game.Screens.Menu
             headerDivider.FadeTo(collapsed.Value ? 0 : 1, animate ? 160 : 0, Easing.OutQuint);
             collapseButton.Icon = collapsed.Value ? FontAwesome.Solid.ChevronUp : FontAwesome.Solid.ChevronDown;
             collapseButton.TooltipText = collapsed.Value ? ScosuMenuStrings.MenuChatExpand : ScosuMenuStrings.MenuChatCollapse;
-            resizeHandle.Alpha = collapsed.Value ? 0 : 1;
+            resizeHandles.Alpha = collapsed.Value ? 0 : 1;
 
             if (collapsed.Value && customizeOpen)
             {
@@ -677,6 +712,26 @@ namespace osu.Game.Screens.Menu
             updatePresetSelection();
         }
 
+        protected override void Update()
+        {
+            base.Update();
+
+            if (menuArea == null)
+                return;
+
+            // A size chosen in a bigger window is kept in the settings, but the card always fits in the one there is:
+            // on its own half, so that the logo and the play button stay free, and below the cards at the top.
+            var available = new Vector2(
+                Math.Clamp(menuArea.DrawWidth / 2 - 10, MIN_WIDTH, MAX_WIDTH),
+                Math.Clamp(menuArea.DrawHeight - HubBar.HEIGHT - 30 - top_cards_height, MIN_HEIGHT, MAX_HEIGHT));
+
+            if (available == availableSize)
+                return;
+
+            availableSize = available;
+            applyLayout(animate: false);
+        }
+
         private void updatePresetSelection()
         {
             foreach (var chip in presetChips)
@@ -685,7 +740,7 @@ namespace osu.Game.Screens.Menu
 
         private void updateCardVisibility()
         {
-            bool shouldShow = cardVisible.Value && activeChannel != null;
+            bool shouldShow = cardVisible.Value && (joinedChannels.Any(isChat) || apiState.Value == APIState.Online);
             content.FadeTo(shouldShow ? 1 : 0, transition_duration, Easing.OutQuint);
             BypassAutoSizeAxes = shouldShow ? Axes.None : Axes.Both;
         }
@@ -717,13 +772,49 @@ namespace osu.Game.Screens.Menu
             compactLayout.SetDefault();
             showChannelBar.SetDefault();
             showQuickCommands.SetDefault();
+            hiddenChannels.SetDefault();
             collapsed.SetDefault();
         }
 
-        private void onJoinedChannelsChanged(object? sender, NotifyCollectionChangedEventArgs args) => Schedule(() =>
+        private static bool isChat(Channel channel) => channel.Type is ChannelType.Public or ChannelType.PM;
+
+        private HashSet<string> hiddenNames => hiddenChannels.Value.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        private void hideTab(Channel channel)
         {
+            var hidden = hiddenNames;
+            hidden.Add(Uri.EscapeDataString(channel.Name));
+            hiddenChannels.Value = string.Join(',', hidden);
+        }
+
+        private void showTab(Channel channel)
+        {
+            if (channelManager == null)
+                return;
+
+            if (!joinedChannels.Contains(channel))
+            {
+                if (channel.Type != ChannelType.Public || !channelManager.AvailableChannels.Contains(channel))
+                    return;
+
+                channel = channelManager.JoinChannel(channel);
+            }
+
+            var hidden = hiddenNames;
+            if (hidden.Remove(Uri.EscapeDataString(channel.Name)))
+                hiddenChannels.Value = string.Join(',', hidden);
+            else if (!channelTabs.ContainsKey(channel))
+                refreshTabs();
+
+            collapsed.Value = false;
+            selectChannel(channel);
+        }
+
+        private void refreshTabs()
+        {
+            var hidden = hiddenNames;
             var ordered = joinedChannels
-                          .Where(c => c.Type == ChannelType.Public || c.Type == ChannelType.PM)
+                          .Where(c => isChat(c) && !hidden.Contains(Uri.EscapeDataString(c.Name)))
                           .OrderBy(c => c.Name == CHANNEL_NAME && c.Type == ChannelType.Public ? 0 : c.Type == ChannelType.Public ? 1 : 2)
                           .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
                           .ToList();
@@ -753,7 +844,7 @@ namespace osu.Game.Screens.Menu
 
                 if (!channelTabs.ContainsKey(ch))
                 {
-                    var tab = new ChannelTab(ch, () => selectChannel(ch));
+                    var tab = new ChannelTab(this, ch);
                     channelTabs[ch] = tab;
                     channelTabFlow.Add(tab);
                 }
@@ -771,9 +862,7 @@ namespace osu.Game.Screens.Menu
                   ?? ordered.FirstOrDefault();
 
             selectChannel(target, markRead: false, savePin: false);
-            updateSubBars();
-            updateCardVisibility();
-        });
+        }
 
         private void onChannelMessages(Channel channel, IEnumerable<Message> messages) => Schedule(() =>
         {
@@ -813,11 +902,19 @@ namespace osu.Game.Screens.Menu
             }
 
             updateHeader();
+            inputContainer.Alpha = channel == null ? 0 : 1;
+            updateSubBars();
 
             if (channel != null)
             {
                 if (savePin)
                     pinnedChannelName.Value = channel.Name;
+
+                ScheduleAfterChildren(() =>
+                {
+                    if (channel == activeChannel && channelTabs.TryGetValue(channel, out var tab) && tabScroll.IsPresent)
+                        tabScroll.ScrollIntoView(tab);
+                });
 
                 if (markRead)
                     markActiveChannelRead();
@@ -830,7 +927,7 @@ namespace osu.Game.Screens.Menu
         {
             if (activeChannel == null)
             {
-                headerText.Text = CHANNEL_NAME.ToUpperInvariant();
+                headerText.Text = "CHAT";
                 userCountPill.Alpha = 0;
                 return;
             }
@@ -929,96 +1026,193 @@ namespace osu.Game.Screens.Menu
             messageHandlers.Clear();
         }
 
-        private void resizeBy(Vector2 screenDelta)
+        /// <summary>
+        /// One of the places the card can be resized from: its left edge, its top edge, or the corner between them.
+        /// The card sits in the bottom right corner of the menu, so it grows up and to the left.
+        /// </summary>
+        internal partial class ResizeHandle : CompositeDrawable, IHasTooltip
         {
-            if (Parent == null)
-                return;
+            private const float edge_thickness = 8;
+            private const float corner_size = 26;
 
-            Vector2 localStart = Parent.ToLocalSpace(Vector2.Zero);
-            Vector2 localDelta = Parent.ToLocalSpace(screenDelta) - localStart;
-
-            // Dragging the top-left corner up/left grows the bottom-right anchored card.
-            cardWidth.Value = Math.Clamp(cardWidth.Value - localDelta.X, MIN_WIDTH, MAX_WIDTH);
-            cardHeight.Value = Math.Clamp(cardHeight.Value - localDelta.Y, MIN_HEIGHT, MAX_HEIGHT);
-        }
-
-        private partial class ResizeHandle : CompositeDrawable, IHasTooltip
-        {
             private readonly MenuChatCard owner;
-            private readonly List<Box> bars = new List<Box>();
+            private readonly Axes axes;
+            private readonly Container<Box> marks;
 
-            public LocalisableString TooltipText => ScosuMenuStrings.MenuChatResize;
+            private Vector2 startSize;
 
-            public ResizeHandle(MenuChatCard owner)
+            // Only on the corner: along the edges it would get in the way of the header.
+            public LocalisableString TooltipText => axes == Axes.Both ? ScosuMenuStrings.MenuChatResize : default;
+
+            public ResizeHandle(MenuChatCard owner, Axes axes)
             {
                 this.owner = owner;
-                Size = new Vector2(16);
-                Padding = new MarginPadding(4);
+                this.axes = axes;
 
-                for (int i = 0; i < 2; i++)
+                switch (axes)
                 {
-                    var bar = new Box
-                    {
-                        Size = new Vector2(i == 0 ? 7 : 4, 1.5f),
-                        Position = new Vector2(i * 2.5f, i * 2.5f),
-                        Rotation = -45,
-                        Origin = Anchor.CentreLeft,
-                        Colour = Color4.White.Opacity(0.28f),
-                    };
-                    bars.Add(bar);
-                    AddInternal(bar);
+                    case Axes.X:
+                        RelativeSizeAxes = Axes.Y;
+                        Width = edge_thickness;
+                        break;
+
+                    case Axes.Y:
+                        RelativeSizeAxes = Axes.X;
+                        Height = edge_thickness;
+                        break;
+
+                    default:
+                        Size = new Vector2(corner_size);
+                        break;
                 }
+
+                InternalChild = marks = new Container<Box> { RelativeSizeAxes = Axes.Both };
+
+                if (axes == Axes.Both)
+                {
+                    // The grip: three lines across the corner.
+                    for (int i = 0; i < 3; i++)
+                    {
+                        marks.Add(new Box
+                        {
+                            Size = new Vector2(6 + i * 5, 1.5f),
+                            Position = new Vector2(5 + i * 1.75f),
+                            Rotation = -45,
+                            Origin = Anchor.Centre,
+                        });
+                    }
+                }
+                else
+                {
+                    marks.Add(new Box
+                    {
+                        RelativeSizeAxes = axes == Axes.X ? Axes.Y : Axes.X,
+                        Width = axes == Axes.X ? 3 : 1,
+                        Height = axes == Axes.X ? 1 : 3,
+                    });
+                }
+
+                updateColour(0);
             }
 
-            public void ApplyTheme() => updateColour(IsHovered);
+            public void ApplyTheme() => updateColour(0);
 
-            private void updateColour(bool hovered)
+            private void updateColour(double duration = 120)
             {
-                var colour = hovered ? ScosuMenuStyle.VIOLET : Color4.White.Opacity(0.28f);
-                foreach (var bar in bars)
-                    bar.FadeColour(colour, 120);
+                bool lit = IsHovered || IsDragged;
+                // The edges only show under the cursor.
+                var idle = Color4.White.Opacity(axes == Axes.Both ? 0.4f : 0);
+
+                foreach (var mark in marks)
+                    mark.FadeColour(lit ? ScosuMenuStyle.VIOLET : idle, duration);
             }
 
             protected override bool OnHover(HoverEvent e)
             {
-                updateColour(true);
+                updateColour();
                 return true;
             }
 
             protected override void OnHoverLost(HoverLostEvent e)
             {
-                updateColour(false);
+                updateColour();
                 base.OnHoverLost(e);
             }
 
-            protected override bool OnDragStart(DragStartEvent e) => e.Button == MouseButton.Left;
+            protected override bool OnDragStart(DragStartEvent e)
+            {
+                if (e.Button != MouseButton.Left)
+                    return false;
+
+                startSize = owner.content.Size;
+                return true;
+            }
 
             protected override void OnDrag(DragEvent e)
             {
-                owner.resizeBy(e.ScreenSpaceMousePosition - e.ScreenSpaceLastMousePosition);
                 base.OnDrag(e);
+
+                // From where the drag started rather than from the last move: the card follows the cursor exactly, however slowly it goes.
+                Vector2 moved = owner.Parent!.ToLocalSpace(e.ScreenSpaceMousePosition) - owner.Parent!.ToLocalSpace(e.ScreenSpaceMouseDownPosition);
+
+                if (axes.HasFlag(Axes.X))
+                    owner.cardWidth.Value = Math.Clamp(startSize.X - moved.X, MIN_WIDTH, owner.availableSize.X);
+                if (axes.HasFlag(Axes.Y))
+                    owner.cardHeight.Value = Math.Clamp(startSize.Y - moved.Y, MIN_HEIGHT, owner.availableSize.Y);
+            }
+
+            protected override void OnDragEnd(DragEndEvent e)
+            {
+                updateColour();
+                base.OnDragEnd(e);
             }
         }
 
-        private partial class ChannelTab : OsuClickableContainer
+        private partial class ChannelTab : OsuClickableContainer, IHasContextMenu
         {
+            private readonly MenuChatCard owner;
+            private readonly Channel channel;
+
+            public MenuItem[] ContextMenuItems => new MenuItem[]
+            {
+                new OsuMenuItem("Open in full chat", MenuItemType.Highlighted, () =>
+                {
+                    owner.selectChannel(channel);
+                    owner.openChat();
+                }),
+                new OsuMenuItem("Hide tab", MenuItemType.Standard, () => owner.hideTab(channel)),
+                new OsuMenuItem("Hide other tabs", MenuItemType.Standard, () =>
+                {
+                    var hidden = owner.hiddenNames;
+                    hidden.UnionWith(owner.channelTabs.Keys.Where(c => c != channel).Select(c => Uri.EscapeDataString(c.Name)));
+                    owner.hiddenChannels.Value = string.Join(',', hidden);
+                }),
+                new OsuMenuItem(channel.Type == ChannelType.PM ? "Close conversation" : "Leave channel", MenuItemType.Destructive,
+                    () => owner.channelManager?.LeaveChannel(channel)),
+            };
+
+            protected override bool OnMouseDown(MouseDownEvent e)
+            {
+                switch (e.Button)
+                {
+                    case MouseButton.Middle:
+                        owner.hideTab(channel);
+                        return true;
+
+                    case MouseButton.Right:
+                        // The menu opens at the pointer, which can still count as over the tab: a tooltip would cover the menu.
+                        setTooltips(false);
+                        break;
+                }
+
+                return base.OnMouseDown(e);
+            }
+
+            private void setTooltips(bool shown)
+            {
+                TooltipText = shown ? channel.Topic : string.Empty;
+                closeButton.TooltipText = shown ? "Hide tab • Restore with +" : string.Empty;
+            }
+
             private readonly Box background;
             private readonly OsuSpriteText nameText;
             private readonly Container unreadBadge;
+            private readonly IconButton closeButton;
             private readonly OsuSpriteText unreadText;
             private readonly Box indicator;
 
             private bool active;
             private int unread;
 
-            public ChannelTab(Channel channel, Action action)
+            public ChannelTab(MenuChatCard owner, Channel channel)
             {
                 AutoSizeAxes = Axes.X;
                 Height = 20;
                 Masking = true;
                 CornerRadius = 5;
-                Action = action;
-                TooltipText = channel.Topic;
+                this.owner = owner;
+                this.channel = channel;
+                Action = () => owner.selectChannel(channel);
 
                 Child = new Container
                 {
@@ -1072,6 +1266,17 @@ namespace osu.Game.Screens.Menu
                                         },
                                     },
                                 },
+                                closeButton = new IconButton
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Size = new Vector2(15),
+                                    Icon = FontAwesome.Solid.Times,
+                                    IconScale = new Vector2(0.65f),
+                                    IconColour = ScosuMenuStyle.TEXT_DIM,
+                                    IconHoverColour = Color4.White,
+                                    Action = () => owner.hideTab(channel),
+                                },
                             },
                         },
                         indicator = new Box
@@ -1085,6 +1290,8 @@ namespace osu.Game.Screens.Menu
                         },
                     },
                 };
+
+                setTooltips(true);
             }
 
             public void SetActive(bool value)
@@ -1124,6 +1331,7 @@ namespace osu.Game.Screens.Menu
 
             protected override void OnHoverLost(HoverLostEvent e)
             {
+                setTooltips(true);
                 ApplyTheme();
                 base.OnHoverLost(e);
             }
@@ -1392,7 +1600,7 @@ namespace osu.Game.Screens.Menu
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
-                        Text = ScosuMenuStrings.MenuChatEmpty,
+                        Text = "Choose a chat with +",
                         Font = OsuFont.GetFont(size: 11.5f, weight: FontWeight.Regular),
                         Colour = Color4.White.Opacity(0.45f),
                     },
@@ -1456,6 +1664,7 @@ namespace osu.Game.Screens.Menu
                 }
 
                 channel = newChannel;
+                emptyState.Text = channel == null ? "Choose a chat with +" : ScosuMenuStrings.MenuChatEmpty;
 
                 if (channel != null)
                 {

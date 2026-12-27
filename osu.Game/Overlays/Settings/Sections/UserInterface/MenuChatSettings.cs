@@ -25,14 +25,6 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
             {
                 new SettingsItemV2(new FormCheckBox
                 {
-                    Caption = ScosuMenuStrings.MenuChatVisible,
-                    Current = config.GetBindable<bool>(OsuSetting.ScosuMenuChatVisible),
-                })
-                {
-                    Keywords = [@"chat", @"menu", @"general"],
-                },
-                new SettingsItemV2(new FormCheckBox
-                {
                     Caption = ScosuMenuStrings.MenuChatChannelBar,
                     Current = config.GetBindable<bool>(OsuSetting.ScosuMenuChatShowChannelBar),
                 }),

@@ -28,11 +28,7 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
 
             Children = new Drawable[]
             {
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = UserInterfaceStrings.ShowMenuTips,
-                    Current = config.GetBindable<bool>(OsuSetting.MenuTips)
-                }),
+                // scosu: the menu tips are with everything else the menu shows (see MenuElementsSettings).
                 // scosu: no "Interface voices" setting: the voices are osu!'s own recordings, which scosu doesn't play (see IntroScreen).
                 new SettingsItemV2(new FormCheckBox
                 {

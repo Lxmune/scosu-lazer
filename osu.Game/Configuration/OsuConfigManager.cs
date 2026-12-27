@@ -198,15 +198,44 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.ScosuConfirmRetryQuit, true);
             SetDefault(OsuSetting.ScosuMenuChatVisible, true);
             SetDefault(OsuSetting.ScosuMenuChatCollapsed, false);
-            SetDefault(OsuSetting.ScosuMenuChatWidth, 360f, 280f, 560f, 10f);
-            SetDefault(OsuSetting.ScosuMenuChatHeight, 240f, 140f, 460f, 10f);
+            SetDefault(OsuSetting.ScosuMenuChatWidth, 360f, Screens.Menu.MenuChatCard.MIN_WIDTH, Screens.Menu.MenuChatCard.MAX_WIDTH, 1f);
+            SetDefault(OsuSetting.ScosuMenuChatHeight, 240f, Screens.Menu.MenuChatCard.MIN_HEIGHT, Screens.Menu.MenuChatCard.MAX_HEIGHT, 1f);
             SetDefault(OsuSetting.ScosuMenuChatOpacity, 0.82f, 0.35f, 1f, 0.01f);
             SetDefault(OsuSetting.ScosuMenuChatFontSize, 12.5f, 10.5f, 16f, 0.5f);
             SetDefault(OsuSetting.ScosuMenuChatShowTimestamps, false);
             SetDefault(OsuSetting.ScosuMenuChatCompactLayout, true);
             SetDefault(OsuSetting.ScosuMenuChatShowChannelBar, true);
             SetDefault(OsuSetting.ScosuMenuChatShowQuickCommands, false);
+            SetDefault(OsuSetting.ScosuMenuChatHiddenChannels, string.Empty);
             SetDefault(OsuSetting.ScosuMenuChatPinnedChannel, Screens.Menu.MenuChatCard.CHANNEL_NAME);
+
+            // scosu: what the main menu shows (see MenuElementsSettings).
+            SetDefault(OsuSetting.ScosuMenuShowScoreSummary, true);
+            SetDefault(OsuSetting.ScosuMenuShowEvent, true);
+            SetDefault(OsuSetting.ScosuMenuShowWeeklyReport, true);
+            SetDefault(OsuSetting.ScosuMenuShowBriefing, true);
+            SetDefault(OsuSetting.ScosuMenuShowBanner, true);
+            SetDefault(OsuSetting.ScosuMenuShowHubHint, true);
+            SetDefault(OsuSetting.ScosuMenuShowBar, true);
+            SetDefault(OsuSetting.ScosuMenuShowBarScore, true);
+            SetDefault(OsuSetting.ScosuMenuShowBarNextRank, true);
+            SetDefault(OsuSetting.ScosuMenuShowBarEvent, true);
+            SetDefault(OsuSetting.ScosuMenuShowBarFriends, true);
+            SetDefault(OsuSetting.ScosuMenuShowBarNowPlaying, true);
+            SetDefault(OsuSetting.ScosuHubShowFriends, true);
+            SetDefault(OsuSetting.ScosuHubShowScore, true);
+            SetDefault(OsuSetting.ScosuHubShowEvent, true);
+            SetDefault(OsuSetting.ScosuHubShowOnline, true);
+            SetDefault(OsuSetting.ScosuHubShowProgress, true);
+            SetDefault(OsuSetting.ScosuHubShowReport, true);
+            SetDefault(OsuSetting.ScosuHubShowSmartPicks, true);
+            SetDefault(OsuSetting.ScosuHubShowDailyChallenge, true);
+            SetDefault(OsuSetting.ScosuHubShowTasks, true);
+            SetDefault(OsuSetting.ScosuHubShowSupporter, true);
+            SetDefault(OsuSetting.ScosuHubShowNews, true);
+            SetDefault(OsuSetting.ScosuHubShowBestPlay, true);
+            SetDefault(OsuSetting.ScosuHubShowMedals, true);
+
             SetDefault(OsuSetting.CollectionSkipResults, false);
             SetDefault(OsuSetting.CollectionNextDelay, 5, 0, 30);
             SetDefault(OsuSetting.ShowMobileDisclaimer, RuntimeInfo.IsMobile);
@@ -483,6 +512,32 @@ namespace osu.Game.Configuration
         ScosuMenuChatShowChannelBar,
         ScosuMenuChatShowQuickCommands,
         ScosuMenuChatPinnedChannel,
+        ScosuMenuChatHiddenChannels,
+        ScosuMenuShowScoreSummary,
+        ScosuMenuShowEvent,
+        ScosuMenuShowWeeklyReport,
+        ScosuMenuShowBriefing,
+        ScosuMenuShowBanner,
+        ScosuMenuShowHubHint,
+        ScosuMenuShowBar,
+        ScosuMenuShowBarScore,
+        ScosuMenuShowBarNextRank,
+        ScosuMenuShowBarEvent,
+        ScosuMenuShowBarFriends,
+        ScosuMenuShowBarNowPlaying,
+        ScosuHubShowFriends,
+        ScosuHubShowScore,
+        ScosuHubShowEvent,
+        ScosuHubShowOnline,
+        ScosuHubShowProgress,
+        ScosuHubShowReport,
+        ScosuHubShowSmartPicks,
+        ScosuHubShowDailyChallenge,
+        ScosuHubShowTasks,
+        ScosuHubShowSupporter,
+        ScosuHubShowNews,
+        ScosuHubShowBestPlay,
+        ScosuHubShowMedals,
         CollectionSkipResults,
         CollectionNextDelay,
 

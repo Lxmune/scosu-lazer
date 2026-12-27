@@ -5,11 +5,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps.Drawables;
+using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Online;
 using osu.Game.Graphics.Containers;
@@ -20,6 +22,7 @@ using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Metadata;
 using osu.Game.Online.Rooms;
+using osu.Game.Overlays.Settings.Sections.UserInterface;
 using osu.Game.Overlays.Toolbar;
 using osu.Game.Scoring;
 using osu.Game.Screens.Menu;
@@ -44,6 +47,9 @@ namespace osu.Game.Tests.Visual.Menus
 
         private Room? openedRoom;
 
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
         private static string lastMonday()
         {
             var today = DateTime.UtcNow.Date;
@@ -62,6 +68,11 @@ namespace osu.Game.Tests.Visual.Menus
             AddUntilStep("online", () => dummyAPI.State.Value == APIState.Online);
             AddStep("rank by stable score", () => dummyAPI.Endpoints.RanksByStableScore = true);
             AddStep("forget opened room", () => openedRoom = null);
+            AddStep("show everything", () =>
+            {
+                foreach (var setting in MenuElementsSettings.ALL)
+                    config.SetValue(setting, true);
+            });
         }
 
         [TearDownSteps]
@@ -555,34 +566,111 @@ namespace osu.Game.Tests.Visual.Menus
             return false;
         }
 
-        [Test]
-        public void TestReportForSupporters()
+        private static readonly (OsuSetting setting, Type tile)[] tile_settings =
         {
-            AddStep("respond", () => dummyAPI.HandleRequest = request =>
-            {
-                if (request is not GetWeeklyReportsRequest reports)
-                    return false;
+            (OsuSetting.ScosuHubShowScore, typeof(HubScoreTile)),
+            (OsuSetting.ScosuHubShowFriends, typeof(HubFriendsTile)),
+            (OsuSetting.ScosuHubShowEvent, typeof(HubEventTile)),
+            (OsuSetting.ScosuHubShowOnline, typeof(HubOnlineTile)),
+            (OsuSetting.ScosuHubShowProgress, typeof(HubProgressTile)),
+            (OsuSetting.ScosuHubShowReport, typeof(HubReportTile)),
+            (OsuSetting.ScosuHubShowDailyChallenge, typeof(HubDailyTile)),
+            (OsuSetting.ScosuHubShowTasks, typeof(HubTasksTile)),
+            (OsuSetting.ScosuHubShowSupporter, typeof(HubSupporterTile)),
+            (OsuSetting.ScosuHubShowNews, typeof(HubNewsTile)),
+            (OsuSetting.ScosuHubShowBestPlay, typeof(HubBestTile)),
+            (OsuSetting.ScosuHubShowMedals, typeof(HubMedalsTile)),
+            (OsuSetting.ScosuHubShowSmartPicks, typeof(HubSmartPickTile)),
+        };
 
-                reports.TriggerSuccess(new List<APIWeeklyReport> { new APIWeeklyReport { WeekStart = lastMonday() } });
-                return true;
+        [Test]
+        public void TestTilesHiddenInSettings()
+        {
+            AddStep("a friend", () =>
+            {
+                dummyAPI.LocalUserState.Friends.Clear();
+                dummyAPI.LocalUserState.Friends.Add(new APIRelation { TargetID = 3001, TargetUser = new APIUser { Id = 3001, Username = "One" } });
             });
+            AddStep("respond", () => dummyAPI.HandleRequest = request => respondPartly(request, true, true, true, true, picks: 8));
             createPage();
-            AddUntilStep("report shown", () => tileShows<HubReportTile>("Read weekly report"));
+            AddUntilStep("everything but smart picks", () => shownTiles().Length, () => Is.EqualTo(12));
 
-            AddStep("no longer a supporter", () =>
+            foreach (var (setting, tile) in tile_settings.Where(t => t.tile != typeof(HubSmartPickTile)))
             {
-                dummyAPI.LocalUser.Value.SupportLevel = 0;
-                reportProvider.Refresh();
-            });
-            AddUntilStep("report locked", () => tileShows<HubReportTile>("For supporters") && tileShows<HubReportTile>("How to become a supporter"));
-            AddAssert("report not shown", () => !tileShows<HubReportTile>("Read weekly report"));
+                AddStep($"hide {tile.Name}", () => config.SetValue(setting, false));
+                AddUntilStep("left out", () => shownTiles().All(t => t.GetType() != tile));
+                AddAssert("no holes and no overlaps", rowsAreFull);
+                AddStep("show it again", () => config.SetValue(setting, true));
+                AddUntilStep("back", () => shownTiles().Length, () => Is.EqualTo(12));
+            }
 
-            AddStep("a supporter again", () =>
+            foreach (var (setting, tile) in tile_settings)
             {
-                dummyAPI.LocalUser.Value.SupportLevel = 1;
-                reportProvider.Refresh();
-            });
-            AddUntilStep("report back", () => tileShows<HubReportTile>("Read weekly report") && !tileShows<HubReportTile>("For supporters"));
+                AddStep($"also hide {tile.Name}", () => config.SetValue(setting, false));
+                AddUntilStep("left out", () => shownTiles().All(t => t.GetType() != tile));
+                AddAssert("no holes and no overlaps", rowsAreFull);
+            }
+
+            AddAssert("no tile left", () => shownTiles(), () => Is.Empty);
+            AddAssert("says where to get them back", () => shows("Choose what the hub shows"));
+
+            AddStep("show one", () => config.SetValue(OsuSetting.ScosuHubShowMedals, true));
+            AddAssert("alone on its row", () => shownTiles().Single().Parent!.Width, () => Is.EqualTo(1).Within(0.001f));
+        }
+
+        [Test]
+        public void TestBarPiecesHiddenInSettings()
+        {
+            AddStep("respond", () => dummyAPI.HandleRequest = request => respondPartly(request, true, true, true, true, picks: 0));
+            createPage();
+            AddUntilStep("event in the bar", () => eventInBar());
+            AddStep("hide it", () => config.SetValue(OsuSetting.ScosuMenuShowBarEvent, false));
+            AddUntilStep("gone", () => !eventInBar());
+            AddStep("show it", () => config.SetValue(OsuSetting.ScosuMenuShowBarEvent, true));
+            AddUntilStep("back", () => eventInBar());
+
+            // The piece as a whole is hidden, with its text still in it.
+            bool eventInBar()
+            {
+                Drawable? drawable = bar.ChildrenOfType<OsuSpriteText>().FirstOrDefault(t => t.Text.ToString() == "Advent Rush 2026");
+
+                while (drawable != null && drawable != bar && drawable.IsPresent)
+                    drawable = drawable.Parent;
+
+                return drawable == bar;
+            }
+        }
+
+        /// <summary>
+        /// Each row in use is covered from side to side, by tiles that don't overlap.
+        /// </summary>
+        private bool rowsAreFull()
+        {
+            var cells = shownTiles().Select(tile => tile.Parent!).ToArray();
+            float[] edges = cells.SelectMany(c => new[] { c.Y, c.Y + c.Height }).OrderBy(y => y).ToArray();
+
+            for (int i = 0; i + 1 < edges.Length; i++)
+            {
+                float middle = (edges[i] + edges[i + 1]) / 2;
+
+                if (edges[i + 1] - edges[i] < 0.01f)
+                    continue;
+
+                float x = 0;
+
+                foreach (var cell in cells.Where(c => c.Y < middle && c.Y + c.Height > middle).OrderBy(c => c.X))
+                {
+                    if (Math.Abs(cell.X - x) > 0.001f)
+                        return false;
+
+                    x += cell.Width;
+                }
+
+                if (Math.Abs(x - 1) > 0.001f)
+                    return false;
+            }
+
+            return true;
         }
 
         [Test]
