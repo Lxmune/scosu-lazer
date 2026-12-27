@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using MessagePack;
 using osu.Game.Beatmaps;
 using osu.Game.Graphics;
@@ -9,6 +10,7 @@ using osu.Game.Online;
 using osu.Game.Online.Multiplayer;
 using osu.Game.Online.Rooms;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osuTK.Graphics;
 
@@ -76,13 +78,13 @@ namespace osu.Game.Users
             [Key(3)]
             public string RulesetPlayingVerb { get; set; } = string.Empty; // TODO: i'm going with this for now, but this is wasteful
 
-            protected InGame(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset)
+            protected InGame(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset, IEnumerable<Mod>? mods = null)
             {
                 BeatmapID = beatmapInfo.OnlineID;
                 BeatmapDisplayTitle = beatmapInfo.GetDisplayTitle();
 
                 RulesetID = ruleset.OnlineID;
-                RulesetPlayingVerb = ruleset.CreateInstance().PlayingVerb;
+                RulesetPlayingVerb = ruleset.CreateInstance().GetPlayingVerb(mods ?? Array.Empty<Mod>());
             }
 
             [SerializationConstructor]
@@ -96,8 +98,8 @@ namespace osu.Game.Users
         [MessagePackObject]
         public class InSoloGame : InGame
         {
-            public InSoloGame(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset)
-                : base(beatmapInfo, ruleset)
+            public InSoloGame(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset, IEnumerable<Mod>? mods = null)
+                : base(beatmapInfo, ruleset, mods)
             {
             }
 
@@ -108,8 +110,8 @@ namespace osu.Game.Users
         [MessagePackObject]
         public class InMultiplayerGame : InGame
         {
-            public InMultiplayerGame(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset)
-                : base(beatmapInfo, ruleset)
+            public InMultiplayerGame(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset, IEnumerable<Mod>? mods = null)
+                : base(beatmapInfo, ruleset, mods)
             {
             }
 
@@ -124,8 +126,8 @@ namespace osu.Game.Users
         [MessagePackObject]
         public class InPlaylistGame : InGame
         {
-            public InPlaylistGame(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset)
-                : base(beatmapInfo, ruleset)
+            public InPlaylistGame(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset, IEnumerable<Mod>? mods = null)
+                : base(beatmapInfo, ruleset, mods)
             {
             }
 
@@ -304,8 +306,8 @@ namespace osu.Game.Users
         [MessagePackObject]
         public class PlayingDailyChallenge : InGame
         {
-            public PlayingDailyChallenge(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset)
-                : base(beatmapInfo, ruleset)
+            public PlayingDailyChallenge(IBeatmapInfo beatmapInfo, IRulesetInfo ruleset, IEnumerable<Mod>? mods = null)
+                : base(beatmapInfo, ruleset, mods)
             {
             }
 

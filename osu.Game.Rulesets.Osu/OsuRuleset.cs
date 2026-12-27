@@ -280,6 +280,24 @@ namespace osu.Game.Rulesets.Osu
 
         public override string PlayingVerb => "Clicking circles";
 
+        // Relax does the clicking, so its players only aim; Autopilot aims, so its players only tap.
+        public override string GetPlayingVerb(IEnumerable<Mod> mods)
+        {
+            foreach (var mod in mods)
+            {
+                switch (mod)
+                {
+                    case OsuModRelax:
+                        return "Hovering circles";
+
+                    case OsuModAutopilot:
+                        return "Tapping circles";
+                }
+            }
+
+            return PlayingVerb;
+        }
+
         public override RulesetSettingsSubsection CreateSettings() => new OsuSettingsSubsection(this);
 
         public override ISkin? CreateSkinTransformer(ISkin skin, IBeatmap beatmap)

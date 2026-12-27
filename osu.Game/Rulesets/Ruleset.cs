@@ -314,6 +314,11 @@ namespace osu.Game.Rulesets
         public virtual string PlayingVerb => "Playing";
 
         /// <summary>
+        /// The playing verb for a play with these mods, where they change what the player does.
+        /// </summary>
+        public virtual string GetPlayingVerb(IEnumerable<Mod> mods) => PlayingVerb;
+
+        /// <summary>
         /// A list of available gameplay variant IDs.
         /// </summary>
         public virtual IEnumerable<int> GameplayVariants => new[] { 0 };
