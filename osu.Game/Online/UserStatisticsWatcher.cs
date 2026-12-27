@@ -32,6 +32,9 @@ namespace osu.Game.Online
 
         private readonly Dictionary<long, ScoreInfo> watchedScores = new Dictionary<long, ScoreInfo>();
 
+        // For slow HTTP responses the spectator hub can confirm processing first.
+        private readonly Queue<long> recentlyProcessed = new Queue<long>();
+
         public UserStatisticsWatcher(LocalUserStatisticsProvider statisticsProvider)
         {
             this.statisticsProvider = statisticsProvider;
@@ -58,7 +61,10 @@ namespace osu.Game.Online
                 if (!score.Ruleset.IsLegacyRuleset() || score.OnlineID <= 0)
                     return;
 
-                watchedScores.Add(score.OnlineID, score);
+                if (recentlyProcessed.Contains(score.OnlineID))
+                    refreshStatistics(score);
+                else
+                    watchedScores[score.OnlineID] = score;
             });
         }
 
@@ -68,8 +74,18 @@ namespace osu.Game.Online
                 return;
 
             if (!watchedScores.Remove(scoreId, out var scoreInfo))
+            {
+                recentlyProcessed.Enqueue(scoreId);
+                if (recentlyProcessed.Count > 32)
+                    recentlyProcessed.Dequeue();
                 return;
+            }
 
+            refreshStatistics(scoreInfo);
+        }
+
+        private void refreshStatistics(ScoreInfo scoreInfo)
+        {
             statisticsProvider.RefetchStatistics(scoreInfo.GetLeaderboardRuleset(), u => Schedule(() =>
             {
                 if (u.OldStatistics != null)

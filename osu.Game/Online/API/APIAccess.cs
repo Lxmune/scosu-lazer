@@ -40,6 +40,7 @@ namespace osu.Game.Online.API
 
         private readonly OAuth authentication;
 
+        private readonly Queue<APIRequest> submissions = new Queue<APIRequest>();
         private readonly Queue<APIRequest> queue = new Queue<APIRequest>();
 
         public EndpointConfiguration Endpoints { get; }
@@ -333,9 +334,9 @@ namespace osu.Game.Online.API
 
                 lock (queue)
                 {
-                    if (queue.Count == 0) return;
+                    if (submissions.Count == 0 && queue.Count == 0) return;
 
-                    req = queue.Dequeue();
+                    req = submissions.Count > 0 ? submissions.Dequeue() : queue.Dequeue();
                 }
 
                 handleRequest(req);
@@ -696,7 +697,11 @@ namespace osu.Game.Online.API
                     return;
                 }
 
-                queue.Enqueue(request);
+                // Keep authentication and offline handling, but prioritise completed plays over browsing.
+                if (request is Rooms.SubmitScoreRequest)
+                    submissions.Enqueue(request);
+                else
+                    queue.Enqueue(request);
             }
         }
 
@@ -704,7 +709,9 @@ namespace osu.Game.Online.API
         {
             lock (queue)
             {
-                var oldQueueRequests = queue.ToArray();
+                var oldQueueRequests = new List<APIRequest>(submissions);
+                oldQueueRequests.AddRange(queue);
+                submissions.Clear();
 
                 queue.Clear();
 

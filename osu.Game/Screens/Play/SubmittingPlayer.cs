@@ -4,6 +4,7 @@
 #nullable disable
 
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -64,7 +65,9 @@ namespace osu.Game.Screens.Play
         private ScoreSubmissionQueue submissionQueue { get; set; }
 
         private readonly Lock scoreSubmissionLock = new Lock();
-        private TaskCompletionSource<bool> scoreSubmissionSource;
+        private TaskCompletionSource<MultiplayerScore> scoreSubmissionSource;
+
+        protected Task<MultiplayerScore> PendingSubmission { get; private set; }
 
         protected SubmittingPlayer(PlayerConfiguration configuration = null)
             : base(configuration)
@@ -208,9 +211,61 @@ namespace osu.Game.Screens.Play
 
             score.ScoreInfo.Date = DateTimeOffset.Now;
 
-            await submitScore(score).ConfigureAwait(false);
+            var submission = submitScore(score);
+            // Room and collection sessions consume the authoritative outcome before advancing.
+            if (this is SoloPlayer && ScoreReady == null && api.Endpoints.RanksByStableScore &&
+                !await SoloSubmission.WaitForResponse(submission).ConfigureAwait(false))
+            {
+                PendingSubmission = submission;
+                spectatorClient.EndPlaying(token, GameplayState);
+                return;
+            }
+
+            var response = await submission.ConfigureAwait(false);
+            if (response != null)
+                SoloSubmission.Apply(score.ScoreInfo, response, api.Endpoints.RanksByStableScore);
+
             spectatorClient.EndPlaying(token, GameplayState);
             userStatisticsWatcher?.RegisterForStatisticsUpdateAfter(score.ScoreInfo);
+        }
+
+        protected override async Task ImportScore(Score score)
+        {
+            await base.ImportScore(score).ConfigureAwait(false);
+
+            if (PendingSubmission == null)
+                return;
+
+            // No display has been created yet. Once handed off, only the results screen
+            // may mutate the displayed score. Persistence must outlive that screen.
+            if (PendingSubmission.IsCompletedSuccessfully)
+            {
+                var response = await PendingSubmission.ConfigureAwait(false);
+                if (response != null)
+                    SoloSubmission.Apply(score.ScoreInfo, response);
+            }
+
+            finishSubmission(score.ScoreInfo.DeepClone(), PendingSubmission).FireAndForget();
+            if (PendingSubmission.IsCompletedSuccessfully && score.ScoreInfo.OnlineID > 0)
+                PendingSubmission = null;
+        }
+
+        private async Task finishSubmission(ScoreInfo local, Task<MultiplayerScore> submission)
+        {
+            var response = await submission.ConfigureAwait(false);
+            if (response == null)
+                return;
+
+            SoloSubmission.Apply(local, response);
+            userStatisticsWatcher?.RegisterForStatisticsUpdateAfter(local);
+            try
+            {
+                SoloSubmission.StoreResponse(realm, local.ID, response);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Could not link the submitted score to its local replay");
+            }
         }
 
         [Resolved]
@@ -252,7 +307,10 @@ namespace osu.Game.Screens.Play
         public override bool OnExiting(ScreenExitEvent e)
         {
             bool exiting = base.OnExiting(e);
-            submitFromFailOrQuit(Score);
+            // A passed play already has a submission and has ended spectating. A late
+            // callback from this exit must not end the next play after a quick retry.
+            if (GameplayState?.HasPassed != true || !Configuration.ShowResults)
+                submitFromFailOrQuit(Score);
             statics.SetValue(Static.LastLocalUserScore, Score?.ScoreInfo.DeepClone());
             return exiting;
         }
@@ -287,35 +345,35 @@ namespace osu.Game.Screens.Play
         /// <param name="token">The submission token.</param>
         protected abstract APIRequest<MultiplayerScore> CreateSubmissionRequest(Score score, long token);
 
-        private Task submitScore(Score score)
+        private Task<MultiplayerScore> submitScore(Score score)
         {
             var masterClock = GameplayClockContainer as MasterGameplayClockContainer;
 
             if (masterClock?.PlaybackRateValid.Value != true)
             {
                 Logger.Log("Score submission cancelled due to audio playback rate discrepancy.");
-                return Task.CompletedTask;
+                return Task.FromResult<MultiplayerScore>(null);
             }
 
             // token may be null if the request failed but gameplay was still allowed (see HandleTokenRetrievalFailure).
             if (token == null)
             {
                 Logger.Log("No token, skipping score submission");
-                return Task.CompletedTask;
+                return Task.FromResult<MultiplayerScore>(null);
             }
 
             // if the user never hit anything, this score should not be counted in any way.
             if (!score.ScoreInfo.Statistics.Any(s => s.Key.IsHit() && s.Value > 0))
             {
                 Logger.Log("No hits registered, skipping score submission");
-                return Task.CompletedTask;
+                return Task.FromResult<MultiplayerScore>(null);
             }
 
             // zero scores should also never be submitted.
             if (score.ScoreInfo.TotalScore == 0)
             {
                 Logger.Log("Zero score, skipping score submission");
-                return Task.CompletedTask;
+                return Task.FromResult<MultiplayerScore>(null);
             }
 
             // mind the timing of this.
@@ -326,9 +384,10 @@ namespace osu.Game.Screens.Play
                 if (scoreSubmissionSource != null)
                     return scoreSubmissionSource.Task;
 
-                scoreSubmissionSource = new TaskCompletionSource<bool>();
+                scoreSubmissionSource = new TaskCompletionSource<MultiplayerScore>(TaskCreationOptions.RunContinuationsAsynchronously);
             }
 
+            var timer = Stopwatch.StartNew();
             Logger.Log($"Beginning score submission (token:{token.Value})...");
             var request = CreateSubmissionRequest(score, token.Value);
 
@@ -339,24 +398,14 @@ namespace osu.Game.Screens.Play
             long submittedToken = token.Value;
             bool queued = request is SubmitSoloScoreRequest solo && submissionQueue?.Add(createPendingSubmission(solo, score, submittedToken)) == true;
 
+            long saved = timer.ElapsedMilliseconds;
             request.Success += s =>
             {
-                score.ScoreInfo.OnlineID = s.ID;
-                score.ScoreInfo.Position = s.Position;
-
-                if (api.Endpoints.RanksByStableScore)
-                {
-                    // The server computes the osu!stable score and pp of every play itself, and those are the ones its leaderboards use.
-                    score.ScoreInfo.LegacyTotalScore = s.TotalScore;
-                    score.ScoreInfo.PP = s.PP;
-                    score.ScoreInfo.ScosuOutcome = s.ScosuOutcome;
-                }
-
                 if (queued)
                     submissionQueue.Remove(submittedToken);
 
-                scoreSubmissionSource.SetResult(true);
-                Logger.Log($"Score submission completed! (token:{token.Value} id:{s.ID})");
+                scoreSubmissionSource.TrySetResult(s);
+                Logger.Log($"Score submission completed! (id:{s.ID}) retry save {saved} ms, request {timer.ElapsedMilliseconds - saved} ms");
             };
 
             request.Failure += e =>
@@ -387,7 +436,8 @@ namespace osu.Game.Screens.Play
                     notifications?.Post(new ScoreSubmissionFailureNotification(NotificationsStrings.ScoreWillNotBeSubmitted, reason));
                 }
 
-                scoreSubmissionSource.SetResult(false);
+                scoreSubmissionSource.TrySetResult(null);
+                Logger.Log($"Score submission failed after {timer.ElapsedMilliseconds} ms");
             };
 
             api.Queue(request);

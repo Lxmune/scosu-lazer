@@ -100,7 +100,8 @@ namespace osu.Game.Tests.Scores.IO
                         Combo = 250,
                         User = new APIUser
                         {
-                            Username = "Test user",
+                            // scosu: imports give the logged-in player their current name.
+                            Username = "Local user",
                             Id = DummyAPIAccess.DUMMY_USER_ID,
                         },
                         Date = replayDate,
@@ -155,7 +156,8 @@ namespace osu.Game.Tests.Scores.IO
                         Combo = 250,
                         User = new APIUser
                         {
-                            Username = "Test user",
+                            // scosu: imports give the logged-in player their current name.
+                            Username = "Local user",
                             Id = DummyAPIAccess.DUMMY_USER_ID,
                         },
                         Date = new DateTimeOffset(2023, 10, 27, 0, 0, 0, TimeSpan.Zero),

@@ -110,6 +110,39 @@ namespace osu.Game.Tests.Visual.Gameplay
         }
 
         [Test]
+        public void TestSlowSubmissionShowsResultsBeforeServerReply()
+        {
+            SubmitSoloScoreRequest delayed = null;
+            int attempts = 0;
+            prepareTestAPI(true);
+            AddStep("hold score response", () =>
+            {
+                dummyAPI.Endpoints.RanksByStableScore = true;
+                var handler = dummyAPI.HandleRequest;
+                dummyAPI.HandleRequest = request =>
+                {
+                    if (request is not SubmitSoloScoreRequest submission)
+                        return handler(request);
+
+                    attempts++;
+                    delayed = submission;
+                    return true;
+                };
+            });
+            createPlayerTest();
+            AddUntilStep("wait for token request", () => Player.TokenCreationRequested);
+            AddUntilStep("wait for track", () => Beatmap.Value.Track.IsRunning);
+            addFakeHit();
+            AddStep("finish", () => Player.GameplayClockContainer.Seek(Player.DrawableRuleset.Objects.Last().GetEndTime()));
+            AddUntilStep("results before response", () => Player.GetChildScreen() is ResultsScreen && delayed != null);
+            AddAssert("local score imported", () => Player.ImportedScore != null);
+            AddStep("complete submission", () => delayed.TriggerSuccess(new MultiplayerScore { ID = 5678, TotalScore = 123456 }));
+            AddUntilStep("results updated", () => ((ResultsScreen)Player.GetChildScreen()).Score.OnlineID == 5678);
+            AddAssert("only submitted once", () => attempts == 1);
+            AddStep("restore endpoint", () => dummyAPI.Endpoints.RanksByStableScore = false);
+        }
+
+        [Test]
         public void TestSubmissionForDifferentRuleset()
         {
             prepareTestAPI(true);

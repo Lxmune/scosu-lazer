@@ -24,6 +24,8 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Online;
+using osu.Game.Online.Rooms;
+using osu.Game.Screens.Ranking;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Difficulty;
@@ -48,6 +50,8 @@ namespace osu.Game.Screens.RankingV2
 
         public IBindable<bool> SamplePlaybackDisabled => samplePlaybackDisabled;
         private readonly Bindable<bool> samplePlaybackDisabled = new BindableBool();
+
+        internal Task<MultiplayerScore>? Submission { get; init; }
 
         public bool CanRetry { get; init; }
 
@@ -220,6 +224,9 @@ namespace osu.Game.Screens.RankingV2
             base.LoadComplete();
 
             score.BindValueChanged(_ => updateScore(), true);
+
+            if (Submission != null && score.Value is ScoreInfo local)
+                AddInternal(new SubmissionStatus(Submission, local, () => score.TriggerChange()));
 
             // To help the user out, automatically scroll to the relevant view once the user has scrolled enough on their own.
             scroll.UserScrolledByAmount += amount =>

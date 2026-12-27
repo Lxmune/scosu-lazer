@@ -245,6 +245,13 @@ namespace osu.Game.Screens.Ranking
             channel.Play();
         }
 
+        internal void RefreshSubmission()
+        {
+            ScorePosition.Value = Score.Position;
+            if (IsLoaded)
+                updateState();
+        }
+
         private void updateState()
         {
             topLayerContent?.FadeOut(content_fade_duration).Expire();

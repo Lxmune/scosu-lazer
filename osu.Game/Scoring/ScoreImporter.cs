@@ -148,6 +148,12 @@ namespace osu.Game.Scoring
 
         private APIUser? lookupUserById(int id)
         {
+            // The current player's identity is already known. Avoid an HTTP request
+            // inside the Realm write transaction on the first play of each session.
+            var local = api.LocalUser.Value;
+            if (api.IsLoggedIn && local?.OnlineID == id)
+                return local;
+
             if (idLookupCache.TryGetValue(id, out var existing))
             {
                 return existing;

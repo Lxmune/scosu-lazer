@@ -24,6 +24,7 @@ using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Extensions;
 using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
 using osu.Game.IO.Archives;
 using osu.Game.Online.API;
 using osu.Game.Overlays;
@@ -839,6 +840,7 @@ namespace osu.Game.Screens.Play
         /// This may include performing net requests or importing the score into the database, generally to ensure things are in a sane state for the play session.
         /// </summary>
         private Task<ScoreInfo> prepareScoreForDisplayTask;
+        private OsuSpriteText preparingResults;
 
         /// <summary>
         /// Handles changes in player state which may progress the completion of gameplay / this screen's lifetime.
@@ -872,6 +874,18 @@ namespace osu.Game.Screens.Play
                 return;
 
             GameplayState.HasPassed = true;
+
+            // Overlap solo submission and replay import with the outro and results delay.
+            // The import task is shared with the skip-outro and exit paths.
+            if (this is SoloPlayer && Configuration.ShowResults && prepareScoreForDisplayTask == null)
+            {
+                // Let the last judgement finish updating the score and replay before taking a snapshot.
+                Schedule(() =>
+                {
+                    if (GameplayState.HasPassed && ScoreProcessor.HasCompleted.Value && prepareScoreForDisplayTask == null)
+                        prepareAndImportScoreAsync();
+                });
+            }
 
             // Setting this early in the process means that even if something were to go wrong in the order of events following, there
             // is no chance that a user could return to the (already completed) Player instance from a child screen.
@@ -919,9 +933,22 @@ namespace osu.Game.Screens.Play
                 }
 
                 if (!prepareScoreForDisplayTask.IsCompleted)
-                    // If the asynchronous preparation has not completed, keep repeating this delegate.
+                {
+                    if (preparingResults == null && !SkipResultsScreen)
+                    {
+                        AddInternal(preparingResults = new OsuSpriteText
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Text = "Preparing results…",
+                            Depth = -100,
+                        });
+                        preparingResults.FadeInFromZero(250);
+                    }
                     return;
+                }
 
+                preparingResults?.Expire();
                 resultsDisplayDelegate?.Cancel();
 
                 if (prepareScoreForDisplayTask.GetResultSafely() == null)
@@ -970,6 +997,7 @@ namespace osu.Game.Screens.Play
             // Clone score before beginning any async processing.
             // - Must be run synchronously as the score may potentially be mutated in the background.
             // - Must be cloned for the same reason.
+            var timer = Stopwatch.StartNew();
             Score scoreCopy = Score.DeepClone();
 
             return prepareScoreForDisplayTask = Task.Run(async () =>
@@ -985,7 +1013,9 @@ namespace osu.Game.Screens.Play
 
                 try
                 {
+                    long prepared = timer.ElapsedMilliseconds;
                     await ImportScore(scoreCopy).ConfigureAwait(false);
+                    Logger.Log($"Score ready: preparation {prepared} ms, local import {timer.ElapsedMilliseconds - prepared} ms");
                 }
                 catch (Exception ex)
                 {

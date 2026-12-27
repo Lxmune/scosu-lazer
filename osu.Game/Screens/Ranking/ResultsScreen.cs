@@ -25,6 +25,7 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
 using osu.Game.Localisation;
 using osu.Game.Online.Placeholders;
+using osu.Game.Online.Rooms;
 using osu.Game.Overlays;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
@@ -50,6 +51,7 @@ namespace osu.Game.Screens.Ranking
         public readonly Bindable<ScoreInfo?> SelectedScore = new Bindable<ScoreInfo?>();
 
         public readonly ScoreInfo? Score;
+        internal Task<MultiplayerScore>? Submission { get; init; }
 
         protected ScorePanelList ScorePanelList { get; private set; } = null!;
 
@@ -255,7 +257,16 @@ namespace osu.Game.Screens.Ranking
 
             StatisticsPanel.State.BindValueChanged(onStatisticsStateChanged, true);
 
-            fetchScores(null);
+            if (Submission != null && Score != null)
+            {
+                AddInternal(new SubmissionStatus(Submission, Score, () =>
+                {
+                    ScorePanelList.GetScorePanels().FirstOrDefault(p => ReferenceEquals(p.Score, Score))?.RefreshSubmission();
+                    fetchScores(null);
+                }));
+            }
+            else
+                fetchScores(null);
         }
 
         protected override void Update()

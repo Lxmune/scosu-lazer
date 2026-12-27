@@ -70,6 +70,7 @@ namespace osu.Game.Screens.Play
             {
                 var results = new SoloResultsScreenV2(score)
                 {
+                    Submission = PendingSubmission,
                     CanRetry = true,
                     IsLocalPlay = true,
                 };
@@ -80,6 +81,7 @@ namespace osu.Game.Screens.Play
 
             return new SoloResultsScreen(score)
             {
+                Submission = PendingSubmission,
                 AllowRetry = true,
                 IsLocalPlay = true,
             };
