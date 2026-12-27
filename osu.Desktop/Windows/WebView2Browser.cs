@@ -21,7 +21,8 @@ namespace osu.Desktop.Windows
     /// WebView2 must be used from the thread of that window, which is the input thread: every call goes there.
     /// It only goes to this server's website and osu.ppy.sh; any other link is refused.
     /// To be quick, it's made in the background (<see cref="Preload"/>), a page of the website already shown opens another one in place
-    /// (the site's <c>scosuNavigate</c>, without loading it again), and a page being loaded only shows once it has something to show.
+    /// (the site's <c>scosuNavigate</c>, without loading it again), and the page asked for only shows once it's drawn: until then the one before it
+    /// (the website's home, the first time) is kept out of the window.
     /// What the game shows over it (<see cref="SetCutouts"/>) is cut out of its window (a window region), for the game to show through.
     /// </summary>
     [SupportedOSPlatform("windows")]
@@ -51,8 +52,18 @@ namespace osu.Desktop.Windows
         private IntPtr[] viewWindows = Array.Empty<IntPtr>();
         private HashSet<IntPtr> windowsBefore = new HashSet<IntPtr>();
 
-        // A page is being loaded in place of the one shown: the view stays hidden until it has something to show.
+        // The page asked for isn't drawn yet, the view still has the one before it: it's kept out of the window meanwhile.
+        // Not hidden, as pages aren't drawn while they are.
         private bool awaitingContent;
+
+        // Which page is awaited: the ones asked for before it no longer matter.
+        private int awaitedPage;
+
+        // The awaited page is being loaded, rather than opened by the website in the page already there.
+        private bool awaitingDocument;
+
+        // The view shows whatever it has after this long.
+        private const double longest_wait = 8000;
 
         public event Action<string>? TitleChanged;
         public event Action<string>? UrlChanged;
@@ -119,15 +130,23 @@ namespace osu.Desktop.Windows
             // A page of the website opens another one in place: much quicker than loading the site again.
             if (sameWebsitePage(web.Source, url, out string path))
             {
-                web.ExecuteScriptAsync($@"typeof window.scosuNavigate === 'function' ? (window.scosuNavigate({JsonSerializer.Serialize(path)}), true) : false")
+                awaitContent(document: false);
+
+                string script = $@"(() => {{
+                    if (typeof window.scosuNavigate !== 'function') return false;
+                    const before = location.href;
+                    window.scosuNavigate({JsonSerializer.Serialize(path)});
+                    ({tell_when_drawn})({awaitedPage}, () => location.href !== before);
+                    return true;
+                }})()";
+
+                web.ExecuteScriptAsync(script)
                    .ContinueWith(t => onWindowThread(() =>
                    {
                        if (pendingUrl != url)
                            return;
 
-                       if (!t.IsFaulted && t.GetResultSafely() == @"true")
-                           LoadingChanged?.Invoke(false);
-                       else
+                       if (t.IsFaulted || t.GetResultSafely() != @"true")
                            load(url);
                    }));
                 return;
@@ -145,19 +164,67 @@ namespace osu.Desktop.Windows
             ensureCreated();
         });
 
-        // A whole new page: hidden until it has something to show.
+        // A whole new page.
         private void load(string url)
         {
-            awaitingContent = true;
-            applyVisibility();
+            awaitContent(document: true);
             controller!.CoreWebView2.Navigate(url);
+        }
+
+        // Runs in the page: once `arrived` (the page asked for is in place) and drawn, says so with the number of the page.
+        // Frames only come while the view is visible, which is waited for. The website fades from a page to the next: that's skipped, as it starts from the page before.
+        private const string tell_when_drawn = @"async (page, arrived) => {
+            const frame = () => new Promise(done => { requestAnimationFrame(done); setTimeout(done, 100); });
+            const start = performance.now();
+            while (!arrived() && performance.now() - start < 5000) await frame();
+            while (document.visibilityState !== 'visible') await new Promise(done => document.addEventListener('visibilitychange', done, { once: true }));
+            for (let i = 0; i < 5; i++) {
+                await frame();
+                for (const animation of document.getAnimations())
+                    if (animation.effect?.pseudoElement?.startsWith('::view-transition')) animation.finish();
+            }
+            window.chrome.webview.postMessage('scosu-drawn:' + page);
+        }";
+
+        // The website puts its pages in #app, once its scripts have run.
+        private const string document_arrived = @"() => document.getElementById('app')?.childElementCount !== 0";
+
+        private void awaitContent(bool document)
+        {
+            int page = ++awaitedPage;
+            awaitingContent = true;
+            awaitingDocument = document;
+            applyBounds();
+
+            host.InputThread.Scheduler.AddDelayed(() =>
+            {
+                if (!disposed && page == awaitedPage)
+                    contentShown();
+            }, longest_wait);
+        }
+
+        private void contentShown()
+        {
+            if (!awaitingContent)
+                return;
+
+            awaitingContent = false;
+            applyBounds();
+            LoadingChanged?.Invoke(false);
+        }
+
+        // Off to the left of the window while the page asked for isn't drawn.
+        private void applyBounds()
+        {
+            if (controller != null)
+                controller.Bounds = awaitingContent ? bounds with { X = -bounds.Width - 100 } : bounds;
         }
 
         private void applyVisibility()
         {
             // Without its windows (not found), the cutouts can't be made: the view steps aside while there are any.
             if (controller != null)
-                controller.IsVisible = visible && !awaitingContent && (cutouts.Count == 0 || viewWindows.Length > 0);
+                controller.IsVisible = visible && (cutouts.Count == 0 || viewWindows.Length > 0);
         }
 
         public void SetCutouts(IReadOnlyList<RectangleI> value) => onWindowThread(() =>
@@ -223,7 +290,7 @@ namespace osu.Desktop.Windows
             if (controller == null)
                 return;
 
-            controller.Bounds = bounds;
+            applyBounds();
 
             // The cutouts are relative to the view's corner.
             if (cutouts.Count > 0)
@@ -364,7 +431,7 @@ namespace osu.Desktop.Windows
         {
             controller = c;
             controller.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 24, 22, 30);
-            controller.Bounds = bounds;
+            applyBounds();
             findViewWindows();
             applyCutouts();
             applyZoom();
@@ -378,11 +445,29 @@ namespace osu.Desktop.Windows
 
             web.DocumentTitleChanged += (_, _) => TitleChanged?.Invoke(web.DocumentTitle);
             web.SourceChanged += (_, _) => UrlChanged?.Invoke(web.Source);
-            web.ContentLoading += (_, _) => contentShown();
-            web.NavigationCompleted += (_, _) =>
+            web.WebMessageReceived += (_, e) =>
             {
-                contentShown();
-                LoadingChanged?.Invoke(false);
+                if (e.WebMessageAsJson == $@"""scosu-drawn:{awaitedPage}""")
+                    contentShown();
+            };
+
+            ulong navigation = 0;
+
+            web.DOMContentLoaded += (_, e) =>
+            {
+                if (awaitingContent && awaitingDocument && e.NavigationId == navigation)
+                    web.ExecuteScriptAsync($@"void ({tell_when_drawn})({awaitedPage}, {document_arrived})");
+            };
+            web.NavigationCompleted += (_, e) =>
+            {
+                // One that another replaced, like the website's home when a page is opened before it loaded.
+                if (e.NavigationId != navigation)
+                    return;
+
+                if (!awaitingContent)
+                    LoadingChanged?.Invoke(false);
+                else if (!e.IsSuccess)
+                    contentShown();
             };
 
             // This server's website and osu.ppy.sh only; osu:// links and beatmap downloads are handed back to the game.
@@ -392,6 +477,7 @@ namespace osu.Desktop.Windows
                 {
                     Logger.Log($@"In-game browser: osu link {e.Uri}");
                     e.Cancel = true;
+                    contentShown();
                     OsuLinkRequested?.Invoke(e.Uri);
                     return;
                 }
@@ -400,18 +486,21 @@ namespace osu.Desktop.Windows
                 {
                     Logger.Log($@"In-game browser: beatmap download {setId} ({e.Uri})");
                     e.Cancel = true;
+                    contentShown();
                     BeatmapDownloadRequested?.Invoke(setId);
                     return;
                 }
 
                 if (isAllowed(e.Uri))
                 {
+                    navigation = e.NavigationId;
                     LoadingChanged?.Invoke(true);
                     return;
                 }
 
                 Logger.Log($@"In-game browser: refused {e.Uri}");
                 e.Cancel = true;
+                contentShown();
             };
 
             web.DownloadStarting += (_, e) =>
@@ -458,15 +547,6 @@ namespace osu.Desktop.Windows
 
             if (pendingUrl != null)
                 load(pendingUrl);
-        }
-
-        private void contentShown()
-        {
-            if (!awaitingContent)
-                return;
-
-            awaitingContent = false;
-            applyVisibility();
         }
 
         private static bool isOsuLink(string url) =>

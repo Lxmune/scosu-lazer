@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps.Drawables;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Online.API;
@@ -18,6 +19,10 @@ using osu.Game.Online.Rooms;
 using osu.Game.Online.Spectator;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dashboard.Now;
+using osu.Game.Rulesets.Mania;
+using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Osu;
+using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Tests.Visual.Metadata;
 using osu.Game.Tests.Visual.Spectator;
 using osu.Game.Users;
@@ -187,6 +192,51 @@ namespace osu.Game.Tests.Visual.Online
             AddUntilStep("ladder around the player", () => shows("#15") && shows("#16") && shows("#18") && shows("#19") && !shows("#14") && !shows("#20"));
             AddUntilStep("gap to the one above", () => shows("41,220 to pass nekotaro"));
             AddUntilStep("week among friends", () => shows("You're 3rd of 3 · +1,620,000") && shows("220,000 behind Mireille"));
+        }
+
+        /// <summary>
+        /// The ladder is the one of the mode selected in the game, Relax and Autopilot included.
+        /// </summary>
+        [Test]
+        public void TestLadderFollowsMode()
+        {
+            var asked = new List<string>();
+
+            AddStep("remember the ladders asked for", () =>
+            {
+                asked.Clear();
+                var previous = dummyAPI.HandleRequest;
+                dummyAPI.HandleRequest = request =>
+                {
+                    if (request is GetUserRankingsRequest rankings)
+                        asked.Add(rankings.Ruleset.ShortName);
+                    return previous!(request);
+                };
+            });
+
+            AddUntilStep("osu! ladder", () => shows("GLOBAL · STANDARD") && shows("FRIENDS · STANDARD"));
+            AddStep("select Relax", () => SelectedMods.Value = new Mod[] { new OsuModRelax() });
+            AddUntilStep("Relax ladder", () => shows("GLOBAL · STANDARD (RX)") && shows("FRIENDS · STANDARD (RX)") && asked.LastOrDefault() == "osurx");
+            AddStep("add Hidden", () => SelectedMods.Value = new Mod[] { new OsuModRelax(), new OsuModHidden() });
+            AddAssert("not fetched again", () => asked, () => Has.Count.EqualTo(1));
+            AddStep("select mania", () =>
+            {
+                SelectedMods.Value = Array.Empty<Mod>();
+                Ruleset.Value = new ManiaRuleset().RulesetInfo;
+            });
+            AddUntilStep("mania ladder", () => shows("GLOBAL · MANIA") && asked.LastOrDefault() == "mania");
+            AddStep("back to osu!", () => Ruleset.Value = new OsuRuleset().RulesetInfo);
+        }
+
+        /// <summary>
+        /// Pictures are cropped to the card's cover: a square one used to cover the text under it.
+        /// </summary>
+        [Test]
+        public void TestCoverStaysInItsPlace()
+        {
+            AddUntilStep("rooms in", () => shows("chill 4-6 scoreV2"));
+            AddAssert("covers masked", () => display.ChildrenOfType<UpdateableOnlineBeatmapSetCover>().Where(c => c.FindClosestParent<NowCard>() != null)
+                                                    .All(c => c.Parent!.Parent is Container { Masking: true } cover && cover.DrawHeight < c.FindClosestParent<NowCard>()!.DrawHeight));
         }
 
         [Test]

@@ -20,6 +20,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Online.Chat;
 using osu.Game.Online.Spectator;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Settings;
@@ -50,6 +51,7 @@ namespace osu.Game.Screens.Play
         private Container beatmapPanelContainer = null!;
         private RoundedButton watchButton = null!;
         private SettingsCheckbox automaticDownload = null!;
+        private SpectatorChat chat = null!;
 
         private readonly APIUser targetUser;
 
@@ -72,7 +74,24 @@ namespace osu.Game.Screens.Play
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
-            InternalChild = new Container
+            InternalChildren = new Drawable[]
+            {
+                chat = new SpectatorChat(targetUser.Id),
+                // Between their plays; while they play, the player shows it.
+                new SpectatorChatDisplay(chat.Channel)
+                {
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
+                    Margin = new MarginPadding { Left = 20, Bottom = 80 },
+                    Size = new Vector2(400, 200),
+                },
+                createContent(config),
+            };
+        }
+
+        private Drawable createContent(OsuConfigManager config)
+        {
+            return new Container
             {
                 Masking = true,
                 CornerRadius = 20,
@@ -235,7 +254,7 @@ namespace osu.Game.Screens.Play
                 Beatmap.Value = spectatorGameplayState.Beatmap;
                 Ruleset.Value = spectatorGameplayState.Ruleset.RulesetInfo;
 
-                this.Push(new SpectatorPlayerLoader(spectatorGameplayState.Score, () => new SoloSpectatorPlayer(spectatorGameplayState.Score)));
+                this.Push(new SpectatorPlayerLoader(spectatorGameplayState.Score, () => new SoloSpectatorPlayer(spectatorGameplayState.Score, chat)));
             }
         }
 

@@ -79,15 +79,31 @@ namespace osu.Game.Beatmaps
         {
             // algorithm taken from https://github.com/ppy/osu-web/blob/027026fccc91525e39cee5d2f369f1b343eb1bf1/app/Models/UserStatistics/Model.php#L93-L94
             recommendedDifficultyMapping[ruleset.ShortName] =
-                ruleset.ShortName == @"taiko"
+                // scosu: servers which don't tell pp work it out themselves.
+                statistics.RecommendedDifficulty
+                ?? (ruleset.ShortName == @"taiko"
                     ? Math.Pow((double)(statistics.PP ?? 0), 0.35) * 0.27
-                    : Math.Pow((double)(statistics.PP ?? 0), 0.4) * 0.195;
+                    : Math.Pow((double)(statistics.PP ?? 0), 0.4) * 0.195);
 
             StarRatingUpdated?.Invoke();
         }
 
-        public double? GetRecommendedStarRatingFor(RulesetInfo ruleset)
-            => recommendedDifficultyMapping.TryGetValue(ruleset.ShortName, out double starRating) ? starRating : null;
+        // Nothing to recommend without pp (this used to say 0.00 stars).
+        public double? GetRecommendedStarRatingFor(RulesetInfo ruleset) => getRecommendation(ruleset.ShortName) is double starRating and > 0 ? starRating : null;
+
+        /// <summary>
+        /// The recommendation for a ruleset. scosu: for those who only play it with Relax or Autopilot, the highest of these leaderboards'.
+        /// </summary>
+        private double? getRecommendation(string rulesetShortName)
+        {
+            if (!recommendedDifficultyMapping.TryGetValue(rulesetShortName, out double starRating))
+                return null;
+
+            if (starRating > 0)
+                return starRating;
+
+            return rulesets.GetRuleset(rulesetShortName)?.WithRelaxLeaderboards().Max(r => recommendedDifficultyMapping.GetValueOrDefault(r.ShortName)) ?? starRating;
+        }
 
         /// <summary>
         /// Find the recommended difficulty from a selection of available difficulties for the current local user.
@@ -101,7 +117,7 @@ namespace osu.Game.Beatmaps
         {
             foreach (string r in orderedRulesets)
             {
-                if (!recommendedDifficultyMapping.TryGetValue(r, out double recommendation))
+                if (getRecommendation(r) is not double recommendation)
                     continue;
 
                 BeatmapInfo? beatmapInfo = beatmaps.Where(b => b.Ruleset.ShortName.Equals(r, StringComparison.Ordinal)).MinBy(b =>

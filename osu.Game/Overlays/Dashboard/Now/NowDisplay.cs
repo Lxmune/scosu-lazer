@@ -28,6 +28,8 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Metadata;
 using osu.Game.Online.Rooms;
+using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.OnlinePlay.Lounge.Components;
 using osu.Game.Screens.OnlinePlay.Multiplayer;
 using osu.Game.Users;
@@ -623,6 +625,12 @@ namespace osu.Game.Overlays.Dashboard.Now
                 },
             },
         };
+
+        /// <summary>
+        /// The leaderboard the selected ruleset and mods play on. Relax and Autopilot only have their own on servers that rank plays by osu!stable score.
+        /// </summary>
+        public static RulesetInfo SelectedLeaderboard(RulesetInfo ruleset, IReadOnlyList<Mod> mods, IAPIProvider api)
+            => api.Endpoints.RanksByStableScore ? ruleset.GetLeaderboardRuleset(mods.Select(m => m.Acronym)) : ruleset;
 
         /// <summary>
         /// A small caps heading, for the side panels.

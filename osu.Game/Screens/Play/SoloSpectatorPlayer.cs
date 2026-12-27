@@ -4,6 +4,7 @@
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Screens;
+using osu.Game.Online.Chat;
 using osu.Game.Online.Spectator;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play.Leaderboards;
@@ -20,7 +21,9 @@ namespace osu.Game.Screens.Play
 
         protected override UserActivity InitialActivity => new UserActivity.SpectatingUser(Score.ScoreInfo);
 
-        public SoloSpectatorPlayer(Score score)
+        private readonly SpectatorChat? chat;
+
+        public SoloSpectatorPlayer(Score score, SpectatorChat? chat = null)
             : base(score, new PlayerConfiguration
             {
                 AllowUserInteraction = false,
@@ -29,6 +32,7 @@ namespace osu.Game.Screens.Play
             })
         {
             this.score = score;
+            this.chat = chat;
         }
 
         [BackgroundDependencyLoader]
@@ -37,6 +41,15 @@ namespace osu.Game.Screens.Play
             SpectatorClient.OnUserBeganPlaying += userBeganPlaying;
 
             AddInternal(leaderboardProvider);
+
+            if (chat != null && LoadedBeatmapSuccessfully)
+            {
+                LoadComponentAsync(new SpectatorChatDisplay(chat.Channel)
+                {
+                    Width = 260,
+                    Height = 120,
+                }, HUDOverlay.TopLeftElements.Add);
+            }
         }
 
         public override bool OnExiting(ScreenExitEvent e)

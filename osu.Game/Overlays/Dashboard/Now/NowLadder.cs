@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -23,6 +24,7 @@ using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Metadata;
 using osu.Game.Overlays.Rankings;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Users;
 using osu.Game.Users.Drawables;
 using osuTK;
@@ -34,6 +36,7 @@ namespace osu.Game.Overlays.Dashboard.Now
     /// scosu: the local user's place on the global (or country) ranking: the two players just above and below them, with the gap to each,
     /// and a nudge when the one just below is playing right now.
     /// Ranked by ranked score on servers that rank plays by osu!stable score, by pp elsewhere.
+    /// In the mode selected in the game, with Relax and Autopilot apart like on the rankings (see <see cref="RelaxLeaderboards"/>).
     /// </summary>
     public partial class NowLadder : CompositeDrawable
     {
@@ -45,6 +48,9 @@ namespace osu.Game.Overlays.Dashboard.Now
 
         [Resolved]
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
+
+        [Resolved]
+        private IBindable<IReadOnlyList<Mod>> mods { get; set; } = null!;
 
         [Resolved]
         private LocalUserStatisticsProvider? statisticsProvider { get; set; }
@@ -72,6 +78,11 @@ namespace osu.Game.Overlays.Dashboard.Now
         private readonly IBindableDictionary<int, UserPresence> friendPresences = new BindableDictionary<int, UserPresence>();
 
         private (APIUser user, double lead)? chaser;
+
+        /// <summary>
+        /// The leaderboard shown.
+        /// </summary>
+        private RulesetInfo board = null!;
 
         public NowLadder()
         {
@@ -140,11 +151,19 @@ namespace osu.Game.Overlays.Dashboard.Now
             {
                 globalPill.Selected = !c.NewValue;
                 countryPill.Selected = c.NewValue;
-                heading.Text = (c.NewValue ? ScosuDashboardStrings.LadderCountry : ScosuDashboardStrings.LadderGlobal).ToString().ToUpperInvariant();
                 refresh();
             }, true);
 
             ruleset.BindValueChanged(_ => refresh());
+            mods.BindValueChanged(_ =>
+            {
+                if (NowDisplay.SelectedLeaderboard(ruleset.Value, mods.Value, api).ShortName != board.ShortName)
+                    refresh();
+            });
+
+            // They are fetched after logging in, and again after each play.
+            if (statisticsProvider != null)
+                statisticsProvider.StatisticsUpdated += onStatisticsUpdated;
 
             if (metadataClient != null)
             {
@@ -155,6 +174,12 @@ namespace osu.Game.Overlays.Dashboard.Now
             }
         }
 
+        private void onStatisticsUpdated(UserStatisticsUpdate update) => Schedule(() =>
+        {
+            if (update.Ruleset.ShortName == board.ShortName)
+                refresh();
+        });
+
         private void refresh()
         {
             cancel();
@@ -162,7 +187,18 @@ namespace osu.Game.Overlays.Dashboard.Now
             chaser = null;
             updateNote();
 
-            var stats = statisticsProvider?.GetStatisticsFor(ruleset.Value) ?? api.LocalUser.Value.Statistics;
+            board = NowDisplay.SelectedLeaderboard(ruleset.Value, mods.Value, api);
+
+            var scope = country.Value ? ScosuDashboardStrings.LadderCountry : ScosuDashboardStrings.LadderGlobal;
+            heading.Text = $@"{scope} · {board.Name}".ToUpperInvariant();
+
+            // The user's own statistics are those of the mode on their profile, which may be another one.
+            var stats = statisticsProvider == null ? api.LocalUser.Value.Statistics : statisticsProvider.GetStatisticsFor(board);
+
+            // On their way (see onStatisticsUpdated()).
+            if (stats == null && api.IsLoggedIn && (board.IsLegacyRuleset() || board.GetRelaxLeaderboardMod() != null))
+                return;
+
             int? rank = country.Value ? stats?.CountryRank : stats?.GlobalRank;
 
             if (rank is not int r || r <= 0)
@@ -184,7 +220,7 @@ namespace osu.Game.Overlays.Dashboard.Now
 
             foreach (int p in pages)
             {
-                var req = new GetUserRankingsRequest(ruleset.Value, api.Endpoints.RanksByStableScore ? UserRankingsType.Score : UserRankingsType.Performance, p,
+                var req = new GetUserRankingsRequest(board, api.Endpoints.RanksByStableScore ? UserRankingsType.Score : UserRankingsType.Performance, p,
                     country.Value ? api.LocalUser.Value.CountryCode : CountryCode.Unknown);
 
                 req.Success += response =>
@@ -312,6 +348,10 @@ namespace osu.Game.Overlays.Dashboard.Now
         protected override void Dispose(bool isDisposing)
         {
             cancel();
+
+            if (statisticsProvider != null)
+                statisticsProvider.StatisticsUpdated -= onStatisticsUpdated;
+
             base.Dispose(isDisposing);
         }
 
@@ -443,8 +483,14 @@ namespace osu.Game.Overlays.Dashboard.Now
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
 
         [Resolved]
+        private IBindable<IReadOnlyList<Mod>> mods { get; set; } = null!;
+
+        [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
+        private string? shownLeaderboard;
+
+        private OsuSpriteText heading = null!;
         private TruncatingSpriteText place = null!;
         private TruncatingSpriteText behind = null!;
         private Box bar = null!;
@@ -479,7 +525,7 @@ namespace osu.Game.Overlays.Dashboard.Now
                     Spacing = new Vector2(0, 4),
                     Children = new Drawable[]
                     {
-                        NowDisplay.Label(ScosuDashboardStrings.WeekFriends, colourProvider),
+                        heading = NowDisplay.Label(ScosuDashboardStrings.WeekFriends, colourProvider),
                         place = new TruncatingSpriteText
                         {
                             RelativeSizeAxes = Axes.X,
@@ -522,13 +568,22 @@ namespace osu.Game.Overlays.Dashboard.Now
         {
             base.LoadComplete();
             ruleset.BindValueChanged(_ => refresh(), true);
+            mods.BindValueChanged(_ =>
+            {
+                if (NowDisplay.SelectedLeaderboard(ruleset.Value, mods.Value, api).ShortName != shownLeaderboard)
+                    refresh();
+            });
         }
 
         private void refresh()
         {
             request?.Cancel();
 
-            var req = request = new GetGainedRankingsRequest(ruleset.Value, GainedRankingsPeriod.Week, RankingsSortCriteria.Friends);
+            var board = NowDisplay.SelectedLeaderboard(ruleset.Value, mods.Value, api);
+            shownLeaderboard = board.ShortName;
+            heading.Text = $@"{ScosuDashboardStrings.WeekFriends} · {board.Name}".ToUpperInvariant();
+
+            var req = request = new GetGainedRankingsRequest(board, GainedRankingsPeriod.Week, RankingsSortCriteria.Friends);
             req.Success += response =>
             {
                 if (req != request)

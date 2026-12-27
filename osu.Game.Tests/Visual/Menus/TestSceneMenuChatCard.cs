@@ -149,6 +149,11 @@ namespace osu.Game.Tests.Visual.Menus
                     user.TriggerSuccess(new APIUser { Id = 42, Username = user.Lookup });
                     return true;
 
+                // The message itself comes back separately (see confirmSent()).
+                case PostMessageRequest post:
+                    post.TriggerSuccess(new Message());
+                    return true;
+
                 default:
                     return false;
             }
@@ -387,6 +392,159 @@ namespace osu.Game.Tests.Visual.Menus
             AddUntilStep("grew", () => body().DrawHeight, () => Is.GreaterThan(460));
             AddUntilStep("top still on screen", () => body().ScreenSpaceDrawQuad.TopLeft.Y, () => Is.GreaterThanOrEqualTo(card.Parent!.ScreenSpaceDrawQuad.TopLeft.Y));
         }
+
+        /// <summary>
+        /// The box used to be forty times as tall as its place, with the text in the middle of it: out of view.
+        /// </summary>
+        [Test]
+        public void TestTypedTextIsVisible()
+        {
+            AddUntilStep("placeholder in the box", () => insideBox(textBox().ChildrenOfType<SpriteText>().First()));
+            AddStep("click the box", () => click(textBox().Parent!));
+            AddAssert("box focused", () => textBox().HasFocus);
+            AddStep("type", () => textBox().Text = "hello");
+            AddUntilStep("letters in the box", () => typedLetters().Count(insideBox), () => Is.EqualTo(5));
+
+            AddStep("type a long message", () => textBox().Text = string.Concat(Enumerable.Repeat("long", 60)));
+            AddUntilStep("end of it in the box", () => insideBox(typedLetters().Last()));
+
+            SpriteText[] typedLetters() => textBox().ChildrenOfType<SpriteText>().Where(t => t.Text.ToString().Length == 1).ToArray();
+
+            bool insideBox(Drawable text)
+            {
+                var box = textBox().Parent!.ScreenSpaceDrawQuad.AABBFloat;
+                var area = text.ScreenSpaceDrawQuad.AABBFloat;
+                return area.Height > 0 && area.Top >= box.Top && area.Bottom <= box.Bottom && area.Left >= box.Left && area.Right <= box.Right;
+            }
+        }
+
+        [Test]
+        public void TestMessagesKeepTheirOrder()
+        {
+            waitForLines(@"anyone up for a multi?", @"Welcome to scosu! Type !help for commands.");
+
+            send(@"me!");
+            waitForLines(@"anyone up for a multi?", @"Welcome to scosu! Type !help for commands.", @"me!");
+
+            AddStep("someone answers before it is confirmed", () => general.AddNewMessages(message(3, @"same here")));
+            waitForLines(@"anyone up for a multi?", @"Welcome to scosu! Type !help for commands.", @"same here", @"me!");
+
+            confirmSent(4);
+            AddStep("someone answers after it", () => general.AddNewMessages(message(5, @"room is up")));
+            waitForLines(@"anyone up for a multi?", @"Welcome to scosu! Type !help for commands.", @"same here", @"me!", @"room is up");
+
+            AddStep("older messages arrive", () => general.AddNewMessages(message(0, @"hi all")));
+            waitForLines(@"hi all", @"anyone up for a multi?", @"Welcome to scosu! Type !help for commands.", @"same here", @"me!", @"room is up");
+        }
+
+        /// <summary>
+        /// Sending a message moves the ones above it up once, and nothing else.
+        /// </summary>
+        [Test]
+        public void TestSendingScrollsOnce()
+        {
+            float lastTop = 0;
+            bool movedDown = false;
+            bool pillSeen = false;
+
+            AddStep("fill the chat", () => general.AddNewMessages(Enumerable.Range(3, 30).Select(i => message(i, $@"message {i}")).ToArray()));
+            AddUntilStep("filled", () => lines().Length, () => Is.EqualTo(32));
+            AddWaitStep("settle", 5);
+            AddStep("watch the first message", () =>
+            {
+                lastTop = lines()[0].ScreenSpaceDrawQuad.TopLeft.Y;
+                movedDown = false;
+                pillSeen = false;
+                card.OnUpdate += _ =>
+                {
+                    float top = lines()[0].ScreenSpaceDrawQuad.TopLeft.Y;
+                    movedDown |= top > lastTop + 0.5f;
+                    lastTop = top;
+                    pillSeen |= latestPill().Alpha > 0;
+                };
+            });
+
+            send(@"one");
+            confirmSent(40);
+            AddWaitStep("settle", 5);
+            AddAssert("never went back down", () => !movedDown);
+
+            AddStep("several at once", () =>
+            {
+                for (int i = 41; i < 46; i++)
+                    general.AddNewMessages(message(i, $@"message {i}"));
+            });
+            AddWaitStep("next frame", 1);
+            AddStep("one more", () => general.AddNewMessages(message(46, @"last")));
+            AddUntilStep("last one in view", () => lines().Last().ScreenSpaceDrawQuad.BottomLeft.Y, () => Is.LessThanOrEqualTo(textBox().Parent!.ScreenSpaceDrawQuad.TopLeft.Y));
+            AddAssert("no offer to go to the latest", () => pillSeen, () => Is.False);
+
+            AddStep("scroll up", () =>
+            {
+                InputManager.MoveMouseTo(card);
+                InputManager.ScrollVerticalBy(10);
+            });
+            AddWaitStep("settle", 5);
+            AddStep("someone writes", () => general.AddNewMessages(message(47, @"new one")));
+            AddUntilStep("offered now", () => latestPill().Alpha, () => Is.GreaterThan(0.9f));
+            AddStep("go to it", () => click(latestPill()));
+            AddUntilStep("not offered anymore", () => latestPill().Alpha, () => Is.Zero);
+
+            Drawable latestPill() => card.ChildrenOfType<OsuSpriteText>().Single(t => t.Text.ToString() == "↓ Latest").Parent!.Parent!;
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestClockButton(bool compact)
+        {
+            AddStep("set layout", () => config.SetValue(OsuSetting.ScosuMenuChatCompactLayout, compact));
+            AddAssert("no times", () => times(), () => Is.Empty);
+            AddStep("click the clock", () => click(clock()));
+            AddUntilStep("a time per message", () => times().Length, () => Is.EqualTo(2));
+            AddUntilStep("left of the message", () => lines().All(l => l.ChildrenOfType<SpriteText>().Where(t => t.DrawWidth > 0).MinBy(t => t.ScreenSpaceDrawQuad.TopLeft.X)?.Text.ToString().Contains(':') == true));
+            AddStep("click again", () => click(clock()));
+            AddUntilStep("no times", () => times(), () => Is.Empty);
+
+            IconButton clock() => card.ChildrenOfType<IconButton>().Single(b => b.Icon.Equals(FontAwesome.Regular.Clock));
+
+            string[] times() => lines().SelectMany(l => l.ChildrenOfType<OsuSpriteText>()).Select(t => t.Text.ToString()).Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d\d:\d\d")).ToArray();
+        }
+
+        private OsuTextBox textBox() => card.ChildrenOfType<OsuTextBox>().Single();
+
+        private MenuChatCard.MenuChatLine[] lines() => card.ChildrenOfType<MenuChatCard.MenuChatLine>().OrderBy(l => l.ScreenSpaceDrawQuad.TopLeft.Y).ToArray();
+
+        private void waitForLines(params string[] expected) =>
+            AddUntilStep("messages in order", () => lines().Select(l => l.Message.Content), () => Is.EqualTo(expected));
+
+        private static Message message(long id, string content) => new Message(id)
+        {
+            Sender = new APIUser { Id = 2, Username = @"alice" },
+            Content = content,
+            Timestamp = DateTimeOffset.UtcNow,
+        };
+
+        private void send(string text)
+        {
+            AddStep("click the box", () => click(textBox().Parent!));
+            AddStep($"send \"{text}\"", () =>
+            {
+                textBox().Text = text;
+                InputManager.Key(Key.Enter);
+            });
+        }
+
+        private void confirmSent(long id) => AddStep("server confirms the message", () =>
+        {
+            var echo = general.Messages.OfType<LocalEchoMessage>().Single();
+            general.AddNewMessages(new Message(id)
+            {
+                Sender = echo.Sender,
+                Content = echo.Content,
+                Uuid = echo.Uuid,
+                Timestamp = DateTimeOffset.UtcNow,
+            });
+        });
 
         // The card itself, without its margin.
         private Drawable body() => card.ChildrenOfType<MenuChatCard.ResizeHandle>().First().Parent!;

@@ -58,6 +58,12 @@ namespace osu.Game.Users
         [JsonProperty(@"pp")]
         public decimal? PP;
 
+        /// <summary>
+        /// The star rating suggested to the local user by scosu servers, which don't tell their <see cref="PP"/>. Null without any play to go by.
+        /// </summary>
+        [JsonProperty(@"recommended_difficulty")]
+        public double? RecommendedDifficulty;
+
         [JsonProperty(@"ranked_score")]
         public long RankedScore;
 

@@ -8,12 +8,12 @@ namespace osu.Game.Online.API.Requests
 {
     public abstract class GetRankingsRequest<TModel> : APIRequest<TModel> where TModel : class
     {
-        private readonly RulesetInfo ruleset;
+        public readonly RulesetInfo Ruleset;
         private readonly int page;
 
         protected GetRankingsRequest(RulesetInfo ruleset, int page = 1)
         {
-            this.ruleset = ruleset;
+            Ruleset = ruleset;
             this.page = page;
         }
 
@@ -26,7 +26,7 @@ namespace osu.Game.Online.API.Requests
             return req;
         }
 
-        protected override string Target => $"rankings/{ruleset.ShortName}/{TargetPostfix()}";
+        protected override string Target => $"rankings/{Ruleset.ShortName}/{TargetPostfix()}";
 
         protected abstract string TargetPostfix();
     }

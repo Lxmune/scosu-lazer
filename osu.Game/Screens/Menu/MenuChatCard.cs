@@ -24,6 +24,7 @@ using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.Chat;
 using osu.Game.Overlays;
+using osu.Game.Overlays.Chat;
 using osu.Game.Screens.Menu.Hub;
 using osuTK;
 using osuTK.Graphics;
@@ -100,7 +101,7 @@ namespace osu.Game.Screens.Menu
         private readonly BindableFloat cardHeight = new BindableFloat(240) { MinValue = MIN_HEIGHT, MaxValue = MAX_HEIGHT, Precision = 1f };
         private readonly BindableFloat backgroundOpacity = new BindableFloat(0.82f) { MinValue = 0.35f, MaxValue = 1f, Precision = 0.01f };
         private readonly BindableFloat fontSize = new BindableFloat(12.5f) { MinValue = 10.5f, MaxValue = 16f, Precision = 0.5f };
-        private readonly Bindable<bool> showTimestamps = new Bindable<bool>(false);
+        private readonly BindableBool showTimestamps = new BindableBool();
         private readonly Bindable<bool> compactLayout = new Bindable<bool>(true);
         private readonly Bindable<bool> showChannelBar = new Bindable<bool>(true);
         private readonly Bindable<bool> showQuickCommands = new Bindable<bool>(false);
@@ -123,6 +124,7 @@ namespace osu.Game.Screens.Menu
         private OsuSpriteText userCountText = null!;
         private Container collapsedUnreadPill = null!;
         private OsuSpriteText collapsedUnreadText = null!;
+        private IconButton timestampsButton = null!;
         private IconButton customizeButton = null!;
         private IconButton collapseButton = null!;
         private IconButton openChatButton = null!;
@@ -135,7 +137,6 @@ namespace osu.Game.Screens.Menu
         private FillFlowContainer<QuickCommandChip> quickCommandFlow = null!;
         private Container inputContainer = null!;
         private MenuChatTextBox textBox = null!;
-        private Container inputBorder = null!;
         private Container customizeOverlay = null!;
         private OsuSpriteText opacityValueText = null!;
         private OsuSpriteText fontSizeValueText = null!;
@@ -305,6 +306,7 @@ namespace osu.Game.Screens.Menu
                             Children = new Drawable[]
                             {
                                 new ChatPickerButton(this),
+                                timestampsButton = createHeaderButton(FontAwesome.Regular.Clock, ScosuMenuStrings.MenuChatTimestamps, showTimestamps.Toggle),
                                 customizeButton = createHeaderButton(FontAwesome.Solid.SlidersH, ScosuMenuStrings.MenuChatCustomize, toggleCustomize),
                                 collapseButton = createHeaderButton(FontAwesome.Solid.ChevronDown, ScosuMenuStrings.MenuChatCollapse, toggleCollapse),
                                 openChatButton = createHeaderButton(FontAwesome.Solid.Comments, ChatStrings.HeaderDescription, openChat),
@@ -415,22 +417,16 @@ namespace osu.Game.Screens.Menu
                         {
                             RelativeSizeAxes = Axes.Both,
                             Padding = new MarginPadding { Horizontal = 6, Vertical = 4 },
-                            Child = inputBorder = new Container
+                            Child = textBox = new MenuChatTextBox
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Masking = true,
+                                // Text boxes start out 40 pixels tall, which would now mean 40 times the size of this place.
+                                Height = 1,
+                                PlaceholderText = Resources.Localisation.Web.ChatStrings.InputPlaceholder,
+                                FontSize = 13,
                                 CornerRadius = 6,
-                                BorderThickness = 1,
-                                BorderColour = Color4.White.Opacity(0.09f),
-                                Child = textBox = new MenuChatTextBox
-                                {
-                                    RelativeSizeAxes = Axes.Both,
-                                    PlaceholderText = Resources.Localisation.Web.ChatStrings.InputPlaceholder,
-                                    FontSize = 13,
-                                    CornerRadius = 6,
-                                    HoldFocus = false,
-                                    ReleaseFocusOnCommit = true,
-                                },
+                                HoldFocus = false,
+                                ReleaseFocusOnCommit = true,
                             },
                         },
                     },
@@ -602,12 +598,7 @@ namespace osu.Game.Screens.Menu
             menuArea = this.FindClosestParent<PopoverContainer>();
 
             textBox.OnCommit += onCommit;
-            textBox.Focused += () =>
-            {
-                inputBorder.BorderColour = ScosuMenuStyle.VIOLET;
-                markActiveChannelRead();
-            };
-            textBox.FocusLostAction += () => inputBorder.BorderColour = Color4.White.Opacity(0.09f);
+            textBox.Focused += markActiveChannelRead;
 
             accentHue.BindValueChanged(_ => applyTheme(), true);
             cardVisible.BindValueChanged(_ => updateCardVisibility(), true);
@@ -620,6 +611,7 @@ namespace osu.Game.Screens.Menu
                 opacityValueText.Text = $"{e.NewValue:P0}";
             }, true);
             fontSize.BindValueChanged(e => fontSizeValueText.Text = $"{e.NewValue:0.#}px", true);
+            showTimestamps.BindValueChanged(_ => updateTimestampsButton(), true);
             showChannelBar.BindValueChanged(_ => updateSubBars(), true);
             showQuickCommands.BindValueChanged(_ => updateSubBars(), true);
 
@@ -654,6 +646,7 @@ namespace osu.Game.Screens.Menu
             opacitySlider.AccentColour = ScosuMenuStyle.VIOLET;
             fontSizeSlider.AccentColour = ScosuMenuStyle.VIOLET;
             customizeButton.IconColour = customizeOpen ? ScosuMenuStyle.VIOLET : ScosuMenuStyle.TEXT_DIM;
+            updateTimestampsButton();
             collapsedUnreadPill.Children.OfType<Box>().First().Colour = ScosuMenuStyle.VIOLET_DEEP;
 
             foreach (var tab in channelTabs.Values)
@@ -686,7 +679,7 @@ namespace osu.Game.Screens.Menu
         private void applyLayout(bool animate)
         {
             float targetWidth = Math.Clamp(cardWidth.Value, MIN_WIDTH, availableSize.X);
-            headerText.MaxWidth = targetWidth - 184;
+            headerText.MaxWidth = targetWidth - 210;
             float targetHeight = collapsed.Value ? header_height + 2 : Math.Clamp(cardHeight.Value, MIN_HEIGHT, availableSize.Y);
 
             if (animate)
@@ -762,6 +755,8 @@ namespace osu.Game.Screens.Menu
             customizeButton.IconColour = customizeOpen ? ScosuMenuStyle.VIOLET : ScosuMenuStyle.TEXT_DIM;
         }
 
+        private void updateTimestampsButton() => timestampsButton.IconColour = showTimestamps.Value ? ScosuMenuStyle.VIOLET : ScosuMenuStyle.TEXT_DIM;
+
         private void toggleCollapse() => collapsed.Value = !collapsed.Value;
 
         private void resetDefaults()
@@ -778,7 +773,7 @@ namespace osu.Game.Screens.Menu
             collapsed.SetDefault();
         }
 
-        private static bool isChat(Channel channel) => channel.Type is ChannelType.Public or ChannelType.PM;
+        private static bool isChat(Channel channel) => channel.Type is ChannelType.Public or ChannelType.PM or ChannelType.Spectator;
 
         private HashSet<string> hiddenNames => hiddenChannels.Value.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -817,7 +812,7 @@ namespace osu.Game.Screens.Menu
             var hidden = hiddenNames;
             var ordered = joinedChannels
                           .Where(c => isChat(c) && !hidden.Contains(Uri.EscapeDataString(c.Name)))
-                          .OrderBy(c => c.Name == CHANNEL_NAME && c.Type == ChannelType.Public ? 0 : c.Type == ChannelType.Public ? 1 : 2)
+                          .OrderBy(c => c.Name == CHANNEL_NAME && c.Type == ChannelType.Public ? 0 : c.Type == ChannelType.PM ? 2 : 1)
                           .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
                           .ToList();
 
@@ -1155,7 +1150,7 @@ namespace osu.Game.Screens.Menu
             private readonly MenuChatCard owner;
             private readonly Channel channel;
 
-            public MenuItem[] ContextMenuItems => new MenuItem[]
+            public MenuItem[] ContextMenuItems => new[]
             {
                 new OsuMenuItem("Open in full chat", MenuItemType.Highlighted, () =>
                 {
@@ -1171,7 +1166,7 @@ namespace osu.Game.Screens.Menu
                 }),
                 new OsuMenuItem(channel.Type == ChannelType.PM ? "Close conversation" : "Leave channel", MenuItemType.Destructive,
                     () => owner.channelManager?.LeaveChannel(channel)),
-            };
+            }.SkipLast(channel.Type == ChannelType.Spectator ? 1 : 0).ToArray<MenuItem>(); // It closes when the watching ends.
 
             protected override bool OnMouseDown(MouseDownEvent e)
             {
@@ -1514,16 +1509,34 @@ namespace osu.Game.Screens.Menu
         private partial class MenuChatTextBox : HistoryTextBox
         {
             public Action? Focused;
-            public Action? FocusLostAction;
+
+            private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
             protected override FontUsage Font => OsuFont.Inter.With(size: FontSize);
+
+            public MenuChatTextBox()
+            {
+                // The usual one is too thick for a box this small.
+                DrawBorder = false;
+                BorderThickness = 1;
+            }
 
             protected override void LoadComplete()
             {
                 base.LoadComplete();
-                BackgroundUnfocused = Color4.Black.Opacity(0.42f);
-                BackgroundFocused = Color4.Black.Opacity(0.68f);
+
+                // The base class sets its own colours again whenever the accent changes.
+                accentHue.BindValueChanged(_ =>
+                {
+                    BackgroundUnfocused = Color4.Black.Opacity(0.42f);
+                    BackgroundFocused = Color4.Black.Opacity(0.68f);
+                    // Sent messages show up in the chat: no need for the box to flash.
+                    BackgroundCommit = BackgroundUnfocused;
+                    updateBorder();
+                }, true);
             }
+
+            private void updateBorder() => BorderColour = HasFocus ? ScosuMenuStyle.VIOLET : Color4.White.Opacity(0.09f);
 
             protected override bool OnKeyDown(KeyDownEvent e)
             {
@@ -1546,13 +1559,14 @@ namespace osu.Game.Screens.Menu
             protected override void OnFocus(FocusEvent e)
             {
                 base.OnFocus(e);
+                updateBorder();
                 Focused?.Invoke();
             }
 
             protected override void OnFocusLost(FocusLostEvent e)
             {
                 base.OnFocusLost(e);
-                FocusLostAction?.Invoke();
+                updateBorder();
             }
         }
 
@@ -1568,13 +1582,19 @@ namespace osu.Game.Screens.Menu
             private readonly IBindable<bool> compactLayout;
             private readonly IBindable<bool> prefer24Hour;
 
-            private readonly OsuScrollContainer scroll;
+            private readonly ChannelScrollContainer scroll;
             private readonly FillFlowContainer<MenuChatLine> flow;
+
+            /// <summary>
+            /// The lines from top to bottom.
+            /// </summary>
+            private readonly List<MenuChatLine> lines = new List<MenuChatLine>();
+
             private readonly OsuSpriteText emptyState;
             private readonly OsuClickableContainer jumpToBottom;
 
             private Channel? channel;
-            private bool stickyBottom = true;
+            private bool jumpToBottomShown;
 
             public MenuMessageFeed(Bindable<float> fontSize, Bindable<bool> showTimestamps, Bindable<bool> compactLayout, Bindable<bool> prefer24Hour)
             {
@@ -1585,7 +1605,7 @@ namespace osu.Game.Screens.Menu
 
                 InternalChildren = new Drawable[]
                 {
-                    scroll = new OsuScrollContainer
+                    scroll = new ChannelScrollContainer
                     {
                         RelativeSizeAxes = Axes.Both,
                         ScrollbarOverlapsContent = false,
@@ -1615,12 +1635,7 @@ namespace osu.Game.Screens.Menu
                         Masking = true,
                         CornerRadius = 10,
                         Alpha = 0,
-                        Action = () =>
-                        {
-                            stickyBottom = true;
-                            scroll.ScrollToEnd();
-                            this.jumpToBottom?.FadeOut(120);
-                        },
+                        Action = () => scroll.ScrollToEnd(),
                         Children = new Drawable[]
                         {
                             new Box
@@ -1675,7 +1690,6 @@ namespace osu.Game.Screens.Menu
                     channel.PendingMessageResolved += onPendingResolved;
                 }
 
-                stickyBottom = true;
                 rebuildLines();
             }
 
@@ -1683,24 +1697,24 @@ namespace osu.Game.Screens.Menu
             {
                 base.Update();
 
-                if (scroll.IsLoaded)
-                {
-                    bool atBottom = scroll.Current >= scroll.ScrollableExtent - 16;
-                    if (atBottom)
-                    {
-                        stickyBottom = true;
-                        jumpToBottom.FadeOut(120);
-                    }
-                    else if (scroll.ScrollableExtent > 20)
-                    {
-                        stickyBottom = false;
-                    }
-                }
+                if (jumpToBottomShown && scroll.IsScrolledToEnd())
+                    showJumpToBottom(false);
+            }
+
+            private void showJumpToBottom(bool show)
+            {
+                if (jumpToBottomShown == show)
+                    return;
+
+                jumpToBottomShown = show;
+                jumpToBottom.FadeTo(show ? 1 : 0, 120);
             }
 
             private void rebuildLines()
             {
                 flow.Clear();
+                lines.Clear();
+                showJumpToBottom(false);
 
                 if (channel == null || channel.Messages.Count == 0)
                 {
@@ -1714,56 +1728,99 @@ namespace osu.Game.Screens.Menu
                 foreach (var message in messages)
                     addLine(message);
 
+                applyOrder();
                 ScheduleAfterChildren(() => scroll.ScrollToEnd(false));
             }
 
-            private void onNewMessages(IEnumerable<Message> messages) => Schedule(() =>
+            private void onNewMessages(IEnumerable<Message> messages)
             {
-                if (channel == null)
-                    return;
+                var source = channel;
 
-                bool wasSticky = stickyBottom;
-                emptyState.FadeOut(120);
+                Schedule(() =>
+                {
+                    // Another chat may have been opened in the meantime.
+                    if (channel == null || channel != source)
+                        return;
 
-                foreach (var msg in messages)
-                    addLine(msg);
+                    bool followed = scroll.IsScrolledToEnd();
+                    emptyState.FadeOut(120);
 
-                while (flow.Count > max_visible_messages)
-                    flow.Remove(flow[0], true);
+                    foreach (var msg in messages)
+                        addLine(msg);
 
-                if (wasSticky)
-                    ScheduleAfterChildren(() => scroll.ScrollToEnd());
-                else
-                    jumpToBottom.FadeIn(150);
-            });
+                    while (lines.Count > max_visible_messages)
+                    {
+                        // Keeps the rest where it is on the screen.
+                        scroll.OffsetScrollPosition(-(lines[0].DrawHeight + flow.Spacing.Y));
+                        removeLine(lines[0]);
+                    }
+
+                    applyOrder();
+
+                    // The scroll container follows new messages by itself when it was at the end.
+                    if (messages.Any(m => m is LocalMessage))
+                        scroll.ScrollToEnd();
+                    else if (!followed)
+                        showJumpToBottom(true);
+                });
+            }
 
             private void onMessageRemoved(Message message) => Schedule(() =>
             {
-                var line = flow.FirstOrDefault(l => l.Message.Equals(message));
+                var line = findLine(message);
                 if (line != null)
-                    flow.Remove(line, true);
+                    removeLine(line);
 
-                if (flow.Count == 0)
+                if (lines.Count == 0)
                     emptyState.FadeIn(120);
             });
 
             private void onPendingResolved(LocalEchoMessage echo, Message final) => Schedule(() =>
             {
-                var line = flow.FirstOrDefault(l => l.Message.Equals(echo));
-                if (line != null)
-                {
-                    int index = flow.IndexOf(line);
-                    flow.Remove(line, true);
-                    var replacement = createLine(final);
-                    flow.Add(replacement);
-                    flow.SetLayoutPosition(replacement, index);
-                }
+                var line = findLine(echo);
+                if (line == null)
+                    return;
+
+                removeLine(line);
+                addLine(final);
+                applyOrder();
             });
 
+            private MenuChatLine? findLine(Message message) => lines.Find(l => l.Message.Equals(message));
+
+            private void removeLine(MenuChatLine line)
+            {
+                lines.Remove(line);
+                flow.Remove(line, true);
+            }
+
+            /// <summary>
+            /// Adds a message at its place: in the order the server received them, with the ones it has yet to confirm at the end.
+            /// Times can't be used for this, as the clocks of the player and the server may differ.
+            /// </summary>
             private void addLine(Message message)
             {
+                if (findLine(message) != null)
+                    return;
+
+                int index = lines.Count;
+
+                if (message is not LocalMessage)
+                {
+                    int newer = lines.FindIndex(l => l.Message is LocalEchoMessage || l.Message.Id > message.Id);
+                    if (newer >= 0)
+                        index = newer;
+                }
+
                 var line = createLine(message);
+                lines.Insert(index, line);
                 flow.Add(line);
+            }
+
+            private void applyOrder()
+            {
+                for (int i = 0; i < lines.Count; i++)
+                    flow.SetLayoutPosition(lines[i], i);
             }
 
             private MenuChatLine createLine(Message message)
@@ -1790,7 +1847,7 @@ namespace osu.Game.Screens.Menu
             }
         }
 
-        private partial class MenuChatLine : CompositeDrawable
+        internal partial class MenuChatLine : CompositeDrawable
         {
             public readonly Message Message;
 
@@ -1804,7 +1861,7 @@ namespace osu.Game.Screens.Menu
                 CornerRadius = 4;
 
                 Color4 senderColour = getSenderColour(Message);
-                string timestamp = Message.Timestamp.ToLocalTime().ToString(use24Hour ? @"HH:mm" : @"h:mm tt");
+                string timestamp = Message.Timestamp.ToLocalTime().ToString(use24Hour ? @"HH:mm" : @"hh:mm tt");
 
                 if (isMention)
                 {
@@ -1812,6 +1869,21 @@ namespace osu.Game.Screens.Menu
                     {
                         RelativeSizeAxes = Axes.Both,
                         Colour = ScosuMenuStyle.VIOLET_DEEP.Opacity(0.24f),
+                    });
+                }
+
+                var columns = new List<Dimension>();
+                var cells = new List<Drawable>();
+
+                if (showTimestamp)
+                {
+                    columns.Add(new Dimension(GridSizeMode.AutoSize));
+                    cells.Add(new OsuSpriteText
+                    {
+                        Text = timestamp,
+                        Font = OsuFont.GetFont(size: Math.Max(9.5f, fontSize - 2), weight: FontWeight.SemiBold, fixedWidth: true),
+                        Colour = Color4.White.Opacity(0.42f),
+                        Margin = new MarginPadding { Right = 6, Top = 1 },
                     });
                 }
 
@@ -1825,17 +1897,7 @@ namespace osu.Game.Screens.Menu
                     {
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
-                        Padding = new MarginPadding { Horizontal = 5, Vertical = 2 },
                     };
-
-                    if (showTimestamp)
-                    {
-                        flow.AddText($@"{timestamp} ", s =>
-                        {
-                            s.Font = OsuFont.GetFont(size: Math.Max(9.5f, fontSize - 2), weight: FontWeight.SemiBold, fixedWidth: true);
-                            s.Colour = Color4.White.Opacity(0.42f);
-                        });
-                    }
 
                     if (Message is InfoMessage)
                     {
@@ -1866,7 +1928,8 @@ namespace osu.Game.Screens.Menu
                         });
                     }
 
-                    AddInternal(flow);
+                    columns.Add(new Dimension());
+                    cells.Add(flow);
                 }
                 else
                 {
@@ -1897,28 +1960,13 @@ namespace osu.Game.Screens.Menu
                         });
                     }
 
-                    var columns = new List<Dimension>();
-                    var cells = new List<Drawable>();
-
-                    if (showTimestamp)
-                    {
-                        columns.Add(new Dimension(GridSizeMode.Absolute, 38));
-                        cells.Add(new OsuSpriteText
-                        {
-                            Text = timestamp,
-                            Font = OsuFont.GetFont(size: Math.Max(9.5f, fontSize - 2), weight: FontWeight.SemiBold, fixedWidth: true),
-                            Colour = Color4.White.Opacity(0.42f),
-                            Margin = new MarginPadding { Right = 4, Top = 1 },
-                        });
-                    }
-
                     columns.Add(new Dimension(GridSizeMode.Absolute, 84));
                     var userFlow = new LinkFlowContainer
                     {
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
                         TextAnchor = Anchor.TopRight,
-                        Margin = new MarginPadding { Right = 6 },
+                        Padding = new MarginPadding { Right = 6 },
                     };
 
                     if (Message is not InfoMessage)
@@ -1934,17 +1982,17 @@ namespace osu.Game.Screens.Menu
 
                     columns.Add(new Dimension());
                     cells.Add(contentFlow);
-
-                    AddInternal(new GridContainer
-                    {
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Padding = new MarginPadding { Horizontal = 5, Vertical = 2 },
-                        RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                        ColumnDimensions = columns.ToArray(),
-                        Content = new[] { cells.ToArray() },
-                    });
                 }
+
+                AddInternal(new GridContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Padding = new MarginPadding { Horizontal = 5, Vertical = 2 },
+                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                    ColumnDimensions = columns.ToArray(),
+                    Content = new[] { cells.ToArray() },
+                });
             }
 
             private static Color4 getSenderColour(Message message)

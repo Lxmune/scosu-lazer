@@ -105,6 +105,8 @@ namespace osu.Game.Overlays.Dashboard.Now
                 {
                     RelativeSizeAxes = Axes.X,
                     Height = max_cover_height,
+                    // Pictures keep their proportions, so they are larger than this.
+                    Masking = true,
                     Children = new Drawable[]
                     {
                         new Box

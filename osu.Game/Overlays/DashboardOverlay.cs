@@ -51,6 +51,25 @@ namespace osu.Game.Overlays
             Show();
         }
 
+        private bool resettingTab;
+
+        protected override void PopOutComplete()
+        {
+            base.PopOutComplete();
+
+            // scosu: it always opens on its "now" tab (F9, the toolbar), unless something asks for another one.
+            resettingTab = true;
+            Header.Current.Value = DashboardOverlayTabs.Now;
+            resettingTab = false;
+        }
+
+        protected override void OnTabChanged(DashboardOverlayTabs tab)
+        {
+            // Closed: nothing to load until it opens.
+            if (!resettingTab)
+                base.OnTabChanged(tab);
+        }
+
         protected override DashboardOverlayHeader CreateHeader() => new DashboardOverlayHeader();
 
         public override bool AcceptsFocus => false;

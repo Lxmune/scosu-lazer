@@ -615,6 +615,8 @@ namespace osu.Game.Online.Chat
 
                 switch (channel.Type)
                 {
+                    // scosu: joined by OpenSpectatorChannelRequest.
+                    case ChannelType.Spectator:
                     case ChannelType.Multiplayer:
                         // join is implicit. happens when you join a multiplayer game.
                         // this will probably change in the future.

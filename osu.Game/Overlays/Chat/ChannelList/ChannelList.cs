@@ -130,7 +130,8 @@ namespace osu.Game.Overlays.Chat.ChannelList
 
             ChannelListItem item = new ChannelListItem(channel)
             {
-                CanLeave = channel.Type != ChannelType.Team
+                // scosu: a spectator chat closes when the watching ends.
+                CanLeave = channel.Type is not (ChannelType.Team or ChannelType.Spectator)
             };
             item.OnRequestSelect += chan => OnRequestSelect?.Invoke(chan);
             if (item.CanLeave)
