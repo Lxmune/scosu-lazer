@@ -10,6 +10,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
+using osu.Game.Models;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Scoring;
@@ -241,6 +242,25 @@ namespace osu.Game.Tests.Database
             AddAssert("Score version upgraded", () => Realm.Run(r => r.Find<ScoreInfo>(scoreInfo.ID)!.TotalScoreVersion), () => Is.EqualTo(LegacyScoreEncoder.LATEST_VERSION));
             AddAssert("Total score corrected", () => Realm.Run(r => r.Find<ScoreInfo>(scoreInfo.ID)!.TotalScore), () => Is.EqualTo(1_082_000));
             AddAssert("Score not marked as failed", () => Realm.Run(r => r.Find<ScoreInfo>(scoreInfo.ID)!.BackgroundReprocessingFailed), () => Is.False);
+        }
+
+        [Test]
+        public void TestUnusedFilesPurged()
+        {
+            string hash = null!;
+
+            AddStep("Add unused file", () => Realm.Write(r =>
+            {
+                hash = Guid.NewGuid().ToString().ComputeSHA2Hash();
+                r.Add(new RealmFile { Hash = hash });
+            }));
+
+            TestBackgroundDataStoreProcessor processor = null!;
+            AddStep("Run background processor", () => Add(processor = new TestBackgroundDataStoreProcessor()));
+            AddUntilStep("Wait for completion", () => processor.Completed);
+
+            AddAssert("Unused file purged", () => Realm.Run(r => r.Find<RealmFile>(hash)), () => Is.Null);
+            AddAssert("Beatmap files kept", () => Realm.Run(r => r.Find<BeatmapSetInfo>(importedSet.ID)!.Files.All(f => f.File.IsValid)));
         }
 
         public partial class TestBackgroundDataStoreProcessor : BackgroundDataStoreProcessor

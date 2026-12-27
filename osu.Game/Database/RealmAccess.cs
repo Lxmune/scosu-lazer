@@ -123,6 +123,12 @@ namespace osu.Game.Database
         private readonly CountdownEvent pendingAsyncOperations = new CountdownEvent(0);
 
         /// <summary>
+        /// Held for reading while an archive is being imported, as files are stored (or matched to existing ones) before the imported model references them.
+        /// <see cref="RealmFileStore.Cleanup"/> holds this for writing to avoid deleting such files.
+        /// </summary>
+        internal readonly ReaderWriterLockSlim ArchiveImportLock = new ReaderWriterLockSlim(LockRecursionPolicy.SupportsRecursion);
+
+        /// <summary>
         /// <c>true</c> when the current thread has already entered the <see cref="realmRetrievalLock"/>.
         /// </summary>
         private readonly ThreadLocal<bool> currentThreadHasRealmRetrievalLock = new ThreadLocal<bool>();
@@ -435,13 +441,11 @@ namespace osu.Game.Database
                     transaction.Commit();
                 }
 
-                // clean up files after dropping any pending deletions.
-                // in the future we may want to only do this when the game is idle, rather than on every startup.
-                new RealmFileStore(this, storage).Cleanup();
+                // files which are no longer used after this are deleted by `BackgroundDataStoreProcessor`, as finding them is too slow to do during startup.
             }
             catch (Exception e)
             {
-                Logger.Error(e, "Failed to clean up unused files. This is not critical but please report if it happens regularly.");
+                Logger.Error(e, "Failed to clean up pending deletions. This is not critical but please report if it happens regularly.");
             }
         }
 

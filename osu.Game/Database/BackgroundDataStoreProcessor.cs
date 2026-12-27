@@ -15,6 +15,7 @@ using osu.Framework.Development;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Extensions;
@@ -68,6 +69,9 @@ namespace osu.Game.Database
         private IAPIProvider api { get; set; } = null!;
 
         [Resolved]
+        private Storage storage { get; set; } = null!;
+
+        [Resolved]
         private OsuConfigManager config { get; set; } = null!;
 
         [Resolved]
@@ -101,6 +105,8 @@ namespace osu.Game.Database
                 upgradeScoreRanks();
                 backpopulateMissingSubmissionAndRankDates();
                 backpopulateUserTags();
+                // Not urgent and may read a large part of the database from disk, so leave this until everything else is done.
+                cleanupUnusedFiles();
             }, TaskCreationOptions.LongRunning).ContinueWith(t =>
             {
                 if (t.Exception?.InnerException is ObjectDisposedException)
@@ -872,6 +878,18 @@ namespace osu.Game.Database
             notificationOverlay?.Post(notification);
 
             return notification;
+        }
+
+        private void cleanupUnusedFiles()
+        {
+            try
+            {
+                new RealmFileStore(realmAccess, storage).Cleanup(sleepIfRequired);
+            }
+            catch (Exception e) when (e is not ObjectDisposedException)
+            {
+                Logger.Error(e, "Failed to clean up unused files. This is not critical but please report if it happens regularly.");
+            }
         }
 
         private void sleepIfRequired()

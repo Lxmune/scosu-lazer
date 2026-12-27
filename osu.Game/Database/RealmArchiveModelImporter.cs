@@ -323,7 +323,26 @@ namespace osu.Game.Database
         /// <param name="archive">An optional archive to use for model population.</param>
         /// <param name="parameters">Parameters to further configure the import process.</param>
         /// <param name="cancellationToken">An optional cancellation token.</param>
-        public virtual Live<TModel>? ImportModel(TModel item, ArchiveReader? archive = null, ImportParameters parameters = default, CancellationToken cancellationToken = default) => Realm.Run(realm =>
+        public virtual Live<TModel>? ImportModel(TModel item, ArchiveReader? archive = null, ImportParameters parameters = default, CancellationToken cancellationToken = default)
+        {
+            // Without an archive, files are only added in the same transaction which references them.
+            if (archive == null)
+                return importModel(item, archive, parameters, cancellationToken);
+
+            // Must be entered before retrieving a realm instance, so that it can't be outdated in regard to files which were just cleaned up.
+            Realm.ArchiveImportLock.EnterReadLock();
+
+            try
+            {
+                return importModel(item, archive, parameters, cancellationToken);
+            }
+            finally
+            {
+                Realm.ArchiveImportLock.ExitReadLock();
+            }
+        }
+
+        private Live<TModel>? importModel(TModel item, ArchiveReader? archive, ImportParameters parameters, CancellationToken cancellationToken) => Realm.Run(realm =>
         {
             TModel? existing;
 

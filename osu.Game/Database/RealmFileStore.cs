@@ -2,8 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Diagnostics;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
@@ -20,6 +21,16 @@ namespace osu.Game.Database
     /// </summary>
     public class RealmFileStore
     {
+        /// <summary>
+        /// The number of files to check for usages in one go during <see cref="Cleanup"/>.
+        /// </summary>
+        private const int cleanup_find_batch_size = 2000;
+
+        /// <summary>
+        /// The number of files to delete in one write transaction during <see cref="Cleanup"/>.
+        /// </summary>
+        private const int cleanup_delete_batch_size = 50;
+
         private readonly RealmAccess realm;
 
         public readonly IResourceStore<byte[]> Store;
@@ -88,36 +99,104 @@ namespace osu.Game.Database
                 return stream.ComputeSHA2Hash() == file.Hash;
         }
 
-        public void Cleanup()
+        /// <summary>
+        /// Delete all files which are no longer referenced by any model.
+        /// </summary>
+        /// <remarks>
+        /// This needs to read the backlinks of every file in the database. If the database is large and not cached by the operating system,
+        /// that can take minutes on a slow drive. Never run this where a user would have to wait on it.
+        ///
+        /// Work is split into small batches to avoid blocking other realm writes or <see cref="RealmAccess.BlockAllOperations"/> for the whole duration.
+        /// </remarks>
+        /// <param name="beforeBatch">Invoked before each batch, outside of any realm operation. Can be used to pause the cleanup.</param>
+        public void Cleanup(Action? beforeBatch = null)
         {
             Logger.Log(@"Beginning realm file store cleanup");
 
-            int totalFiles = 0;
+            var unusedHashes = findUnusedFiles(beforeBatch);
             int removedFiles = 0;
 
-            // can potentially be run asynchronously, although we will need to consider operation order for disk deletion vs realm removal.
-            realm.Write(r =>
+            foreach (string[] batch in unusedHashes.Chunk(cleanup_delete_batch_size))
             {
-                foreach (var file in r.All<RealmFile>().Filter(@$"{nameof(RealmFile.Usages)}.@count = 0"))
-                {
-                    totalFiles++;
+                beforeBatch?.Invoke();
+                removedFiles += deleteIfUnused(batch);
+            }
 
-                    Debug.Assert(file.BacklinksCount == 0);
+            Logger.Log($@"Finished realm file store cleanup ({removedFiles} of {unusedHashes.Count} deleted)");
+        }
+
+        private HashSet<string> findUnusedFiles(Action? beforeBatch)
+        {
+            // Files added or removed between batches can shift the order, causing some to be skipped or seen twice.
+            // This is fine, as usages are checked again before deletion and anything skipped will be found by the next cleanup.
+            var hashes = new HashSet<string>();
+            int position = 0;
+            bool finished = false;
+
+            while (!finished)
+            {
+                beforeBatch?.Invoke();
+
+                realm.Run(r =>
+                {
+                    var files = r.All<RealmFile>().AsRealmCollection();
+                    int end = Math.Min(files.Count, position + cleanup_find_batch_size);
+
+                    for (; position < end; position++)
+                    {
+                        var file = files[position];
+
+                        if (file.BacklinksCount == 0)
+                            hashes.Add(file.Hash);
+                    }
+
+                    finished = position >= files.Count;
+                });
+            }
+
+            return hashes;
+        }
+
+        private int deleteIfUnused(string[] hashes) => realm.Write(r =>
+        {
+            // Archive imports hold on to files for some time before referencing them.
+            // Only attempt to take the lock, as an import holding it may be waiting on the write transaction we are in.
+            if (!realm.ArchiveImportLock.TryEnterWriteLock(0))
+            {
+                Logger.Log(@"Skipping deletion of unused files due to an ongoing import");
+                return 0;
+            }
+
+            try
+            {
+                int removedFiles = 0;
+
+                foreach (string hash in hashes)
+                {
+                    var file = r.Find<RealmFile>(hash);
+
+                    // May have been removed or used since it was found.
+                    if (file == null || file.BacklinksCount > 0)
+                        continue;
 
                     try
                     {
-                        removedFiles++;
                         Storage.Delete(file.GetStoragePath());
                         r.Remove(file);
+                        removedFiles++;
                     }
                     catch (Exception e)
                     {
-                        Logger.Error(e, $@"Could not delete databased file {file.Hash}");
+                        Logger.Error(e, $@"Could not delete databased file {hash}");
                     }
                 }
-            });
 
-            Logger.Log($@"Finished realm file store cleanup ({removedFiles} of {totalFiles} deleted)");
-        }
+                return removedFiles;
+            }
+            finally
+            {
+                realm.ArchiveImportLock.ExitWriteLock();
+            }
+        });
     }
 }
