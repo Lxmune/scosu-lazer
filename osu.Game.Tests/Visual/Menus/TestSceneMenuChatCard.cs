@@ -3,8 +3,10 @@
 
 using System;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
@@ -296,6 +298,43 @@ namespace osu.Game.Tests.Visual.Menus
                 config.SetValue(OsuSetting.ScosuMenuChatFontSize, 14f);
             });
             AddUntilStep("resized wide", () => card.DrawWidth, () => Is.EqualTo(500).Within(5));
+        }
+
+        /// <summary>
+        /// The connection's state changes on a thread of its own, at every login: changing what is drawn from there crashes the game.
+        /// </summary>
+        [Test]
+        public void TestLoginFromAnotherThread()
+        {
+            Exception? error = null;
+
+            AddStep("no chats", () => channelManager.JoinedChannels.ToArray().ForEach(channelManager.LeaveChannel));
+            setState(APIState.Offline);
+            AddUntilStep("card hidden", () => body().Parent!.IsPresent, () => Is.False);
+            setState(APIState.Online);
+            AddUntilStep("card shown", () => body().Parent!.IsPresent, () => Is.True);
+
+            void setState(APIState state)
+            {
+                AddStep($"{state} from another thread", () =>
+                {
+                    error = null;
+                    var thread = new Thread(() =>
+                    {
+                        try
+                        {
+                            ((DummyAPIAccess)API).SetState(state);
+                        }
+                        catch (Exception e)
+                        {
+                            error = e;
+                        }
+                    });
+                    thread.Start();
+                    thread.Join();
+                });
+                AddAssert("no error", () => error, () => Is.Null);
+            }
         }
 
         /// <summary>

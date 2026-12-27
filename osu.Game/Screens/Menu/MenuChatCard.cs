@@ -632,7 +632,9 @@ namespace osu.Game.Screens.Menu
             if (api != null)
             {
                 apiState.BindTo(api.State);
-                apiState.BindValueChanged(_ => updateCardVisibility(), true);
+                // The API's state changes on its own thread.
+                apiState.BindValueChanged(_ => Schedule(updateCardVisibility));
+                updateCardVisibility();
             }
 
             joinedChannels.BindTo(channelManager.JoinedChannels);
