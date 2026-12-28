@@ -1,0 +1,194 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using osu.Framework;
+using osu.Framework.Logging;
+using osu.Game.Extensions;
+using osu.Game.Models;
+using Realms;
+using Realms.Schema;
+
+namespace osu.Game.Database
+{
+    /// <summary>
+    /// The data folder of osu!lazer, to import from. Nothing in it is ever changed.
+    /// </summary>
+    public class LazerLibrary
+    {
+        private const string database_filename = @"client.realm";
+
+        /// <summary>
+        /// The file format of the version of realm in use. Opening a library in an older one would upgrade it, which osu!lazer may not be able to read afterwards.
+        /// </summary>
+        private const byte file_format = 24;
+
+        /// <summary>
+        /// The full path of the folder, which has the database and the files.
+        /// </summary>
+        public string Path { get; }
+
+        private string databasePath => System.IO.Path.Combine(Path, database_filename);
+
+        private LazerLibrary(string path)
+        {
+            Path = path;
+        }
+
+        /// <summary>
+        /// Find the library where osu!lazer keeps it, or where it was moved to from osu!lazer's settings.
+        /// </summary>
+        /// <param name="userStoragePaths">The folders where games keep their data, best first.</param>
+        public static LazerLibrary? Locate(IEnumerable<string> userStoragePaths) =>
+            userStoragePaths.Select(path => fromDataFolder(System.IO.Path.Combine(path, @"osu"))).FirstOrDefault(library => library != null);
+
+        /// <summary>
+        /// Get the library in a folder picked by the user, which may also be one of the folders inside of it.
+        /// </summary>
+        public static LazerLibrary? FromFolder(string path) =>
+            fromDataFolder(path) ?? (System.IO.Path.GetDirectoryName(System.IO.Path.TrimEndingDirectorySeparator(path)) is { Length: > 0 } parent ? fromDataFolder(parent) : null);
+
+        private static LazerLibrary? fromDataFolder(string path)
+        {
+            try
+            {
+                if (getMovedPath(path) is { Length: > 0 } moved && File.Exists(System.IO.Path.Combine(moved, database_filename)))
+                    return new LazerLibrary(moved);
+
+                return File.Exists(System.IO.Path.Combine(path, database_filename)) ? new LazerLibrary(path) : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                Logger.Log($@"Could not look for osu!lazer's library in {path}: {e.Message}", LoggingTarget.Database);
+                return null;
+            }
+        }
+
+        private static string? getMovedPath(string path)
+        {
+            string config = System.IO.Path.Combine(path, @"storage.ini");
+
+            if (!File.Exists(config))
+                return null;
+
+            return File.ReadLines(config)
+                       .Select(line => line.Split('=', 2, StringSplitOptions.TrimEntries))
+                       .FirstOrDefault(pair => pair.Length == 2 && pair[0] == @"FullPath")?[1];
+        }
+
+        /// <summary>
+        /// Whether this is the library in a certain folder. This is the case for scosu's own when it is shared with osu!lazer.
+        /// </summary>
+        public bool IsSameAs(string path) => string.Equals(resolve(Path), resolve(path), RuntimeInfo.OS == RuntimeInfo.Platform.Linux ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+        private static string resolve(string path)
+        {
+            path = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
+
+            try
+            {
+                return System.IO.Path.TrimEndingDirectorySeparator(Directory.ResolveLinkTarget(path, true)?.FullName ?? path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return path;
+            }
+        }
+
+        /// <summary>
+        /// Get the path of a stored file from its hash.
+        /// </summary>
+        public string GetFilePath(string hash) => System.IO.Path.Combine(Path, @"files", new RealmFile { Hash = hash }.GetStoragePath());
+
+        /// <summary>
+        /// Open the library as it is, whichever version of osu!lazer it is from. osu!lazer may be running.
+        /// </summary>
+        /// <exception cref="LazerImportException">The library can't be used. The message is for the user.</exception>
+        public Realm Open()
+        {
+            try
+            {
+                checkFileFormat();
+
+                // Without models, realm takes the version and the layout from the file and leaves both alone.
+                // Opening it as read-only instead isn't safe with osu!lazer running.
+                var realm = Realm.GetInstance(new RealmConfiguration(databasePath) { IsDynamic = true });
+
+                try
+                {
+                    checkLayout(realm.Schema);
+                    return realm;
+                }
+                catch
+                {
+                    realm.Dispose();
+                    throw;
+                }
+            }
+            catch (Exception e) when (e is not LazerImportException)
+            {
+                throw new LazerImportException(@"osu!lazer's library could not be opened. Close osu!lazer, then try again.", e);
+            }
+        }
+
+        private void checkFileFormat()
+        {
+            // Two addresses, the name of the format, the file format for each address, and which of the two is in use.
+            byte[] header = new byte[24];
+
+            using (var stream = new FileStream(databasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                if (stream.ReadAtLeast(header, header.Length, false) < header.Length || Encoding.ASCII.GetString(header, 16, 4) != @"T-DB")
+                    throw new LazerImportException(@"osu!lazer's library is damaged. Start osu!lazer to have it repaired, then try again.");
+            }
+
+            byte format = header[20 + (header[23] & 1)];
+
+            if (format < file_format)
+                throw new LazerImportException(@"osu!lazer's library is from an old version. Update osu!lazer and start it once, then try again.");
+
+            if (format > file_format)
+                throw new LazerImportException(@"osu!lazer's library is from a newer version. It can be imported once scosu has been updated.");
+        }
+
+        private static void checkLayout(RealmSchema stored)
+        {
+            var problems = new List<string>();
+
+            foreach (var table in new RealmConfiguration().Schema)
+            {
+                if (!stored.TryFindObjectSchema(table.Name, out var storedTable) || storedTable.BaseType != table.BaseType)
+                {
+                    problems.Add(table.Name);
+                    continue;
+                }
+
+                foreach (var property in table)
+                {
+                    // Links from the other side only exist in the models.
+                    if (property.LinkOriginPropertyName != null)
+                        continue;
+
+                    if (storedTable.TryFindProperty(property.Name, out var storedProperty))
+                    {
+                        if (property.Type != storedProperty.Type || property.ObjectType != storedProperty.ObjectType || property.IsPrimaryKey != storedProperty.IsPrimaryKey)
+                            problems.Add($@"{table.Name}.{property.Name}");
+                    }
+                    // Not in every version yet, and fine to be without.
+                    else if (!property.Type.HasFlag(PropertyType.Array) && $@"{table.Name}.{property.Name}" != @"BeatmapSet.OnlineOffset")
+                        problems.Add($@"{table.Name}.{property.Name}");
+                }
+            }
+
+            if (problems.Count == 0)
+                return;
+
+            Logger.Log($@"osu!lazer's library can't be imported because of {string.Join(@", ", problems)}.", LoggingTarget.Database);
+            throw new LazerImportException(@"osu!lazer's library is from a version which scosu can't import. Update both games, then try again.");
+        }
+    }
+}
