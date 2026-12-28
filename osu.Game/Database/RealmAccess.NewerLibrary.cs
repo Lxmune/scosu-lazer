@@ -84,8 +84,7 @@ namespace osu.Game.Database
                     return false;
                 }
 
-                if (!tryBackupNewerLibrary(version))
-                    return false;
+                backupNewerLibrary(version);
 
                 newerLibrary = (version, schema);
                 LibraryState = RealmLibraryState.Newer;
@@ -114,51 +113,69 @@ namespace osu.Game.Database
         /// <summary>
         /// Keep the library as osu!lazer left it, before scosu first writes to a version it doesn't know.
         /// </summary>
-        private bool tryBackupNewerLibrary(ulong version)
+        private void backupNewerLibrary(ulong version)
         {
             string backupFilename = $@"{Path.GetFileNameWithoutExtension(Filename)}_v{version}_before_scosu{realm_extension}";
 
             if (storage.Exists(backupFilename))
-                return true;
-
-            // Under another name until it's complete.
-            string temporaryFilename = $@"{backupFilename}.tmp";
+                return;
 
             try
             {
-                storage.Delete(temporaryFilename);
-                createBackup(temporaryFilename);
-                storage.Move(temporaryFilename, backupFilename);
-                return true;
+                copyLibrary(Filename, $@"{backupFilename}.tmp", backupFilename);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            // Starting with a separate library would look as if everything was gone.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or RealmException)
             {
-                Logger.Log($@"Could not back up the library, so it won't be used: {e.Message}", LoggingTarget.Database);
-                storage.Delete(temporaryFilename);
-                return false;
+                throw new IOException($"Could not back up the library ({Filename}) before using it. Check that the drive has enough free space, then restart scosu. The library has been left in place.", e);
             }
         }
 
         private readonly string onlineOffsetsFilename;
 
         /// <summary>
+        /// Whether the library was just upgraded from a version without online offsets.
+        /// </summary>
+        private bool hasNoOnlineOffsets;
+
+        /// <summary>
         /// Before version 53, scosu kept the online offsets in a file next to the library.
         /// Without them, each offset would look like a new one, which resets the player's own offset.
         /// </summary>
+        /// <remarks>
+        /// osu!lazer may have upgraded the library first, which leaves all of them at zero. So this isn't part of the migration.
+        /// </remarks>
         private void importOnlineOffsets(Realm realm)
         {
+            string importedFilename = Path.ChangeExtension(Filename, @"online-offsets.imported");
+
             if (!storage.Exists(onlineOffsetsFilename))
                 return;
 
             try
             {
-                using var stream = storage.GetStream(onlineOffsetsFilename);
-                using var reader = new StreamReader(stream);
+                // Only again if an older scosu has been in use since.
+                if (!hasNoOnlineOffsets && storage.Exists(importedFilename)
+                                        && File.GetLastWriteTimeUtc(storage.GetFullPath(importedFilename)) >= File.GetLastWriteTimeUtc(storage.GetFullPath(onlineOffsetsFilename)))
+                    return;
 
-                foreach ((Guid id, short offset) in JsonConvert.DeserializeObject<Dictionary<Guid, short>>(reader.ReadToEnd()) ?? new Dictionary<Guid, short>())
+                Dictionary<Guid, short> offsets;
+
+                using (var stream = storage.GetStream(onlineOffsetsFilename))
+                using (var reader = new StreamReader(stream))
+                    offsets = JsonConvert.DeserializeObject<Dictionary<Guid, short>>(reader.ReadToEnd()) ?? new Dictionary<Guid, short>();
+
+                realm.Write(() =>
                 {
-                    if (realm.Find<BeatmapSetInfo>(id) is BeatmapSetInfo set)
-                        set.OnlineOffset = offset;
+                    foreach ((Guid id, short offset) in offsets)
+                    {
+                        if (realm.Find<BeatmapSetInfo>(id) is BeatmapSetInfo set && set.OnlineOffset == 0)
+                            set.OnlineOffset = offset;
+                    }
+                });
+
+                using (storage.CreateFileSafely(importedFilename))
+                {
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

@@ -1,7 +1,9 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
@@ -100,11 +102,23 @@ namespace osu.Game.IO
         /// </summary>
         public bool TakeSharedNotice()
         {
-            if (storageConfig.Get<bool>(StorageConfig.SharedNoticeShown))
+            // Not in storage.ini, as failing to save that on a full drive would lose the folder. Not in game.ini either, as osu!lazer drops what it doesn't know.
+            const string filename = @"shared-notice-shown";
+
+            if (defaultStorage.Exists(filename))
                 return false;
 
-            storageConfig.SetValue(StorageConfig.SharedNoticeShown, true);
-            storageConfig.Save();
+            try
+            {
+                using (defaultStorage.CreateFileSafely(filename))
+                {
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Logger.Log($"Could not remember that the notice about sharing was shown: {e.Message}");
+            }
+
             return true;
         }
 

@@ -229,8 +229,8 @@ namespace osu.Game.Database
             Filename = filename;
             onlineOffsetsFilename = Path.ChangeExtension(filename, @"online-offsets.json");
 
-            if (sharedWithLazer)
-                leaveOutdatedLibraryToLazer();
+            leaveOutdatedLibraryToLazer(sharedWithLazer);
+            IsSharedWithLazer = sharedWithLazer || HasOwnCopy;
 
             // `prepareFirstRealmAccess()` triggers the first `getRealmInstance` call, which will implicitly run realm migrations and bring the schema up-to-date.
             using (var realm = prepareFirstRealmAccess())
@@ -238,6 +238,9 @@ namespace osu.Game.Database
                 // What has to go along with a deleted item may have changed. osu!lazer does this on its next start.
                 if (LibraryState != RealmLibraryState.Newer)
                     cleanupPendingDeletions(realm);
+
+                if (LibraryState != RealmLibraryState.Separate)
+                    importOnlineOffsets(realm);
             }
         }
 
@@ -318,9 +321,10 @@ namespace osu.Game.Database
                     // Don't need to do anything, just check that opening the realm works correctly.
                 }
             }
-            catch (RealmException e) when (e.Message.StartsWith("Provided schema version", StringComparison.Ordinal))
+            // A damaged one would otherwise stop every start.
+            catch (RealmException e) when (!isStorageAccessFailure(e))
             {
-                Logger.Log(@"Recovery aborted as the newer version could not be loaded by this osu! version.", LoggingTarget.Database);
+                Logger.Log($@"Recovery aborted as the newer version could not be loaded by this osu! version: {e.Message}", LoggingTarget.Database);
                 return;
             }
 
@@ -337,7 +341,7 @@ namespace osu.Game.Database
 
         private Realm prepareFirstRealmAccess()
         {
-            string newerVersionFilename = getNewerVersionFilename(Filename);
+            string newerVersionFilename = $"{Filename.Replace(realm_extension, string.Empty)}_newer_version{realm_extension}";
 
             // Attempt to recover a newer database version if available.
             if (storage.Exists(newerVersionFilename))
@@ -835,19 +839,17 @@ namespace osu.Game.Database
             }
         }
 
+        // This is currently the only usage of temporary files at the osu! side.
+        // If we use the temporary folder in more situations in the future, this should be moved to a higher level (helper method or OsuGameBase).
+        private static string fallbackPipePath => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), @"lazer")).FullName;
+
         private RealmConfiguration getConfiguration(string? filename = null)
         {
-            // This is currently the only usage of temporary files at the osu! side.
-            // If we use the temporary folder in more situations in the future, this should be moved to a higher level (helper method or OsuGameBase).
-            string tempPathLocation = Path.Combine(Path.GetTempPath(), @"lazer");
-            if (!Directory.Exists(tempPathLocation))
-                Directory.CreateDirectory(tempPathLocation);
-
             var configuration = new RealmConfiguration(storage.GetFullPath(filename ?? Filename, true))
             {
                 SchemaVersion = schema_version,
                 MigrationCallback = (migration, lastSchemaVersion) => onMigration(migration, lastSchemaVersion, filename ?? Filename),
-                FallbackPipePath = tempPathLocation,
+                FallbackPipePath = fallbackPipePath,
             };
 
             if (newerLibrary != null && (filename ?? Filename) == Filename)
@@ -863,6 +865,8 @@ namespace osu.Game.Database
         {
             if (!upgradableFilenames.Contains(filename))
                 throw new UpgradePendingException(lastSchemaVersion);
+
+            hasNoOnlineOffsets = lastSchemaVersion < 53;
 
             for (ulong i = lastSchemaVersion + 1; i <= schema_version; i++)
                 applyMigrationsForVersion(migration, i);
@@ -1356,10 +1360,6 @@ namespace osu.Game.Database
                         score.LegacyOnlineID = -1;
 
                     break;
-
-                case 53:
-                    importOnlineOffsets(migration.NewRealm);
-                    break;
             }
 
             Logger.Log($"Migration completed in {stopwatch.ElapsedMilliseconds}ms");
@@ -1389,13 +1389,13 @@ namespace osu.Game.Database
             createBackup(backupFilename);
         }
 
-        private void createBackup(string backupFilename, string? filename = null)
+        private void createBackup(string backupFilename)
         {
             Logger.Log($"Creating full realm database backup at {backupFilename}", LoggingTarget.Database);
 
             FileUtils.AttemptOperation(() =>
             {
-                using (var source = storage.GetStream(filename ?? Filename, mode: FileMode.Open))
+                using (var source = storage.GetStream(Filename, mode: FileMode.Open))
                 {
                     // source may not exist.
                     if (source == null)

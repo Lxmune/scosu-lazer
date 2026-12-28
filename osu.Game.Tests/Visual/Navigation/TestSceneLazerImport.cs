@@ -89,7 +89,10 @@ namespace osu.Game.Tests.Visual.Navigation
             if (!shared)
                 return base.CreateTestGame();
 
-            File.WriteAllText(LocalStorage.GetFullPath(@"storage.ini"), $"FullPath = {osu.Library.Path}\nSharedNoticeShown = {sharedNoticeShown}\n");
+            File.WriteAllText(LocalStorage.GetFullPath(@"storage.ini"), $"FullPath = {osu.Library.Path}\n");
+            if (sharedNoticeShown)
+                File.WriteAllText(LocalStorage.GetFullPath(@"shared-notice-shown"), string.Empty);
+
             return new RestartingGame(new OsuStorage(host, LocalStorage), API);
         }
 
@@ -382,7 +385,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("not asked", () => question, () => Is.Null);
 
             AddUntilStep("warned about sharing", () => sharedNotice, () => Is.Not.Null);
-            AddAssert("only once", () => File.ReadAllText(LocalStorage.GetFullPath(@"storage.ini")), () => Does.Contain("SharedNoticeShown = True"));
+            AddAssert("only once", () => LocalStorage.Exists(@"shared-notice-shown"));
             AddStep("click warning", () => sharedNotice!.TriggerClick());
             AddUntilStep("settings shown", () => Game.Settings.State.Value, () => Is.EqualTo(Visibility.Visible));
             AddUntilStep("with a warning", () => note?.Type, () => Is.EqualTo(SettingsNote.Type.Warning));
@@ -395,6 +398,10 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("cancel", () => dialog!.PerformAction<PopupDialogCancelButton>());
             AddUntilStep("closed", () => dialog, () => Is.Null);
             AddStep("select osu!lazer's", () => ((SelectScreen)Game.ScreenStack.CurrentScreen).Select(osu.Library.Path));
+            AddUntilStep("same", () => dialog is StopSharingDialog);
+            AddStep("cancel", () => dialog!.PerformAction<PopupDialogCancelButton>());
+            AddUntilStep("closed", () => dialog, () => Is.Null);
+            AddStep("select its files", () => ((SelectScreen)Game.ScreenStack.CurrentScreen).Select(Path.Combine(osu.Library.Path, @"files")));
             AddUntilStep("same", () => dialog is StopSharingDialog);
             AddStep("cancel", () => dialog!.PerformAction<PopupDialogCancelButton>());
 

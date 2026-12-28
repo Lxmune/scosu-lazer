@@ -20,18 +20,11 @@ namespace osu.Game.Configuration
             base.InitialiseDefaults();
 
             SetDefault(StorageConfig.FullPath, string.Empty);
-            SetDefault(StorageConfig.SharedNoticeShown, false);
         }
     }
 
     public enum StorageConfig
     {
         FullPath,
-
-        /// <summary>
-        /// Whether the player was told about the risks of sharing osu!lazer's library.
-        /// Not in game.ini: osu!lazer drops the settings it doesn't know when that is shared too.
-        /// </summary>
-        SharedNoticeShown,
     }
 }

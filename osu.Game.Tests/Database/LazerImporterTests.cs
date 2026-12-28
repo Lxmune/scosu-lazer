@@ -109,6 +109,24 @@ namespace osu.Game.Tests.Database
         }
 
         [Test]
+        public void TestCollectionsWithSameName()
+        {
+            run((client, _, importer) =>
+            {
+                var first = osu.AddSet(1, "first");
+                var second = osu.AddSet(2, "second");
+                osu.AddCollection("favourites", first);
+                osu.Write(r => r.Add(new BeatmapCollection("favourites", r.All<BeatmapInfo>().AsEnumerable().Select(b => b.MD5Hash).ToList())));
+
+                importer.Import(osu.Library);
+
+                string[] expected = client.Run(r => r.All<BeatmapInfo>().AsEnumerable().Select(b => b.MD5Hash).ToArray());
+                Assert.That(client.Run(r => r.All<BeatmapCollection>().Single().BeatmapMD5Hashes.ToArray()), Is.EquivalentTo(expected));
+                Assert.That(second, Is.Not.EqualTo(first));
+            });
+        }
+
+        [Test]
         public void TestSecondImportOnlyAddsWhatIsNew()
         {
             run((client, _, importer) =>
@@ -629,6 +647,45 @@ namespace osu.Game.Tests.Database
                 Assert.That(osu.Library.IsSameAs(storage.GetFullPath(".")), Is.False);
                 Assert.Throws<LazerImportException>(() => importer.Import(library));
             });
+        }
+
+        [Test]
+        public void TestFolderBehindLink()
+        {
+            var root = Directory.CreateTempSubdirectory("osu-link-");
+            Directory.CreateDirectory(Path.Combine(root.FullName, "drive", "games", "osu"));
+            File.WriteAllText(Path.Combine(root.FullName, "drive", "games", "osu", "client.realm"), string.Empty);
+            Directory.CreateSymbolicLink(Path.Combine(root.FullName, "link"), Path.Combine(root.FullName, "drive"));
+
+            var library = LazerLibrary.FromFolder(Path.Combine(root.FullName, "drive", "games", "osu"))!;
+            Assert.That(library.IsSameAs(Path.Combine(root.FullName, "link", "games", "osu")), Is.True);
+            Assert.That(library.IsSameAs(Path.Combine(root.FullName, "link", "games")), Is.False);
+
+            root.Delete(true);
+        }
+
+        /// <summary>
+        /// osu!lazer can keep its data where scosu doesn't look for it.
+        /// </summary>
+        [TestCase("osu", null, null, true)]
+        [TestCase("games", null, null, false)]
+        [TestCase("games", "Skin = argon", null, true)]
+        [TestCase("games", "Skin = argon\nScosuToken = ", null, false)]
+        [TestCase("games", "Skin = argon\nScosuToken = ", "Running osu 2026.1117.0.0 on .NET 10.0.12", true)]
+        [TestCase("games", "Skin = argon\nScosuToken = ", "Running scosu 2026.1227.1.0 on .NET 10.0.16", false)]
+        public void TestTracesOfLazer(string name, string? settings, string? log, bool expected)
+        {
+            var root = Directory.CreateTempSubdirectory("osu-traces-");
+            string folder = Path.Combine(root.FullName, name);
+            Directory.CreateDirectory(Path.Combine(folder, "logs"));
+
+            if (settings != null)
+                File.WriteAllText(Path.Combine(folder, "game.ini"), settings);
+            if (log != null)
+                File.WriteAllText(Path.Combine(folder, "logs", "1.runtime.log"), $"-----\nruntime Log (LogLevel: Verbose)\n{log}\n");
+
+            Assert.That(LazerLibrary.IsUsedByLazer(folder), Is.EqualTo(expected));
+            root.Delete(true);
         }
 
         [Test]

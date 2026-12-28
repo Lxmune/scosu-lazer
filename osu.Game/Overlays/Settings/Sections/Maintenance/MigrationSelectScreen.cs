@@ -49,6 +49,14 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
 
             try
             {
+                // Its files are in folders next to the library, where nothing else belongs.
+                if (target.Parent is DirectoryInfo parent && lazerImportManager?.IsLibraryOfLazer(parent.FullName) == true
+                                                          && File.Exists(Path.Combine(parent.FullName, OsuGameBase.CLIENT_DATABASE_FILENAME)))
+                {
+                    offerImport(parent.FullName);
+                    return;
+                }
+
                 var directoryInfos = target.GetDirectories();
                 var fileInfos = target.GetFiles();
 

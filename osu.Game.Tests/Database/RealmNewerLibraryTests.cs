@@ -174,12 +174,15 @@ namespace osu.Game.Tests.Database
                 createNewerLibrary(storage, additions);
                 string[] original = readLibrary(storage, filename);
 
-                using (var client = new RealmAccess(new FullStorage(storage), filename))
-                {
-                    Assert.That(client.LibraryState, Is.EqualTo(RealmLibraryState.Separate));
-                    client.Write(r => r.Add(new BeatmapCollection("Separate")));
-                }
+                // Nothing can be written there.
+                string unwritable = storage.GetFullPath($"{backup_filename}.tmp");
+                Directory.CreateDirectory(unwritable);
 
+                // An empty separate library would look as if everything was gone.
+                Assert.Throws<IOException>(() => _ = new RealmAccess(storage, filename));
+
+                Directory.Delete(unwritable);
+                Assert.That(storage.Exists(separate_filename), Is.False);
                 Assert.That(readLibrary(storage, filename), Is.EqualTo(original));
                 Assert.That(backups(storage), Is.Empty, "An unfinished copy must not be taken for a backup");
             });
@@ -442,34 +445,6 @@ namespace osu.Game.Tests.Database
             stream.Position = 16 + current;
             stream.WriteByte(format);
             return header[current];
-        }
-
-        /// <summary>
-        /// A drive without enough space for a copy of the library.
-        /// </summary>
-        private class FullStorage : WrappedStorage
-        {
-            public FullStorage(Storage underlyingStorage)
-                : base(underlyingStorage)
-            {
-            }
-
-            public override Stream? GetStream(string path, FileAccess access = FileAccess.Read, FileMode mode = FileMode.OpenOrCreate)
-            {
-                var stream = base.GetStream(path, access, mode);
-                return access == FileAccess.Read || stream == null || !path.Contains("before_scosu", StringComparison.Ordinal) ? stream : new FullStream((FileStream)stream);
-            }
-        }
-
-        private class FullStream : FileStream
-        {
-            public FullStream(FileStream stream)
-                : base(stream.SafeFileHandle, FileAccess.Write)
-            {
-            }
-
-            public override void Write(byte[] buffer, int offset, int count) => throw new IOException("There is not enough space on the disk.");
-            public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException("There is not enough space on the disk.");
         }
     }
 }

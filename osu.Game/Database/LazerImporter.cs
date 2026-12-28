@@ -430,7 +430,8 @@ namespace osu.Game.Database
                             RealmItemCopier.Copy(r, item);
                         else
                         {
-                            foreach (string beatmap in beatmaps)
+                            // osu!lazer may have several with the same name, and the first is in here by now.
+                            foreach (string beatmap in beatmaps.Except(collection.BeatmapMD5Hashes.AsEnumerable()).ToList())
                                 collection.BeatmapMD5Hashes.Add(beatmap);
 
                             collection.LastModified = DateTimeOffset.UtcNow;

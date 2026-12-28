@@ -86,13 +86,12 @@ namespace osu.Game.Database
         public void Finish()
         {
             string temporaryFilename = $@"{OsuGameBase.CLIENT_DATABASE_FILENAME}.tmp";
-            destination.Delete(temporaryFilename);
 
             realm.Run(r =>
             {
                 r.Refresh();
                 // Unlike copying the file, this is safe while osu!lazer is running.
-                r.WriteCopy(new RealmConfiguration(destination.GetFullPath(temporaryFilename, true)));
+                RealmAccess.WriteCopy(r, destination.GetFullPath(temporaryFilename, true));
             });
 
             foreach (string hash in getFiles().Where(hash => !copied.Contains(hash)))

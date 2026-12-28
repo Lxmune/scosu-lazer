@@ -94,7 +94,7 @@ namespace osu.Game.Database
         /// <summary>
         /// Whether scosu uses osu!lazer's library as its own.
         /// </summary>
-        public bool IsShared => FindLibrary()?.IsSameAs(storage.GetFullPath(@".")) == true;
+        public bool IsShared => realm.IsSharedWithLazer;
 
         /// <summary>
         /// Whether scosu uses a copy of the library it shares with osu!lazer, which is from an older version. The files are still shared.
@@ -109,7 +109,7 @@ namespace osu.Game.Database
         /// <summary>
         /// Whether a library in a folder is osu!lazer's, rather than one of scosu's own.
         /// </summary>
-        public bool IsLibraryOfLazer(string folder) => FindLibrary()?.IsSameAs(folder) == true || LazerLibrary.HasLazerSettings(folder);
+        public bool IsLibraryOfLazer(string folder) => LazerLibrary.IsSameFolder(folder, storage.GetFullPath(@".")) ? IsShared : FindLibrary()?.IsSameAs(folder) == true || LazerLibrary.IsUsedByLazer(folder);
 
         /// <summary>
         /// Shows the screen to choose what to import from a certain library.

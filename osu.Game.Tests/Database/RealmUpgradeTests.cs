@@ -10,7 +10,6 @@ using osu.Game.Beatmaps;
 using osu.Game.Collections;
 using osu.Game.Database;
 using osu.Game.Extensions;
-using osu.Game.IO;
 using osu.Game.Models;
 using osu.Game.Scoring;
 using osu.Game.Tests.Resources;
@@ -79,12 +78,16 @@ namespace osu.Game.Tests.Database
             {
                 copyLibrary52(storage, filename);
 
-                Assert.Throws<IOException>(() => _ = new RealmAccess(new FullStorage(storage), filename));
+                // Nothing can be written there.
+                string unwritable = storage.GetFullPath("shared_before_update.realm.tmp");
+                Directory.CreateDirectory(unwritable);
+
+                Assert.Throws<IOException>(() => _ = new RealmAccess(storage, filename));
 
                 assertOriginal(storage, filename);
                 Assert.That(backups(storage), Is.Empty, "An unfinished copy must not be taken for a backup");
 
-                // Once there is space again.
+                Directory.Delete(unwritable);
                 using (var client = new RealmAccess(storage, filename))
                     Assert.That(client.Run(r => r.All<BeatmapSetInfo>().Count()), Is.EqualTo(1));
             });
@@ -187,11 +190,122 @@ namespace osu.Game.Tests.Database
         }
 
         /// <summary>
+        /// scosu itself used to take shared libraries back to version 52, whichever osu!lazer they were from.
+        /// </summary>
+        [TestCase("Running osu 2026.1215.0.0 on .NET 10.0.12", "Running osu 2026.1117.0.0 on .NET 10.0.12", false)]
+        [TestCase("Running osu 2026.1117.0.0 on .NET 10.0.12", "Running osu 2026.1215.0.0 on .NET 10.0.12", true)]
+        [TestCase("Running scosu 2026.1227.1.0 on .NET 10.0.16", "Running osu 2026.1204.0.0 on .NET 10.0.12", false)]
+        [TestCase("Running scosu 2026.1227.1.0 on .NET 10.0.16", null, true)]
+        public void TestStaysSharedWithCurrentLazer(string lastLog, string? earlierLog, bool ownCopy)
+        {
+            RunTestWithRealm((_, storage) =>
+            {
+                copyLibrary52(storage, filename);
+                addLog(storage, "2.runtime.log", lastLog, 1);
+                if (earlierLog != null)
+                    addLog(storage, "1.runtime.log", earlierLog, 2);
+
+                using var client = new RealmAccess(storage, filename, sharedWithLazer: true);
+                Assert.That(client.HasOwnCopy, Is.EqualTo(ownCopy));
+                Assert.That(client.IsSharedWithLazer, Is.True);
+                Assert.That(backups(storage), Has.Length.EqualTo(ownCopy ? 0 : 1));
+                Assert.That(client.Run(r => r.All<BeatmapCollection>().Single().Name), Is.EqualTo("col"));
+            });
+
+            static void addLog(Storage storage, string name, string line, int hoursAgo)
+            {
+                string path = storage.GetFullPath($"logs/{name}", true);
+                File.WriteAllLines(path, new[] { "----------", "runtime Log (LogLevel: Verbose)", line });
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-hoursAgo));
+            }
+        }
+
+        /// <summary>
+        /// What was done in scosu since is only in its copy, whether osu!lazer can still be found or not.
+        /// </summary>
+        [Test]
+        public void TestOwnCopyIsKeptWithoutLazer()
+        {
+            RunTestWithRealm((_, storage) =>
+            {
+                copyLibrary52(storage, filename);
+
+                using (var client = new RealmAccess(storage, filename, sharedWithLazer: true))
+                    client.Write(r => r.All<BeatmapCollection>().Single().Name = "changed in scosu");
+
+                using (var client = new RealmAccess(storage, filename))
+                {
+                    Assert.That(client.HasOwnCopy, Is.True);
+                    Assert.That(client.IsSharedWithLazer, Is.True, "Its files are still those of osu!lazer");
+                    Assert.That(client.Run(r => r.All<BeatmapCollection>().Single().Name), Is.EqualTo("changed in scosu"));
+                }
+
+                assertOriginal(storage, filename);
+            });
+        }
+
+        /// <summary>
+        /// osu!lazer can upgrade the library of an older scosu first, which knows nothing about the offsets scosu kept next to it.
+        /// </summary>
+        [Test]
+        public void TestOnlineOffsetsAfterUpgradeByLazer()
+        {
+            RunTestWithRealm((_, storage) =>
+            {
+                Guid missing = Guid.Empty;
+                Guid known = Guid.Empty;
+
+                using (var realm = RealmLibraryFile.Open(new RealmConfiguration(storage.GetFullPath(filename)) { SchemaVersion = 53 }))
+                {
+                    var ruleset = CreateRuleset();
+                    var first = CreateBeatmapSet(ruleset);
+                    var second = CreateBeatmapSet(ruleset);
+                    second.OnlineOffset = 7;
+                    realm.Write(() => realm.Add(new[] { first, second }));
+                    missing = first.ID;
+                    known = second.ID;
+                }
+
+                File.WriteAllText(storage.GetFullPath("shared.online-offsets.json"), $@"{{""{missing}"":-29,""{known}"":-30}}");
+
+                using (var client = new RealmAccess(storage, filename))
+                {
+                    Assert.That(client.Run(r => r.Find<BeatmapSetInfo>(missing)!.OnlineOffset), Is.EqualTo(-29));
+                    Assert.That(client.Run(r => r.Find<BeatmapSetInfo>(known)!.OnlineOffset), Is.EqualTo(7));
+                    client.Write(r => r.Find<BeatmapSetInfo>(missing)!.OnlineOffset = 0);
+                }
+
+                using (var client = new RealmAccess(storage, filename))
+                    Assert.That(client.Run(r => r.Find<BeatmapSetInfo>(missing)!.OnlineOffset), Is.Zero, "Only once");
+            });
+        }
+
+        [Test]
+        public void TestDamagedLibrarySetAside()
+        {
+            RunTestWithRealm((_, storage) =>
+            {
+                using (new RealmAccess(storage, filename))
+                {
+                }
+
+                File.WriteAllText(storage.GetFullPath(set_aside_filename), new string('x', 10000));
+
+                using (new RealmAccess(storage, filename))
+                {
+                }
+
+                Assert.That(storage.Exists(set_aside_filename), Is.True);
+            });
+        }
+
+        /// <summary>
         /// An outdated osu!lazer has set the actual library aside and started over. It takes it back itself once it's updated, so that one stays too.
         /// </summary>
-        [TestCase(true)]
-        [TestCase(false)]
-        public void TestLibrarySetAsideByOutdatedLazer(bool emptyLibrary)
+        [TestCase("empty")]
+        [TestCase("one collection since")]
+        [TestCase("as many")]
+        public void TestLibrarySetAsideByOutdatedLazer(string library)
         {
             RunTestWithRealm((_, storage) =>
             {
@@ -202,12 +316,13 @@ namespace osu.Game.Tests.Database
                 {
                     realm.Write(() =>
                     {
-                        if (emptyLibrary)
+                        foreach (var table in realm.Schema.Where(t => t.BaseType == Realms.Schema.ObjectSchema.ObjectType.RealmObject).ToArray())
                         {
-                            foreach (var table in realm.Schema.Where(t => t.BaseType == Realms.Schema.ObjectSchema.ObjectType.RealmObject).ToArray())
+                            if (library == "empty" || (library == "one collection since" && table.Name != "BeatmapCollection"))
                                 realm.DynamicApi.RemoveAll(table.Name);
                         }
-                        else
+
+                        if (library != "empty")
                             realm.DynamicApi.All("BeatmapCollection").Single().DynamicApi.Set("Name", "since then");
                     });
                 }
@@ -215,7 +330,7 @@ namespace osu.Game.Tests.Database
                 using (var client = new RealmAccess(storage, filename, sharedWithLazer: true))
                 {
                     Assert.That(client.HasOwnCopy, Is.True);
-                    Assert.That(client.Run(r => r.All<BeatmapCollection>().Single().Name), Is.EqualTo(emptyLibrary ? "col" : "since then"));
+                    Assert.That(client.Run(r => r.All<BeatmapCollection>().Single().Name), Is.EqualTo(library == "as many" ? "since then" : "col"));
                     Assert.That(client.Run(r => r.All<BeatmapSetInfo>().Count()), Is.EqualTo(1));
                 }
 
@@ -260,22 +375,6 @@ namespace osu.Game.Tests.Database
             using var library = TestResources.OpenResource("official-library-52.realm");
             using var output = storage.CreateFileSafely(target);
             library.CopyTo(output);
-        }
-
-        /// <summary>
-        /// A drive without enough space for a backup.
-        /// </summary>
-        private class FullStorage : WrappedStorage
-        {
-            public FullStorage(Storage underlyingStorage)
-                : base(underlyingStorage)
-            {
-            }
-
-            public override Stream? GetStream(string path, FileAccess access = FileAccess.Read, FileMode mode = FileMode.OpenOrCreate) =>
-                access != FileAccess.Read && path.Contains("before_update", StringComparison.Ordinal)
-                    ? throw new IOException("There is not enough space on the disk.")
-                    : base.GetStream(path, access, mode);
         }
     }
 }

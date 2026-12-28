@@ -10,6 +10,7 @@ using osu.Framework;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Configuration;
+using osu.Game.IO;
 using Realms;
 using Realms.Schema;
 
@@ -47,14 +48,86 @@ namespace osu.Game.Database
             if (!RuntimeInfo.IsDesktop)
                 return null;
 
-            string chosen = config.Get<string>(OsuSetting.LazerImportPath);
-            return (chosen.Length > 0 ? FromFolder(chosen) : null) ?? Locate(host.UserStoragePaths);
+            return fromChosenFolder(config) ?? Locate(getDataPaths(host));
+        }
+
+        private static LazerLibrary? fromChosenFolder(OsuConfigManager config) => config.Get<string>(OsuSetting.LazerImportPath) is { Length: > 0 } chosen ? FromFolder(chosen) : null;
+
+        private static IEnumerable<string> getDataPaths(GameHost host) => RuntimeInfo.OS == RuntimeInfo.Platform.Linux
+            // osu!lazer from Flathub.
+            ? host.UserStoragePaths.Append(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @".var/app/sh.ppy.osu/data"))
+            : host.UserStoragePaths;
+
+        /// <summary>
+        /// Whether osu!lazer uses the folder scosu has its data in.
+        /// </summary>
+        public static bool IsSharedWith(Storage storage, GameHost host, OsuConfigManager config)
+        {
+            if (!RuntimeInfo.IsDesktop)
+                return false;
+
+            string folder = storage.GetFullPath(@".");
+
+            if (getDataPaths(host).Select(path => fromDataFolder(System.IO.Path.Combine(path, @"osu"))).Append(fromChosenFolder(config)).Any(library => library?.IsSameAs(folder) == true))
+                return true;
+
+            // osu!lazer may be somewhere else entirely, or have been told to use another folder since.
+            return storage is OsuStorage osuStorage && !IsSameFolder(osuStorage.DefaultStoragePath, folder) && IsUsedByLazer(folder);
+        }
+
+        /// <summary>
+        /// Whether there are traces of osu!lazer in a folder with a library, rather than only of scosu.
+        /// </summary>
+        public static bool IsUsedByLazer(string path) =>
+            // Its folder is always named like this, unless it was moved.
+            string.Equals(System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path))), @"osu", StringComparison.OrdinalIgnoreCase)
+            || hasLazerSettings(path)
+            || GetLastUsedVersion(path) != null;
+
+        /// <summary>
+        /// The version of osu!lazer which last used a folder, from the logs it keeps there for some days.
+        /// </summary>
+        public static Version? GetLastUsedVersion(string path)
+        {
+            string logs = System.IO.Path.Combine(path, @"logs");
+
+            try
+            {
+                if (!Directory.Exists(logs))
+                    return null;
+
+                return Directory.EnumerateFiles(logs, @"*.runtime.log")
+                                .Select(log => (time: File.GetLastWriteTimeUtc(log), version: getVersion(log)))
+                                .Where(log => log.version != null)
+                                .OrderByDescending(log => log.time)
+                                .FirstOrDefault().version;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Logger.Log($@"Could not read the logs in {logs}: {e.Message}", LoggingTarget.Database);
+                return null;
+            }
+
+            // Such as "Running osu 2026.1215.0.0 on .NET 10.0.12". scosu's start with its own name.
+            static Version? getVersion(string log)
+            {
+                using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+
+                for (int i = 0; i < 10 && reader.ReadLine() is string line; i++)
+                {
+                    if (line.StartsWith(@"Running osu ", StringComparison.Ordinal))
+                        return Version.TryParse(line.Split(' ')[2], out var version) ? version : null;
+                }
+
+                return null;
+            }
         }
 
         /// <summary>
         /// Whether the settings in a folder were saved by osu!lazer, which doesn't keep those of scosu.
         /// </summary>
-        public static bool HasLazerSettings(string path)
+        private static bool hasLazerSettings(string path)
         {
             string config = System.IO.Path.Combine(path, @"game.ini");
 
@@ -113,7 +186,9 @@ namespace osu.Game.Database
         /// <summary>
         /// Whether this is the library in a certain folder. This is the case for scosu's own when it is shared with osu!lazer.
         /// </summary>
-        public bool IsSameAs(string path) => string.Equals(resolve(Path), resolve(path), RuntimeInfo.OS == RuntimeInfo.Platform.Linux ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+        public bool IsSameAs(string path) => IsSameFolder(Path, path);
+
+        public static bool IsSameFolder(string first, string second) => string.Equals(resolve(first), resolve(second), RuntimeInfo.OS == RuntimeInfo.Platform.Linux ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
         private static string resolve(string path)
         {
@@ -121,7 +196,16 @@ namespace osu.Game.Database
 
             try
             {
-                return System.IO.Path.TrimEndingDirectorySeparator(Directory.ResolveLinkTarget(path, true)?.FullName ?? path);
+                string resolved = System.IO.Path.GetPathRoot(path) ?? string.Empty;
+
+                // Any folder on the way there can be a link.
+                foreach (string part in System.IO.Path.GetRelativePath(resolved, path).Split(System.IO.Path.DirectorySeparatorChar))
+                {
+                    resolved = System.IO.Path.Combine(resolved, part);
+                    resolved = Directory.ResolveLinkTarget(resolved, true)?.FullName ?? resolved;
+                }
+
+                return System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(resolved));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

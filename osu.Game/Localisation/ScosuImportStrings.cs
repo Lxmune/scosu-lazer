@@ -132,9 +132,9 @@ You can come back here at any time: only what is new or updated gets imported.")
         public static LocalisableString SharedNote => new TranslatableString(getKey(@"shared_note"), @"scosu shares its library with osu!lazer. This is experimental and can cause issues or data loss, mostly when only one of the games is up to date. Keep osu!lazer updated, or stop sharing.");
 
         /// <summary>
-        /// "scosu uses its own copy of the library, made when osu!lazer's was from an older version. They still have the map files in common: maps deleted in osu!lazer stop working here. Stop sharing to separate them completely."
+        /// "scosu uses its own copy of the library, made when osu!lazer's was from an older version. New maps and scores don't appear in both games. The map files are still shared: maps deleted in osu!lazer stop working here. Stop sharing to separate them completely."
         /// </summary>
-        public static LocalisableString OwnCopyNote => new TranslatableString(getKey(@"own_copy_note"), @"scosu uses its own copy of the library, made when osu!lazer's was from an older version. They still have the map files in common: maps deleted in osu!lazer stop working here. Stop sharing to separate them completely.");
+        public static LocalisableString OwnCopyNote => new TranslatableString(getKey(@"own_copy_note"), @"scosu uses its own copy of the library, made when osu!lazer's was from an older version. New maps and scores don't appear in both games. The map files are still shared: maps deleted in osu!lazer stop working here. Stop sharing to separate them completely.");
 
         /// <summary>
         /// "scosu shares its library with osu!lazer. This is experimental and can cause issues or data loss, mostly when only one of the games is up to date. Update osu!lazer before you open it again. Click here to see how to stop sharing."
