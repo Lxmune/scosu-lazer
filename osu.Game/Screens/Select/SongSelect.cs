@@ -1366,6 +1366,15 @@ namespace osu.Game.Screens.Select
 
         public void Delete(BeatmapSetInfo beatmapSet) => dialogOverlay?.Push(new BeatmapDeleteDialog(beatmapSet));
 
+        public void Delete(BeatmapInfo beatmap)
+        {
+            // A beatmap set can't be left without difficulties.
+            if (beatmap.BeatmapSet!.Beatmaps.Count < 2)
+                Delete(beatmap.BeatmapSet);
+            else
+                dialogOverlay?.Push(new BeatmapDifficultyDeleteDialog(beatmap));
+        }
+
         public void RestoreAllHidden(BeatmapSetInfo beatmapSet) => beatmaps.Restore(beatmapSet);
 
         private GroupedBeatmap? beforeScopedSelection;

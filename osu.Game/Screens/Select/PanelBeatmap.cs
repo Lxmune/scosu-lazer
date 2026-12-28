@@ -28,6 +28,7 @@ using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osuTK;
+using WebCommonStrings = osu.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace osu.Game.Screens.Select
 {
@@ -312,7 +313,11 @@ namespace osu.Game.Screens.Select
                 List<MenuItem> items = new List<MenuItem>();
 
                 if (songSelect != null)
+                {
                     items.AddRange(songSelect.GetForwardActions(beatmap));
+                    items.Add(new OsuMenuItemSpacer());
+                    items.Add(new OsuMenuItem(LocalisableString.Interpolate($@"{WebCommonStrings.ButtonsDelete}..."), MenuItemType.Destructive, () => songSelect.Delete(beatmap)));
+                }
 
                 return items.ToArray();
             }

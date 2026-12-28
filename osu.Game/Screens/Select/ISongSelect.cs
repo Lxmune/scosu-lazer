@@ -22,6 +22,11 @@ namespace osu.Game.Screens.Select
         void Delete(BeatmapSetInfo beatmapBeatmapSetInfo);
 
         /// <summary>
+        /// Requests the user for confirmation to delete the given difficulty, or its whole beatmap set.
+        /// </summary>
+        void Delete(BeatmapInfo beatmap);
+
+        /// <summary>
         /// Immediately restores any hidden beatmaps in the provided beatmap set.
         /// </summary>
         void RestoreAllHidden(BeatmapSetInfo beatmapSet);
