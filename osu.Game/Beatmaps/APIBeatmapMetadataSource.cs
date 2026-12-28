@@ -64,8 +64,9 @@ namespace osu.Game.Beatmaps
                         DateSubmitted = res.BeatmapSet?.Submitted,
                         MD5Hash = res.MD5Hash,
                         LastUpdated = res.LastUpdated,
-                        // scosu's server keeps ranked maps as it first got them: 0 can mean that osu! set the offset later.
-                        OnlineOffset = res.BeatmapSet?.OnlineOffset is short offset && offset != 0 ? offset : null,
+                        // scosu's server keeps ranked maps as it first got them, so osu! may have set or changed the offset since.
+                        // Any other offset replaces the player's own, back and forth when each game gets a different one.
+                        OnlineOffset = beatmapInfo.BeatmapSet.OnlineOffset == 0 && res.BeatmapSet?.OnlineOffset is short offset && offset != 0 ? offset : null,
                         // Tags are not populated because the response does not contain tag data.
                         // TODO: consider web change to include the tag data? or a second web request for the set to retrieve tags?
                     };

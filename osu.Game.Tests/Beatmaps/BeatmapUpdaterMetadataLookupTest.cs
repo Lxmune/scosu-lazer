@@ -5,6 +5,9 @@ using Moq;
 using NUnit.Framework;
 using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Game.Beatmaps;
+using osu.Game.Online.API;
+using osu.Game.Online.API.Requests;
+using osu.Game.Online.API.Requests.Responses;
 
 namespace osu.Game.Tests.Beatmaps
 {
@@ -76,6 +79,30 @@ namespace osu.Game.Tests.Beatmaps
 
             Assert.That(beatmapSet.OnlineOffset, Is.EqualTo(25));
             Assert.That(beatmap.UserSettings.Offset, Is.EqualTo(12));
+        }
+
+        /// <summary>
+        /// scosu's server keeps the offset it first got, so only osu!'s own data can replace one.
+        /// </summary>
+        [TestCase(0, 5, 5)]
+        [TestCase(0, 0, null)]
+        [TestCase(10, 5, null)]
+        public void TestServerOnlyFillsInMissingOnlineOffset(short current, short fromServer, int? expected)
+        {
+            var api = new DummyAPIAccess
+            {
+                HandleRequest = request =>
+                {
+                    ((GetBeatmapRequest)request).TriggerSuccess(new APIBeatmap { OnlineID = 123456, BeatmapSet = new APIBeatmapSet { OnlineOffset = fromServer } });
+                    return true;
+                }
+            };
+
+            var beatmap = new BeatmapInfo { OnlineID = 123456 };
+            beatmap.BeatmapSet = new BeatmapSetInfo(beatmap.Yield()) { OnlineOffset = current };
+
+            Assert.That(new APIBeatmapMetadataSource(api).TryLookup(beatmap, out var result), Is.True);
+            Assert.That((int?)result?.OnlineOffset, Is.EqualTo(expected));
         }
 
         [Test]
