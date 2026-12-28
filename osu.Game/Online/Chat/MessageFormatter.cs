@@ -151,22 +151,31 @@ namespace osu.Game.Online.Chat
             }
         }
 
-        private static void handleAdvanced(Regex regex, MessageFormatterResult result, int startIndex = 0)
+        internal static void HandleAdvanced(Regex regex, MessageFormatterResult result, int startIndex = 0)
         {
-            foreach (Match m in regex.Matches(result.Text, startIndex))
+            // scosu: as in handleMatches, the message is shown without its links rather than failing (the regex can time out when the computer stalls).
+            try
             {
-                int index = m.Index;
-                string linkText = m.Groups["link"].Value;
-                int indexLength = linkText.Length;
+                foreach (Match m in regex.Matches(result.Text, startIndex))
+                {
+                    int index = m.Index;
+                    string linkText = m.Groups["link"].Value;
+                    int indexLength = linkText.Length;
 
-                var details = GetLinkDetails(linkText);
-                var link = new Link(linkText, index, indexLength, details.Action, details.Argument);
+                    var details = GetLinkDetails(linkText);
+                    var link = new Link(linkText, index, indexLength, details.Action, details.Argument);
 
-                // sometimes an already-processed formatted link can reduce to a simple URL, too
-                // (example: [mean example - https://osu.ppy.sh](https://osu.ppy.sh))
-                // therefore we need to check if any of the pre-existing links contains the raw one we found
-                if (result.Links.All(existingLink => !existingLink.Overlaps(link)))
-                    result.Links.Add(link);
+                    // sometimes an already-processed formatted link can reduce to a simple URL, too
+                    // (example: [mean example - https://osu.ppy.sh](https://osu.ppy.sh))
+                    // therefore we need to check if any of the pre-existing links contains the raw one we found
+                    if (result.Links.All(existingLink => !existingLink.Overlaps(link)))
+                        result.Links.Add(link);
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Log($"Failed to parse links of chat message ({e.Message}). Message content follows:");
+                Logger.Log($"\"{result.Text}\"");
             }
         }
 
@@ -332,7 +341,7 @@ namespace osu.Game.Online.Chat
             handleMatches(wiki_regex, "{1}", $"https://{WebsiteRootUrl}/wiki/{{1}}", result, startIndex);
 
             // handle bare links
-            handleAdvanced(advanced_link_regex, result, startIndex);
+            HandleAdvanced(advanced_link_regex, result, startIndex);
 
             // handle editor times
             handleMatches(EditorTimestampParser.TIME_REGEX_STRICT, "{0}", $@"{OsuGameBase.OSU_PROTOCOL}edit/{{0}}", result, startIndex, LinkAction.OpenEditorTimestamp);

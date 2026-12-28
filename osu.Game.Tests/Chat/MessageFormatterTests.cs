@@ -3,6 +3,8 @@
 
 #nullable disable
 
+using System;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using NUnit.Framework.Legacy;
 using osu.Game.Online.Chat;
@@ -527,6 +529,23 @@ namespace osu.Game.Tests.Chat
             Message result = MessageFormatter.FormatMessage(new Message { Content = "Hello world\uD83D\uDE12<--This is an emoji,There are more emojis among us:\uD83D\uDE10\uD83D\uDE00,\uD83D\uDE20" });
             ClassicAssert.AreEqual("Hello world[emoji]<--This is an emoji,There are more emojis among us:[emoji][emoji],[emoji]", result.DisplayContent);
             ClassicAssert.AreEqual(result.Links.Count, 0);
+        }
+
+        /// <summary>
+        /// scosu: the search for links has a time limit, which can be reached for any message when the computer stalls (after waking up, for instance).
+        /// </summary>
+        [Test]
+        public void TestLinkSearchTimingOutKeepsMessage()
+        {
+            string content = new string('a', 60) + "!";
+            var result = new MessageFormatter.MessageFormatterResult(content);
+            var slow = new Regex("(a+)+$", RegexOptions.None, TimeSpan.FromMilliseconds(5));
+
+            Assert.Throws<RegexMatchTimeoutException>(() => slow.IsMatch(content));
+            Assert.DoesNotThrow(() => MessageFormatter.HandleAdvanced(slow, result));
+
+            Assert.That(result.Text, Is.EqualTo(content));
+            Assert.That(result.Links, Is.Empty);
         }
 
         [Test]
