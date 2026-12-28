@@ -32,6 +32,7 @@ using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Mods;
+using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Scoring;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
@@ -355,6 +356,63 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddUntilStep("maximum score hidden", () => maximumScore.Alpha, () => Is.Zero);
 
             AddStep("reset server kind", () => ((DummyAPIAccess)API).Endpoints.RanksByStableScore = false);
+        }
+
+        /// <summary>
+        /// The server's attributes have osu!stable's spinner bonus, which is more than lazer's spinners can give.
+        /// </summary>
+        [Test]
+        public void TestMaximumScoreHasLazersSpinnerBonus()
+        {
+            var attributes = new StableScoreAttributes { AccuracyScore = 61_350, ComboScore = 2_345_678, BonusScore = 33_900, MaxCombo = 650 };
+            var difficultyAdjust = new OsuModDifficultyAdjust();
+
+            AddStep("rank by stable score", () => ((DummyAPIAccess)API).Endpoints.RanksByStableScore = true);
+            AddStep("set up requests", () => ((DummyAPIAccess)API).HandleRequest = request =>
+            {
+                switch (request)
+                {
+                    case GetStableScoreAttributesRequest attributesRequest:
+                        attributesRequest.TriggerSuccess(attributes);
+                        return true;
+
+                    case GetUserBestStableScoreRequest bestRequest:
+                        bestRequest.TriggerSuccess(new APIScoresCollection());
+                        return true;
+
+                    default:
+                        return false;
+                }
+            });
+
+            AddStep("select ranked beatmap with a spinner of 5 s at OD 5", () =>
+            {
+                Ruleset.Value = new OsuRuleset().RulesetInfo;
+                SelectedMods.Value = Array.Empty<Mod>();
+
+                var beatmap = createTestBeatmapFromRuleset(Ruleset.Value);
+                beatmap.BeatmapInfo.Difficulty.OverallDifficulty = 5;
+                beatmap.BeatmapInfo.OnlineID = 1234;
+                beatmap.BeatmapInfo.Status = BeatmapOnlineStatus.Ranked;
+                ((Beatmap<HitObject>)beatmap).HitObjects = new List<HitObject> { new Spinner { StartTime = 1000, Duration = 5000 } };
+                Beatmap.Value = CreateWorkingBeatmap(beatmap);
+            });
+            // 14 spins of 100 and 17 of 1100 (the server's stable_score tests have the same spinner).
+            checkMaximumScore("Max 2,427,128 (No Mods)");
+
+            // Up to 430 rpm: 20 spins of 100 and 15 of 1100. Changing a setting works it out again.
+            AddStep("select Difficulty Adjust", () => SelectedMods.Value = new[] { difficultyAdjust });
+            checkMaximumScore("Max 2,427,128 (+DA)");
+            AddStep("adjust to OD 10", () => difficultyAdjust.OverallDifficulty.Value = 10);
+            AddUntilStep("maximum has its spinner bonus", () => maximumScore.Text?.ToString(), () => Is.EqualTo(expectedMaximum(difficultyAdjust, 18_500)));
+
+            AddStep("reset server kind", () => ((DummyAPIAccess)API).Endpoints.RanksByStableScore = false);
+
+            string expectedMaximum(Mod mod, long bonus)
+            {
+                double multiplier = StableScoreCalculator.ScoreMultiplier(new OsuRuleset(), Beatmap.Value.BeatmapInfo.Difficulty, new[] { mod });
+                return FormattableString.Invariant($"Max {61_350 + Math.Round(2_345_678 * multiplier, MidpointRounding.AwayFromZero) + bonus:N0} (+{mod.Acronym})");
+            }
         }
 
         [Test]

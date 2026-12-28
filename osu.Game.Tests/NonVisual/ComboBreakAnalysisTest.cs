@@ -196,7 +196,7 @@ namespace osu.Game.Tests.NonVisual
 
             // What the server scored the play, and the most the beatmap gives with its mods: the Score Lost card's two numbers.
             Assert.That(race.Play[^1], Is.EqualTo(play.Score));
-            Assert.That(race.FullCombo[^1], Is.EqualTo(StableScoreCalculator.MaximumScore(play.Attributes, 0, playMultiplier, 0)));
+            Assert.That(race.FullCombo[^1], Is.EqualTo(StableScoreCalculator.MaximumScore(play.Attributes, 0, playMultiplier, 0, play.MaximumStatistics)));
 
             for (int i = 0; i < race.Times.Length; i++)
             {
@@ -218,15 +218,43 @@ namespace osu.Game.Tests.NonVisual
             var race = analysis.Race!;
             double length = analysis.EndTime - analysis.StartTime;
 
-            // Every sample before the last object is a perfect play so far. A full combo also has its spinner bonus,
+            // Every sample before the last object is a perfect play so far. A full combo also has the bonus lazer's spinners can give,
             // spread over the play here (the judgements of this play don't include the spinners').
+            long earnable = StableScoreCalculator.EarnableBonus(play.Attributes, 0, play.MaximumStatistics);
+
             for (int i = 0; i < race.Times.Length - 1; i++)
             {
-                long bonus = (long)System.Math.Round(play.Attributes.BonusScore * (race.Times[i] - analysis.StartTime) / length, System.MidpointRounding.AwayFromZero);
+                long bonus = (long)System.Math.Round(earnable * (race.Times[i] - analysis.StartTime) / length, System.MidpointRounding.AwayFromZero);
                 Assert.That(race.FullCombo[i] - race.Play[i], Is.EqualTo(bonus), $"sample {i}");
             }
 
             Assert.That(race.Play[^2], Is.GreaterThan(race.Play[0]));
+        }
+
+        [TestCase(5, 0)]
+        [TestCase(3, 2200)]
+        public void TestAPerfectPlayOnlyMissesTheSpinsLazerCounts(int bonusSpins, long expectedGap)
+        {
+            // Stable's spinner bonus is higher than what lazer's spinners can give: here 9,900, against 500 + 5 * 1,100 = 6,000.
+            var attributes = new StableScoreAttributes { AccuracyScore = 1200, ComboScore = 5000, BonusScore = 9900, MaxCombo = 4, ObjectCount = 4 };
+            var maximum = new Dictionary<HitResult, int> { [HitResult.Great] = 4, [HitResult.SmallBonus] = 5, [HitResult.LargeBonus] = 5 };
+            var statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 4, [HitResult.SmallBonus] = 5, [HitResult.LargeBonus] = bonusSpins };
+
+            var judgements = Enumerable.Range(0, 3).Select(i => new ComboBreakAnalysis.JudgedObject(i * 100, HitResult.Great, HitResult.Great)).ToList();
+            for (int i = 0; i < 5; i++)
+                judgements.Add(new ComboBreakAnalysis.JudgedObject(1000 + i * 100, HitResult.SmallBonus, HitResult.SmallBonus));
+            for (int i = 0; i < 5; i++)
+                judgements.Add(new ComboBreakAnalysis.JudgedObject(1500 + i * 100, i < bonusSpins ? HitResult.LargeBonus : HitResult.IgnoreMiss, HitResult.LargeBonus));
+            judgements.Add(new ComboBreakAnalysis.JudgedObject(2000, HitResult.Great, HitResult.Great));
+
+            var analysis = new ComboBreakAnalysis(judgements);
+            Assert.That(analysis.ComputeScoreRace(attributes, 0, statistics, maximum, 1, 0, 160), Is.True);
+
+            var race = analysis.Race!;
+            Assert.That(race.FullCombo[^1], Is.EqualTo(StableScoreCalculator.MaximumScore(attributes, 0, 1, 0, maximum)));
+            Assert.That(race.FullCombo[^1] - race.Play[^1], Is.EqualTo(expectedGap));
+            // Nothing is lost before the spinner.
+            Assert.That(race.FullCombo[60], Is.EqualTo(race.Play[60]));
         }
 
         [Test]

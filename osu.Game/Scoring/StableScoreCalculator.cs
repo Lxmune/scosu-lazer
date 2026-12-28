@@ -479,19 +479,21 @@ namespace osu.Game.Scoring
         /// <param name="rulesetId">The online ID of the ruleset played.</param>
         /// <param name="multiplier">The mods' <see cref="ScoreMultiplier"/>.</param>
         /// <param name="stars">The beatmap's star rating with the mods, which only osu!mania's maximum uses.</param>
-        /// <param name="maximumStatistics">For osu!mania, the judgements of a perfect play on the beatmap as lazer converts it, which give the notes of an
-        /// osu! beatmap converted to osu!mania (the server only knows them for beatmaps made for mania).</param>
+        /// <param name="maximumStatistics">The judgements of a perfect play on the beatmap in lazer, if known. They give the bonus that can be earned
+        /// (see <see cref="EarnableBonus"/>), and the notes of an osu! beatmap converted to osu!mania (the server only knows them for beatmaps made for mania).</param>
         /// <returns>The maximum, or 0 where it isn't known (an osu! beatmap converted to osu!mania, without <paramref name="maximumStatistics"/>).</returns>
         public static long MaximumScore(StableScoreAttributes attributes, int rulesetId, double multiplier, double stars, IReadOnlyDictionary<HitResult, int>? maximumStatistics = null)
         {
+            long bonus = EarnableBonus(attributes, rulesetId, maximumStatistics);
+
             switch (rulesetId)
             {
                 case 0:
                 case 2:
-                    return attributes.AccuracyScore + round(attributes.ComboScore * multiplier) + attributes.BonusScore;
+                    return attributes.AccuracyScore + round(attributes.ComboScore * multiplier) + bonus;
 
                 case 1:
-                    return round(attributes.AccuracyScore + attributes.ComboScore * multiplier + attributes.BonusScore);
+                    return round(attributes.AccuracyScore + attributes.ComboScore * multiplier + bonus);
 
                 case 3:
                     long notes = attributes.ObjectCount > 0
@@ -501,6 +503,39 @@ namespace osu.Game.Scoring
 
                 default:
                     return 0;
+            }
+        }
+
+        /// <summary>
+        /// The most bonus score a play can earn on the beatmap (scosu's <c>stable_score::earnable_map</c>). It is less than the beatmap's own
+        /// <see cref="StableScoreAttributes.BonusScore"/> where there are spinners: stable counts them up to 477 rpm, and lazer stops earlier,
+        /// depending on the overall difficulty.
+        /// </summary>
+        /// <param name="attributes">The beatmap's attributes, from the server.</param>
+        /// <param name="rulesetId">The online ID of the ruleset played.</param>
+        /// <param name="maximumStatistics">The judgements of a perfect play on the beatmap in lazer. Without them, the bonus is stable's.</param>
+        public static long EarnableBonus(StableScoreAttributes attributes, int rulesetId, IReadOnlyDictionary<HitResult, int>? maximumStatistics)
+        {
+            if (maximumStatistics == null || maximumStatistics.Count == 0)
+                return attributes.BonusScore;
+
+            long small = Math.Max(maximumStatistics.GetValueOrDefault(HitResult.SmallBonus), 0);
+            long large = Math.Max(maximumStatistics.GetValueOrDefault(HitResult.LargeBonus), 0);
+
+            switch (rulesetId)
+            {
+                case 0:
+                    return Math.Min(100 * small + 1100 * large, attributes.BonusScore);
+
+                case 1:
+                    // The share of the bonus hit counts, so any bonus to hit is worth all of the beatmap's.
+                    return small + large > 0 ? attributes.BonusScore : 0;
+
+                case 2:
+                    return Math.Min(1100 * large, attributes.BonusScore);
+
+                default:
+                    return attributes.BonusScore;
             }
         }
 

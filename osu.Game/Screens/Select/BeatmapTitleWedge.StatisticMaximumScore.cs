@@ -91,7 +91,7 @@ namespace osu.Game.Screens.Select
             private bool converting;
 
             /// <summary>
-            /// For an osu! beatmap converted to osu!mania, the judgements of a perfect play on lazer's conversion with the selected mods, which give its notes.
+            /// The judgements of a perfect play in lazer with the selected mods, where the maximum depends on them (see <see cref="needsConversion"/>).
             /// </summary>
             private IReadOnlyDictionary<HitResult, int>? convertedMaximum;
 
@@ -136,13 +136,18 @@ namespace osu.Game.Screens.Select
                 {
                     settingChangeTracker?.Dispose();
                     settingChangeTracker = new ModSettingChangeTracker(m.NewValue);
-                    settingChangeTracker.SettingChanged += _ => updateText();
+                    settingChangeTracker.SettingChanged += _ =>
+                    {
+                        // The overall difficulty changes how much spinners give.
+                        convertMaximum();
+                        updateText();
+                    };
 
                     if (leaderboard != null && !leaderboard.Equals(currentLeaderboard))
                         Refresh();
                     else
                     {
-                        // Key count mods change a conversion's notes.
+                        // Key count mods change a conversion's notes, and Hard Rock or Easy how much spinners give.
                         convertMaximum();
                         updateText();
                     }
@@ -313,7 +318,18 @@ namespace osu.Game.Screens.Select
             }
 
             /// <summary>
-            /// Converts the beatmap to osu!mania in the background where the server doesn't know its notes (see <see cref="convertedMaximum"/>).
+            /// Whether the server's attributes aren't enough for the maximum: it doesn't know the notes of an osu! beatmap converted to osu!mania,
+            /// and gives osu!stable's spinner bonus, which is more than lazer's spinners can (see <see cref="StableScoreCalculator.EarnableBonus"/>).
+            /// </summary>
+            private bool needsConversion => ruleset.Value.OnlineID switch
+            {
+                0 => attributes is { BonusScore: > 0 },
+                3 => attributes is { ObjectCount: <= 0 },
+                _ => false,
+            };
+
+            /// <summary>
+            /// Finds the judgements of a perfect play in the background where the maximum needs them (see <see cref="convertedMaximum"/>).
             /// </summary>
             private void convertMaximum()
             {
@@ -321,7 +337,7 @@ namespace osu.Game.Screens.Select
                 convertedMaximum = null;
                 converting = false;
 
-                if (ruleset.Value.OnlineID != 3 || attributes is not { ObjectCount: <= 0 })
+                if (!needsConversion)
                     return;
 
                 var token = (conversionSource = new CancellationTokenSource()).Token;
@@ -347,7 +363,7 @@ namespace osu.Game.Screens.Select
                     if (task.IsCompletedSuccessfully)
                         convertedMaximum = task.GetResultSafely();
                     else
-                        Logger.Error(task.Exception, @"Could not convert the beatmap to osu!mania for its maximum stable score");
+                        Logger.Error(task.Exception, @"Could not convert the beatmap for its maximum stable score");
 
                     updateText();
                 }), token);
@@ -364,15 +380,15 @@ namespace osu.Game.Screens.Select
                     return;
                 }
 
-                double multiplier = StableScoreCalculator.ScoreMultiplier(ruleset.Value.CreateInstance(), working.Value.BeatmapInfo.Difficulty, mods.Value);
-                long maximum = StableScoreCalculator.MaximumScore(attributes, ruleset.Value.OnlineID, multiplier, starDifficulty?.Value.Stars ?? 0, convertedMaximum);
-
-                // Not known yet: an osu! beatmap converted to osu!mania, still converting (shown empty meanwhile, see converting).
-                if (maximum <= 0 && converting)
+                // Not known yet (shown empty meanwhile, see converting).
+                if (converting)
                 {
                     Text = null;
                     return;
                 }
+
+                double multiplier = StableScoreCalculator.ScoreMultiplier(ruleset.Value.CreateInstance(), working.Value.BeatmapInfo.Difficulty, mods.Value);
+                long maximum = StableScoreCalculator.MaximumScore(attributes, ruleset.Value.OnlineID, multiplier, starDifficulty?.Value.Stars ?? 0, convertedMaximum);
 
                 if (maximum <= 0)
                 {

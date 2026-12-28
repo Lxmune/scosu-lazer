@@ -66,6 +66,24 @@ namespace osu.Game.Tests.NonVisual
         /// The server doesn't know the notes of an osu! beatmap converted to osu!mania (its attributes say 0), so song select's maximum
         /// counts them from lazer's conversion: it is then the score of a perfect play on it, as the server scores one.
         /// </summary>
+        // Stable's bonus is what the server sends: a play can only earn the part lazer's own judgements give.
+        [TestCase(0, 10, 4, 5400)]
+        [TestCase(0, 10, 40, 9900)]
+        [TestCase(0, 0, 0, 0)]
+        [TestCase(1, 0, 3, 9900)]
+        [TestCase(1, 0, 0, 0)]
+        [TestCase(2, 0, 9, 9900)]
+        [TestCase(2, 0, 2, 2200)]
+        public void TestTheMaximumHasOnlyTheBonusLazerGives(int rulesetId, int smallBonus, int largeBonus, long expectedBonus)
+        {
+            var attributes = new StableScoreAttributes { AccuracyScore = 3000, ComboScore = 20_000, BonusScore = 9900, MaxCombo = 10, ObjectCount = 10 };
+            var maximum = new Dictionary<HitResult, int> { [HitResult.Great] = 10, [HitResult.SmallBonus] = smallBonus, [HitResult.LargeBonus] = largeBonus };
+
+            Assert.That(StableScoreCalculator.MaximumScore(attributes, rulesetId, 1.06, 0, maximum), Is.EqualTo(3000 + 21_200 + expectedBonus));
+            // Not known: stable's.
+            Assert.That(StableScoreCalculator.MaximumScore(attributes, rulesetId, 1.06, 0), Is.EqualTo(3000 + 21_200 + 9900));
+        }
+
         [Test]
         public void TestConvertedManiaMaximum()
         {

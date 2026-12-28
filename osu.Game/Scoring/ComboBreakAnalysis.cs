@@ -325,11 +325,10 @@ namespace osu.Game.Scoring
             var playPrefix = new Prefix();
             var fullComboPrefix = new Prefix();
 
-            // A full combo's spinner bonus isn't in its judgements (lazer and stable count spins differently): it comes with the spinners,
-            // in step with their bonus judgements, or evenly over the play when it has none.
-            int bonusJudgements = judgements.Count(j => j.MaxResult.IsBonus());
-            int bonusSoFar = 0;
-            long bonusScore = rulesetId == 3 ? 0 : attributes.BonusScore;
+            // A full combo earns its bonus along with the play's bonus judgements, or evenly over the play when it has none.
+            long spreadBonus = rulesetId == 3 || judgements.Any(j => j.MaxResult.IsBonus())
+                ? 0
+                : StableScoreCalculator.EarnableBonus(attributes, rulesetId, maximumStatistics);
 
             double length = EndTime - StartTime;
             int next = 0;
@@ -343,11 +342,7 @@ namespace osu.Game.Scoring
                 {
                     var judgement = judgements[next];
                     playPrefix.Add(judgement.Result);
-
-                    if (judgement.MaxResult.IsBonus())
-                        bonusSoFar++;
-                    else
-                        fullComboPrefix.Add(judgement.MaxResult);
+                    fullComboPrefix.Add(judgement.MaxResult);
                 }
 
                 times[i] = time;
@@ -357,9 +352,9 @@ namespace osu.Game.Scoring
                     ? StableScoreCalculator.Calculate(attributes, rulesetId, statistics, maximumStatistics, MaxCombo, multiplier, stars, order)
                     : playPrefix.Score(attributes, rulesetId, maximumStatistics, multiplier, stars);
 
-                double bonusShare = bonusJudgements > 0 ? (double)bonusSoFar / bonusJudgements : length > 0 ? (time - StartTime) / length : 1;
+                double share = length > 0 ? (time - StartTime) / length : 1;
                 fullCombo[i] = fullComboPrefix.Score(attributes, rulesetId, maximumStatistics, multiplier, stars)
-                               + (long)Math.Round(bonusScore * bonusShare, MidpointRounding.AwayFromZero);
+                               + (long)Math.Round(spreadBonus * share, MidpointRounding.AwayFromZero);
             }
 
             Race = new ScoreRace(times, play, fullCombo);
