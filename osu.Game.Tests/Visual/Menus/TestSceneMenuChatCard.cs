@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
@@ -416,6 +417,54 @@ namespace osu.Game.Tests.Visual.Menus
                 var area = text.ScreenSpaceDrawQuad.AABBFloat;
                 return area.Height > 0 && area.Top >= box.Top && area.Bottom <= box.Bottom && area.Left >= box.Left && area.Right <= box.Right;
             }
+        }
+
+        /// <summary>
+        /// Without the focus on the box, what is typed next would trigger the menu's shortcuts.
+        /// </summary>
+        [Test]
+        public void TestChoosingAChatFocusesTheBox()
+        {
+            AddStep("click a tab", () => click(label("#announcements")));
+            AddUntilStep("tab selected", () => config.Get<string>(OsuSetting.ScosuMenuChatPinnedChannel), () => Is.EqualTo("#announcements"));
+            AddAssert("box focused", () => textBox().HasFocus);
+
+            AddStep("click another tab while typing", () => click(label("bob")));
+            AddUntilStep("tab selected", () => config.Get<string>(OsuSetting.ScosuMenuChatPinnedChannel), () => Is.EqualTo("bob"));
+            AddAssert("box focused", () => textBox().HasFocus);
+
+            AddStep("click outside", () =>
+            {
+                InputManager.MoveMouseTo(Child.ScreenSpaceDrawQuad.TopLeft + new Vector2(5));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddAssert("box not focused", () => textBox().HasFocus, () => Is.False);
+            AddStep("click the tab already shown", () => click(label("bob")));
+            AddWaitStep("wait", 1);
+            AddAssert("box focused", () => textBox().HasFocus);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestChoosingAChatFromThePickerFocusesTheBox(bool collapsed)
+        {
+            AddStep("hide announcements", () => click(label("#announcements"), MouseButton.Middle));
+            AddStep("set collapsed", () => config.SetValue(OsuSetting.ScosuMenuChatCollapsed, collapsed));
+            AddWaitStep("settle", 5);
+            AddStep("open chat picker", () => click(card.ChildrenOfType<IconButton>().Single(b => b is IHasPopover)));
+            AddUntilStep("restore available", () => this.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == "Restore" && t.IsPresent));
+            AddStep("restore it", () => click(label("Restore")));
+            AddUntilStep("picker closed", () => this.ChildrenOfType<Popover>().Any(p => p.State.Value == Visibility.Visible), () => Is.False);
+            AddWaitStep("settle", 5);
+            AddAssert("box focused", () => textBox().HasFocus);
+        }
+
+        [Test]
+        public void TestReceivingAChatDoesNotTakeTheFocus()
+        {
+            AddStep("join another channel", () => channelManager.JoinChannel(new Channel { Id = 9, Name = @"#late", Type = ChannelType.Public }));
+            AddUntilStep("tab added", () => card.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == "#late"));
+            AddAssert("box not focused", () => textBox().HasFocus, () => Is.False);
         }
 
         [Test]

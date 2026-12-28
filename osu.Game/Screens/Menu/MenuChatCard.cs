@@ -804,7 +804,17 @@ namespace osu.Game.Screens.Menu
                 refreshTabs();
 
             collapsed.Value = false;
+            chooseChannel(channel);
+        }
+
+        /// <summary>
+        /// Shows a channel the user picked, ready to type in it.
+        /// </summary>
+        private void chooseChannel(Channel channel)
+        {
             selectChannel(channel);
+            // The click takes the focus away from the box, and the keys would then go to the menu's shortcuts.
+            textBox.TakeFocus();
         }
 
         private void refreshTabs()
@@ -1209,7 +1219,7 @@ namespace osu.Game.Screens.Menu
                 CornerRadius = 5;
                 this.owner = owner;
                 this.channel = channel;
-                Action = () => owner.selectChannel(channel);
+                Action = () => owner.chooseChannel(channel);
 
                 Child = new Container
                 {
