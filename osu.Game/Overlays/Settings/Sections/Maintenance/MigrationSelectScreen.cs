@@ -63,10 +63,34 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                         return;
                     }
 
-                    // Not using CreateSubDirectory as it throws unexpectedly when attempting to create a directory when already at the root of a disk.
-                    // See https://cs.github.com/dotnet/runtime/blob/f1bdd5a6182f43f3928b389b03f7bc26f826c8bc/src/libraries/System.Private.CoreLib/src/System/IO/DirectoryInfo.cs#L88-L94
-                    target = Directory.CreateDirectory(Path.Combine(target.FullName, @"scosu"));
+                    target = new DirectoryInfo(Path.Combine(target.FullName, @"scosu"));
                 }
+            }
+            catch (Exception e)
+            {
+                Logger.Log($"Error during migration: {e.Message}", level: LogLevel.Error);
+                return;
+            }
+
+            // Also where one ends up after choosing the wrong folder for an existing library: never move everything without asking.
+            if (dialogOverlay == null)
+                migrate(target);
+            else
+            {
+                dialogOverlay.Push(new ConfirmDialog(MaintenanceSettingsStrings.ConfirmMigration(target.FullName), () => migrate(target))
+                {
+                    BodyText = MaintenanceSettingsStrings.ConfirmMigrationDescription,
+                });
+            }
+        }
+
+        private void migrate(DirectoryInfo target)
+        {
+            try
+            {
+                // Not using CreateSubDirectory as it throws unexpectedly when attempting to create a directory when already at the root of a disk.
+                // See https://cs.github.com/dotnet/runtime/blob/f1bdd5a6182f43f3928b389b03f7bc26f826c8bc/src/libraries/System.Private.CoreLib/src/System/IO/DirectoryInfo.cs#L88-L94
+                Directory.CreateDirectory(target.FullName);
             }
             catch (Exception e)
             {

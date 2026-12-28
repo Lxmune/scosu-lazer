@@ -33,6 +33,9 @@ namespace osu.Game.IO
         public override string[] IgnoreDirectories => new[]
         {
             "cache",
+
+            // The in-game browser (WebView2) keeps its files open for as long as the game runs. It makes them again where they're missing.
+            "webview2",
         };
 
         public override string[] IgnoreFiles => new[]

@@ -121,6 +121,9 @@ namespace osu.Game.Tests.NonVisual
                     // ensure we "use" cache
                     host.Storage.GetStorageForDirectory("cache");
 
+                    // the in-game browser keeps its files open for as long as the game runs
+                    using var browserFile = File.Open(host.Storage.GetStorageForDirectory("webview2").GetFullPath("Cookies"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+
                     // for testing nested files are not ignored (only top level)
                     host.Storage.GetStorageForDirectory("test-nested").GetStorageForDirectory("cache");
 
