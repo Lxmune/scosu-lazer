@@ -7,6 +7,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Configuration;
@@ -63,6 +64,39 @@ namespace osu.Game.Tests.NonVisual
                 {
                     host.Exit();
                 }
+            }
+        }
+
+        [Test]
+        public void TestLocationOnlyWrittenWhenChanged()
+        {
+            using (prepareCustomPath(out string customPath))
+            using (var host = new CustomTestHeadlessGameHost())
+            {
+                using (var storageConfig = new StorageConfigManager(host.InitialStorage))
+                    storageConfig.SetValue(StorageConfig.FullPath, customPath);
+
+                string file = host.InitialStorage.GetFullPath("storage.ini");
+
+                Assert.That(File.ReadAllText(file), Does.Contain(customPath));
+
+                // Anything which writes the file again would drop this.
+                File.AppendAllText(file, "# untouched\n");
+
+                using (var storageConfig = new StorageConfigManager(host.InitialStorage))
+                {
+                    Assert.That(storageConfig.Get<string>(StorageConfig.FullPath), Is.EqualTo(customPath));
+
+                    // Longer than the delay before the framework saves.
+                    Thread.Sleep(500);
+                }
+
+                Assert.That(File.ReadAllText(file), Does.EndWith("# untouched\n"));
+
+                using (var storageConfig = new StorageConfigManager(host.InitialStorage))
+                    storageConfig.SetValue(StorageConfig.FullPath, string.Empty);
+
+                Assert.That(File.ReadAllText(file), Does.Not.Contain(customPath));
             }
         }
 
