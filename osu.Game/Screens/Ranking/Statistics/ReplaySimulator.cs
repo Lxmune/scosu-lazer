@@ -146,6 +146,10 @@ namespace osu.Game.Screens.Ranking.Statistics
 
             // As in a replay player: once the playfield is loaded, before it first updates.
             drawableRuleset.SetReplayScore(replayScore);
+
+            // The replay isn't played at the speed of its mods, but the ruleset has to know it: spins and timing count in real time.
+            foreach (var mod in mods.OfType<IApplicableToTrack>())
+                mod.ApplyToTrack(drawableRuleset.FrameStableClock.AdjustmentsFromMods);
         }
 
         protected override void Update()

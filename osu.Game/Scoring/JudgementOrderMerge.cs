@@ -69,7 +69,7 @@ namespace osu.Game.Scoring
                     continue;
 
                 // The replay's timing is kept: it's the best known (a miss made a hit has the offset the replay missed it at).
-                merged[i] = new HitEvent(hitEvent.TimeOffset, hitEvent.GameplayRate, result, hitEvent.HitObject, hitEvent.LastHitObject, hitEvent.Position);
+                merged[i] = withResult(hitEvent, result);
                 corrected++;
             }
 
@@ -82,5 +82,51 @@ namespace osu.Game.Scoring
             outcome = corrected == 0 ? "the replay judged the play as it was played" : $"corrected {corrected:N0} of the replay's judgements with the play's";
             return merged;
         }
+
+        /// <summary>
+        /// <paramref name="replayed"/> with as many bonus judgements (spins, bananas) hit as the play had. They aren't in the order the server keeps,
+        /// but the score counts them. The first ones missed are hit, or the last ones hit are missed, as the spins of a spinner are judged in order.
+        /// </summary>
+        /// <param name="replayed">The judgements of the replayed play, in the order they happened.</param>
+        /// <param name="statistics">The score's judgements.</param>
+        /// <param name="corrected">How many judgements were changed.</param>
+        public static List<HitEvent> MergeBonus(IReadOnlyList<HitEvent> replayed, IReadOnlyDictionary<HitResult, int> statistics, out int corrected)
+        {
+            var merged = replayed.ToList();
+            corrected = 0;
+
+            if (statistics.Count == 0)
+                return merged;
+
+            foreach (var bonus in new[] { HitResult.SmallBonus, HitResult.LargeBonus })
+            {
+                int missing = statistics.GetValueOrDefault(bonus) - replayed.Count(e => e.Result == bonus);
+
+                for (int i = 0; i < merged.Count && missing > 0; i++)
+                {
+                    if (merged[i].HitObject.Judgement.MaxResult == bonus && merged[i].Result != bonus)
+                    {
+                        merged[i] = withResult(merged[i], bonus);
+                        missing--;
+                        corrected++;
+                    }
+                }
+
+                for (int i = merged.Count - 1; i >= 0 && missing < 0; i--)
+                {
+                    if (merged[i].Result == bonus)
+                    {
+                        merged[i] = withResult(merged[i], merged[i].HitObject.Judgement.MinResult);
+                        missing++;
+                        corrected++;
+                    }
+                }
+            }
+
+            return merged;
+        }
+
+        private static HitEvent withResult(HitEvent hitEvent, HitResult result)
+            => new HitEvent(hitEvent.TimeOffset, hitEvent.GameplayRate, result, hitEvent.HitObject, hitEvent.LastHitObject, hitEvent.Position);
     }
 }

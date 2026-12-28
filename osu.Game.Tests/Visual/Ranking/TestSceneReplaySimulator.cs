@@ -78,14 +78,57 @@ namespace osu.Game.Tests.Visual.Ranking
                 () => Is.Empty);
         }
 
-        private void simulate(Func<IBeatmap, Replay> createReplay, bool passed, params Mod[] mods)
+        /// <summary>
+        /// Spins count by how fast they are in real time, and timing (unstable rate) by it too, so both need the speed of the mods.
+        /// </summary>
+        [Test]
+        public void TestSpinsAndTimingFollowTheSpeedOfMods()
+        {
+            const double turns_per_second = 5;
+            const double duration = 5000;
+
+            // At OD 5, 31 spins count over 5 s: 25 turns are too few at normal speed, and more than enough half as fast again.
+            simulateSpinner();
+            AddAssert("25 spins without mods", spins, () => Is.InRange(24, 25));
+            AddAssert("timed at normal speed", () => hitEvents!.All(e => e.GameplayRate == 1));
+
+            simulateSpinner(new OsuModDoubleTime());
+            AddAssert("all 31 with Double Time", spins, () => Is.EqualTo(31));
+            AddAssert("timed at 1.5x", () => hitEvents!.All(e => e.GameplayRate == 1.5));
+
+            simulateSpinner(new OsuModHalfTime());
+            AddAssert("18 with Half Time", spins, () => Is.InRange(17, 18));
+
+            int spins() => hitEvents!.Count(e => e.Result.IsBonus());
+
+            void simulateSpinner(params Mod[] mods) => simulate(_ =>
+            {
+                var replay = new Replay();
+
+                for (double time = 0; time <= duration + 1000; time += 16)
+                {
+                    float angle = (float)(time / 1000 * turns_per_second * Math.PI * 2);
+                    replay.Frames.Add(new OsuReplayFrame(time, new osuTK.Vector2(256 + 100 * MathF.Cos(angle), 192 + 100 * MathF.Sin(angle)), OsuAction.LeftButton));
+                }
+
+                return replay;
+            }, true, new Beatmap
+            {
+                BeatmapInfo = { Ruleset = new OsuRuleset().RulesetInfo, Difficulty = new BeatmapDifficulty { OverallDifficulty = 5 } },
+                HitObjects = { new Spinner { StartTime = 500, Duration = duration, Position = new osuTK.Vector2(256, 192) } },
+            }, mods);
+        }
+
+        private void simulate(Func<IBeatmap, Replay> createReplay, bool passed, params Mod[] mods) => simulate(createReplay, passed, null, mods);
+
+        private void simulate(Func<IBeatmap, Replay> createReplay, bool passed, IBeatmap? played, params Mod[] mods)
         {
             AddStep("play the replay back", () =>
             {
                 hitEvents = null;
 
                 RulesetInfo ruleset = new OsuRuleset().RulesetInfo;
-                beatmap = CreateWorkingBeatmap(ruleset).GetPlayableBeatmap(ruleset, Array.Empty<Mod>());
+                beatmap = (played != null ? CreateWorkingBeatmap(played) : CreateWorkingBeatmap(ruleset)).GetPlayableBeatmap(ruleset, Array.Empty<Mod>());
 
                 var score = new Score
                 {

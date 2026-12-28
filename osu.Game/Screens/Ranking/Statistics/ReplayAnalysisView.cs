@@ -352,6 +352,10 @@ namespace osu.Game.Screens.Ranking.Statistics
                 hitEvents = merged ?? hitEvents;
             }
 
+            hitEvents = JudgementOrderMerge.MergeBonus(hitEvents, score.Statistics, out int correctedBonus);
+            if (correctedBonus > 0)
+                Logger.Log($"Replaying score {score.OnlineID}: corrected {correctedBonus:N0} of the replay's bonus judgements with the score's");
+
             finished = true;
             Completed?.Invoke(hitEvents);
         }

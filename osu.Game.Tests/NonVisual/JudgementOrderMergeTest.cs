@@ -99,6 +99,43 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(outcome, Is.Not.Empty);
         }
 
+        /// <summary>
+        /// Spins aren't in the order, but their number is in the score.
+        /// </summary>
+        [TestCase(3, 2, "ssS-bb-")]
+        [TestCase(2, 1, "ss--b--")]
+        [TestCase(4, 3, "ssSSbbB")]
+        [TestCase(1, 0, "s------")]
+        [TestCase(9, 0, "ssSS---")]
+        public void TestBonusIsAsScored(int smallBonus, int largeBonus, string expected)
+        {
+            // Two spinners: a spin of the first and one of the second not reached, and a bonus spin of the second.
+            var replayed = events(
+                (new HitCircle { StartTime = 0 }, HitResult.Great),
+                (new SpinnerTick { StartTime = 100 }, HitResult.SmallBonus),
+                (new SpinnerTick { StartTime = 200 }, HitResult.SmallBonus),
+                (new SpinnerTick { StartTime = 300 }, HitResult.IgnoreMiss),
+                (new SpinnerTick { StartTime = 400 }, HitResult.IgnoreMiss),
+                (new SpinnerBonusTick { StartTime = 500 }, HitResult.LargeBonus),
+                (new SpinnerBonusTick { StartTime = 600 }, HitResult.LargeBonus),
+                (new SpinnerBonusTick { StartTime = 700 }, HitResult.IgnoreMiss));
+
+            var statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 1, [HitResult.SmallBonus] = smallBonus, [HitResult.LargeBonus] = largeBonus };
+            var merged = JudgementOrderMerge.MergeBonus(replayed, statistics, out _);
+
+            Assert.That(merged[0].Result, Is.EqualTo(HitResult.Great));
+            Assert.That(merged.Skip(1).Select(e => e.Result != HitResult.IgnoreMiss), Is.EqualTo(expected.Select(c => c != '-')));
+            Assert.That(merged.Select(e => e.HitObject), Is.EqualTo(replayed.Select(e => e.HitObject)));
+        }
+
+        [Test]
+        public void TestBonusIsLeftAsReplayedWithoutTheScoresJudgements()
+        {
+            var replayed = events((new SpinnerTick(), HitResult.SmallBonus), (new SpinnerTick(), HitResult.IgnoreMiss));
+
+            Assert.That(JudgementOrderMerge.MergeBonus(replayed, new Dictionary<HitResult, int>(), out _).Select(e => e.Result), Is.EqualTo(replayed.Select(e => e.Result)));
+        }
+
         private static List<HitEvent> events(params (HitObject HitObject, HitResult Result)[] judged)
             => judged.Select((j, i) => new HitEvent(i * 3 - 4, 1, j.Result, j.HitObject, null, null)).ToList();
     }
