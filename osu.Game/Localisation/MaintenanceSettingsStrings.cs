@@ -40,9 +40,9 @@ namespace osu.Game.Localisation
         public static LocalisableString SelectNewLocation => new TranslatableString(getKey(@"select_new_location"), @"Please select a new location");
 
         /// <summary>
-        /// "This folder already has an osu!lazer or scosu library. Use it? scosu will restart."
+        /// "This folder already has a library. Use it? scosu will restart."
         /// </summary>
-        public static LocalisableString TargetDirectoryAlreadyInstalledOsu => new TranslatableString(getKey(@"target_directory_already_installed_osu"), @"This folder already has an osu!lazer or scosu library. Use it? scosu will restart.");
+        public static LocalisableString TargetDirectoryAlreadyInstalledOsu => new TranslatableString(getKey(@"target_directory_already_installed_osu"), @"This folder already has a library. Use it? scosu will restart.");
 
         /// <summary>
         /// "Move your scosu data to {0}?"
@@ -50,9 +50,9 @@ namespace osu.Game.Localisation
         public static LocalisableString ConfirmMigration(string path) => new TranslatableString(getKey(@"confirm_migration"), @"Move your scosu data to {0}?", path);
 
         /// <summary>
-        /// "There is no library in the folder you chose. To use your osu!lazer library, cancel and choose the folder with client.realm in it."
+        /// "There is no library in the folder you chose. To get what you have in osu!lazer, cancel and import it from Settings > General."
         /// </summary>
-        public static LocalisableString ConfirmMigrationDescription => new TranslatableString(getKey(@"confirm_migration_description"), @"There is no library in the folder you chose. To use your osu!lazer library, cancel and choose the folder with client.realm in it.");
+        public static LocalisableString ConfirmMigrationDescription => new TranslatableString(getKey(@"confirm_migration_description"), @"There is no library in the folder you chose. To get what you have in osu!lazer, cancel and import it from Settings > General.");
 
         /// <summary>
         /// "Delete ALL beatmaps"

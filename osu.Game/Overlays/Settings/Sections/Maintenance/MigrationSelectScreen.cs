@@ -57,16 +57,19 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                     // Quick test for whether there's already an osu! install at the target path.
                     if (fileInfos.Any(f => f.Name == OsuGameBase.CLIENT_DATABASE_FILENAME))
                     {
+                        if (lazerImportManager?.IsLibraryOfLazer(target.FullName) == true)
+                        {
+                            offerImport(target.FullName);
+                            return;
+                        }
+
                         dialogOverlay.Push(new ConfirmDialog(MaintenanceSettingsStrings.TargetDirectoryAlreadyInstalledOsu, () =>
                             {
                                 (storage as OsuStorage)?.ChangeDataPath(target.FullName);
                                 game.RestartAppWhenExited();
                                 game.Exit();
                             },
-                            () => { })
-                        {
-                            BodyText = ScosuImportStrings.ShareWarning,
-                        });
+                            () => { }));
 
                         return;
                     }
@@ -97,6 +100,27 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                     BodyText = MaintenanceSettingsStrings.ConfirmMigrationDescription,
                 });
             }
+        }
+
+        /// <summary>
+        /// Both games using one library can lose data, so there's no way to start with that.
+        /// </summary>
+        private void offerImport(string folder)
+        {
+            if (lazerImportManager.IsShared)
+            {
+                dialogOverlay.Push(new StopSharingDialog(lazerImportManager, ScosuImportStrings.MoveSharedHeader));
+                return;
+            }
+
+            dialogOverlay.Push(new ConfirmDialog(ScosuImportStrings.ImportInsteadHeader, () =>
+            {
+                this.Exit();
+                lazerImportManager.PresentImportFrom(folder);
+            })
+            {
+                BodyText = ScosuImportStrings.ImportInsteadDescription,
+            });
         }
 
         private void migrate(DirectoryInfo target)

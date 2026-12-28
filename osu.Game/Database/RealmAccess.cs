@@ -211,7 +211,8 @@ namespace osu.Game.Database
         /// <param name="storage">The game storage which will be used to create the realm backing file.</param>
         /// <param name="filename">The filename to use for the realm backing file. A ".realm" extension will be added automatically if not specified.</param>
         /// <param name="updateThread">The game update thread, used to post realm operations into a thread-safe context.</param>
-        public RealmAccess(Storage storage, string filename, GameThread? updateThread = null)
+        /// <param name="sharedWithLazer">Whether osu!lazer uses the same library, so that it can't be upgraded.</param>
+        public RealmAccess(Storage storage, string filename, GameThread? updateThread = null, bool sharedWithLazer = false)
         {
             this.storage = storage;
 
@@ -226,6 +227,10 @@ namespace osu.Game.Database
 #endif
 
             Filename = filename;
+            onlineOffsetsFilename = Path.ChangeExtension(filename, @"online-offsets.json");
+
+            if (sharedWithLazer)
+                leaveOutdatedLibraryToLazer();
 
             // `prepareFirstRealmAccess()` triggers the first `getRealmInstance` call, which will implicitly run realm migrations and bring the schema up-to-date.
             using (var realm = prepareFirstRealmAccess())
@@ -332,7 +337,7 @@ namespace osu.Game.Database
 
         private Realm prepareFirstRealmAccess()
         {
-            string newerVersionFilename = $"{Filename.Replace(realm_extension, string.Empty)}_newer_version{realm_extension}";
+            string newerVersionFilename = getNewerVersionFilename(Filename);
 
             // Attempt to recover a newer database version if available.
             if (storage.Exists(newerVersionFilename))
@@ -360,6 +365,11 @@ namespace osu.Game.Database
             try
             {
                 return openRealmWithRetry(openRealm);
+            }
+            catch (Exception e) when (isUpgradePending(e, out ulong oldVersion))
+            {
+                backupBeforeUpgrade(filename, oldVersion);
+                return openCompatibleRealm(openRealm, filename);
             }
             catch (RealmException e) when (filename == Filename && LibraryState == RealmLibraryState.Current && isFromNewerVersion(e, out ulong? version))
             {
@@ -836,7 +846,7 @@ namespace osu.Game.Database
             var configuration = new RealmConfiguration(storage.GetFullPath(filename ?? Filename, true))
             {
                 SchemaVersion = schema_version,
-                MigrationCallback = onMigration,
+                MigrationCallback = (migration, lastSchemaVersion) => onMigration(migration, lastSchemaVersion, filename ?? Filename),
                 FallbackPipePath = tempPathLocation,
             };
 
@@ -849,8 +859,11 @@ namespace osu.Game.Database
             return configuration;
         }
 
-        private void onMigration(Migration migration, ulong lastSchemaVersion)
+        private void onMigration(Migration migration, ulong lastSchemaVersion, string filename)
         {
+            if (!upgradableFilenames.Contains(filename))
+                throw new UpgradePendingException(lastSchemaVersion);
+
             for (ulong i = lastSchemaVersion + 1; i <= schema_version; i++)
                 applyMigrationsForVersion(migration, i);
         }
@@ -1376,13 +1389,13 @@ namespace osu.Game.Database
             createBackup(backupFilename);
         }
 
-        private void createBackup(string backupFilename)
+        private void createBackup(string backupFilename, string? filename = null)
         {
             Logger.Log($"Creating full realm database backup at {backupFilename}", LoggingTarget.Database);
 
             FileUtils.AttemptOperation(() =>
             {
-                using (var source = storage.GetStream(Filename, mode: FileMode.Open))
+                using (var source = storage.GetStream(filename ?? Filename, mode: FileMode.Open))
                 {
                     // source may not exist.
                     if (source == null)

@@ -132,6 +132,11 @@ You can come back here at any time: only what is new or updated gets imported.")
         public static LocalisableString SharedNote => new TranslatableString(getKey(@"shared_note"), @"scosu shares its library with osu!lazer. This is experimental and can cause issues or data loss, mostly when only one of the games is up to date. Keep osu!lazer updated, or stop sharing.");
 
         /// <summary>
+        /// "scosu uses its own copy of the library, made when osu!lazer's was from an older version. They still have the map files in common: maps deleted in osu!lazer stop working here. Stop sharing to separate them completely."
+        /// </summary>
+        public static LocalisableString OwnCopyNote => new TranslatableString(getKey(@"own_copy_note"), @"scosu uses its own copy of the library, made when osu!lazer's was from an older version. They still have the map files in common: maps deleted in osu!lazer stop working here. Stop sharing to separate them completely.");
+
+        /// <summary>
         /// "scosu shares its library with osu!lazer. This is experimental and can cause issues or data loss, mostly when only one of the games is up to date. Update osu!lazer before you open it again. Click here to see how to stop sharing."
         /// </summary>
         public static LocalisableString SharedNotice => new TranslatableString(getKey(@"shared_notice"), @"scosu shares its library with osu!lazer. This is experimental and can cause issues or data loss, mostly when only one of the games is up to date. Update osu!lazer before you open it again. Click here to see how to stop sharing.");
@@ -171,13 +176,18 @@ Afterwards, new maps from osu!lazer can be imported from the settings.");
         public static LocalisableString MoveSharedHeader => new TranslatableString(getKey(@"move_shared_header"), @"This is also osu!lazer's library. Give scosu its own instead?");
 
         /// <summary>
-        /// "If this is osu!lazer's folder, both games will share one library. This is experimental and can cause issues or data loss: when only one of them is up to date, the other can start with an empty library, and scores set in it can be lost.
-        ///
-        /// Importing from osu!lazer in the settings is safer, and keeps them apart."
+        /// "This is osu!lazer's folder. Import from it instead?"
         /// </summary>
-        public static LocalisableString ShareWarning => new TranslatableString(getKey(@"share_warning"), @"If this is osu!lazer's folder, both games will share one library. This is experimental and can cause issues or data loss: when only one of them is up to date, the other can start with an empty library, and scores set in it can be lost.
+        public static LocalisableString ImportInsteadHeader => new TranslatableString(getKey(@"import_instead_header"), @"This is osu!lazer's folder. Import from it instead?");
 
-Importing from osu!lazer in the settings is safer, and keeps them apart.");
+        /// <summary>
+        /// "Sharing one library could make either game lose data after an update of the other, so scosu has its own.
+        ///
+        /// The import copies your maps, scores, skins and collections. On the same drive, this takes almost no extra space. osu!lazer's library isn't changed."
+        /// </summary>
+        public static LocalisableString ImportInsteadDescription => new TranslatableString(getKey(@"import_instead_description"), @"Sharing one library could make either game lose data after an update of the other, so scosu has its own.
+
+The import copies your maps, scores, skins and collections. On the same drive, this takes almost no extra space. osu!lazer's library isn't changed.");
 
         /// <summary>
         /// "Imported {0} from osu!lazer."

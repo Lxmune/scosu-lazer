@@ -7,7 +7,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Humanizer;
-using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
@@ -98,15 +97,27 @@ namespace osu.Game.Database
         public bool IsShared => FindLibrary()?.IsSameAs(storage.GetFullPath(@".")) == true;
 
         /// <summary>
+        /// Whether scosu uses a copy of the library it shares with osu!lazer, which is from an older version. The files are still shared.
+        /// </summary>
+        public bool HasOwnCopy => realm.HasOwnCopy;
+
+        /// <summary>
         /// Find osu!lazer's library, in the folder chosen by the player or else where osu!lazer keeps it.
         /// </summary>
-        public LazerLibrary? FindLibrary()
-        {
-            if (!RuntimeInfo.IsDesktop)
-                return null;
+        public LazerLibrary? FindLibrary() => LazerLibrary.Find(host, config);
 
-            string chosen = config.Get<string>(OsuSetting.LazerImportPath);
-            return (chosen.Length > 0 ? LazerLibrary.FromFolder(chosen) : null) ?? LazerLibrary.Locate(host.UserStoragePaths);
+        /// <summary>
+        /// Whether a library in a folder is osu!lazer's, rather than one of scosu's own.
+        /// </summary>
+        public bool IsLibraryOfLazer(string folder) => FindLibrary()?.IsSameAs(folder) == true || LazerLibrary.HasLazerSettings(folder);
+
+        /// <summary>
+        /// Shows the screen to choose what to import from a certain library.
+        /// </summary>
+        public void PresentImportFrom(string folder)
+        {
+            config.SetValue(OsuSetting.LazerImportPath, folder);
+            PresentImport?.Invoke();
         }
 
         /// <summary>
@@ -202,12 +213,12 @@ namespace osu.Game.Database
 
         private void warnAboutSharing()
         {
-            if (notifications == null || (storage as OsuStorage)?.TakeSharedNotice() != true)
+            if (notifications == null || !(HasOwnCopy ? realm.OwnCopyIsNew : (storage as OsuStorage)?.TakeSharedNotice() == true))
                 return;
 
             notifications.Post(new SimpleNotification
             {
-                Text = ScosuImportStrings.SharedNotice,
+                Text = HasOwnCopy ? ScosuNotificationStrings.OwnCopy : ScosuImportStrings.SharedNotice,
                 Icon = FontAwesome.Solid.ExclamationTriangle,
                 Activated = () =>
                 {

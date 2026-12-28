@@ -40,7 +40,7 @@ namespace osu.Game.Overlays.Settings.Sections.General
                     {
                         RelativeSizeAxes = Axes.X,
                         Margin = new MarginPadding { Top = -SettingsSection.ITEM_SPACING_V2 },
-                        Current = { Value = new SettingsNote.Data(ScosuImportStrings.SharedNote, SettingsNote.Type.Warning) },
+                        Current = { Value = new SettingsNote.Data(importManager.HasOwnCopy ? ScosuImportStrings.OwnCopyNote : ScosuImportStrings.SharedNote, SettingsNote.Type.Warning) },
                     },
                 });
 

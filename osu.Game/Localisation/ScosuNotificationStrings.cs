@@ -38,6 +38,11 @@ namespace osu.Game.Localisation
         public static LocalisableString AppealDenied(string reply) => new TranslatableString(getKey(@"appeal_denied"), @"Your restriction appeal was denied: {0}", reply);
 
         /// <summary>
+        /// "Your osu!lazer may be out of date. scosu now uses its own copy of your library, and osu!lazer's hasn't changed. Click here to stop sharing with osu!lazer."
+        /// </summary>
+        public static LocalisableString OwnCopy => new TranslatableString(getKey(@"own_copy"), @"Your osu!lazer may be out of date. scosu now uses its own copy of your library, and osu!lazer's hasn't changed. Click here to stop sharing with osu!lazer.");
+
+        /// <summary>
         /// "osu!lazer updated your library to a version scosu can't use yet. Your maps, scores and skins are safe, and still work in osu!lazer. Until scosu is updated, it uses a separate library: what you add to it won't be in osu!lazer."
         /// </summary>
         public static LocalisableString SeparateLibrary => new TranslatableString(getKey(@"separate_library"),

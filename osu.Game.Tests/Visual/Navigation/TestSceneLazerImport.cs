@@ -36,6 +36,7 @@ using osu.Game.Scoring;
 using osu.Game.Screens.Play;
 using osu.Game.Skinning;
 using osu.Game.Tests.Database;
+using osu.Game.Tests.Resources;
 
 namespace osu.Game.Tests.Visual.Navigation
 {
@@ -108,6 +109,8 @@ namespace osu.Game.Tests.Visual.Navigation
 
         private SimpleNotification? question => Game.Notifications.AllNotifications.OfType<SimpleNotification>().SingleOrDefault(n => n.Text.ToString().StartsWith("osu!lazer has", StringComparison.Ordinal));
 
+        private SimpleNotification? ownCopyNotice => Game.Notifications.AllNotifications.OfType<SimpleNotification>().SingleOrDefault(n => n.Text.ToString() == ScosuNotificationStrings.OwnCopy.ToString());
+        private SettingsNote.Data? note => Game.Settings.ChildrenOfType<LazerLibrarySettings>().SingleOrDefault()?.ChildrenOfType<SettingsNote>().SingleOrDefault()?.Current.Value;
         private SimpleNotification? sharedNotice => Game.Notifications.AllNotifications.OfType<SimpleNotification>().SingleOrDefault(n => n.Text.ToString() == ScosuImportStrings.SharedNotice.ToString());
 
         // Without the one of the intro.
@@ -382,13 +385,17 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("only once", () => File.ReadAllText(LocalStorage.GetFullPath(@"storage.ini")), () => Does.Contain("SharedNoticeShown = True"));
             AddStep("click warning", () => sharedNotice!.TriggerClick());
             AddUntilStep("settings shown", () => Game.Settings.State.Value, () => Is.EqualTo(Visibility.Visible));
-            AddUntilStep("with a warning", () => Game.Settings.ChildrenOfType<LazerLibrarySettings>().SingleOrDefault()?.ChildrenOfType<SettingsNote>().Single().Current.Value?.Type, () => Is.EqualTo(SettingsNote.Type.Warning));
+            AddUntilStep("with a warning", () => note?.Type, () => Is.EqualTo(SettingsNote.Type.Warning));
             AddStep("close settings", () => Game.Settings.Hide());
 
             AddStep("choose folder to move to", () => Game.PerformFromScreen(menu => menu.Push(new SelectScreen())));
             AddUntilStep("loaded", () => Game.ScreenStack.CurrentScreen is SelectScreen s && s.IsLoaded);
             AddStep("select", () => ((SelectScreen)Game.ScreenStack.CurrentScreen).Select(LocalStorage.GetFullPath(@"elsewhere", true)));
             AddUntilStep("offers to stop sharing instead", () => dialog is StopSharingDialog);
+            AddStep("cancel", () => dialog!.PerformAction<PopupDialogCancelButton>());
+            AddUntilStep("closed", () => dialog, () => Is.Null);
+            AddStep("select osu!lazer's", () => ((SelectScreen)Game.ScreenStack.CurrentScreen).Select(osu.Library.Path));
+            AddUntilStep("same", () => dialog is StopSharingDialog);
             AddStep("cancel", () => dialog!.PerformAction<PopupDialogCancelButton>());
 
             AddStep("open settings", () => Game.Settings.Show());
@@ -414,6 +421,82 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("delete all maps", () => Game.BeatmapManager.Delete((System.Linq.Expressions.Expression<Func<BeatmapSetInfo, bool>>?)null, true));
             AddUntilStep("deleted", countSets, () => Is.EqualTo(0));
             AddAssert("osu!lazer has its maps", () => osu.Run(r => r.All<BeatmapSetInfo>().Count(s => !s.DeletePending)), () => Is.EqualTo(2));
+        }
+
+        /// <summary>
+        /// The library stays as an older osu!lazer needs it, and scosu goes on with an upgraded copy.
+        /// </summary>
+        [Test]
+        public void TestOutdatedSharedLibrary()
+        {
+            AddStep("share outdated library", () =>
+            {
+                shared = true;
+                Realms.Realm.DeleteRealm(new Realms.RealmConfiguration(osu.DatabasePath));
+                using var library = TestResources.OpenResource("official-library-52.realm");
+                using var output = File.Create(osu.DatabasePath);
+                library.CopyTo(output);
+            });
+            startGame();
+            AddAssert("has own copy", () => Game.Realm.HasOwnCopy);
+            AddAssert("has maps", countSets, () => Is.EqualTo(1));
+            AddAssert("osu!lazer's is unchanged", () => RealmLibraryFile.GetVersion(osu.DatabasePath), () => Is.EqualTo(52));
+            AddUntilStep("told about it", () => ownCopyNotice, () => Is.Not.Null);
+            AddAssert("not about sharing", () => sharedNotice, () => Is.Null);
+
+            AddStep("click message", () => ownCopyNotice!.TriggerClick());
+            AddUntilStep("settings shown", () => Game.Settings.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddUntilStep("explained", () => note?.Text.ToString(), () => Is.EqualTo(ScosuImportStrings.OwnCopyNote.ToString()));
+            AddStep("click stop sharing", () => Game.Settings.ChildrenOfType<LazerLibrarySettings>().Single().ChildrenOfType<DangerousSettingsButtonV2>().Single().TriggerClick());
+            AddUntilStep("asked", () => dialog is StopSharingDialog);
+            AddStep("confirm", () => dialog!.PerformOkAction());
+            AddUntilStep("game exits", () => Game.Parent == null);
+
+            AddStep("start again", () => AddGame(Game = new TestOsuGame(new OsuStorage(host, LocalStorage), API)));
+            ConfirmAtMainMenu();
+            AddAssert("not shared", () => importManager.IsShared, () => Is.False);
+            AddAssert("no copy needed", () => Game.Realm.HasOwnCopy, () => Is.False);
+            AddAssert("has own maps", countSets, () => Is.EqualTo(1));
+            AddAssert("no message", () => ownCopyNotice, () => Is.Null);
+        }
+
+        [Test]
+        public void TestChoosingFolderOfLazerOffersImport()
+        {
+            startGame($"{nameof(OsuSetting.LazerImportMode)} = {nameof(LazerImportMode.Nothing)}");
+            AddStep("not known yet", () => Game.LocalConfig.SetValue(OsuSetting.LazerImportPath, string.Empty));
+            AddStep("settings of osu!lazer", () => File.WriteAllText(Path.Combine(osu.Library.Path, @"game.ini"), "Skin = argon"));
+
+            AddStep("choose folder to move to", () => Game.PerformFromScreen(menu => menu.Push(new SelectScreen())));
+            AddUntilStep("loaded", () => Game.ScreenStack.CurrentScreen is SelectScreen s && s.IsLoaded);
+            AddStep("select osu!lazer's", () => ((SelectScreen)Game.ScreenStack.CurrentScreen).Select(osu.Library.Path));
+            AddUntilStep("offers import", () => dialog?.HeaderText.ToString(), () => Is.EqualTo(ScosuImportStrings.ImportInsteadHeader.ToString()));
+            AddStep("confirm", () => dialog!.PerformOkAction());
+
+            AddUntilStep("import shown", () => overlay.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddAssert("from that folder", () => importManager.FindLibrary()?.Path, () => Is.EqualTo(osu.Library.Path));
+            AddAssert("back in menu", () => Game.ScreenStack.CurrentScreen is not SelectScreen);
+            AddAssert("folder not changed", () => LocalStorage.Exists(@"storage.ini") ? File.ReadAllText(LocalStorage.GetFullPath(@"storage.ini")) : string.Empty, () => Does.Not.Contain(osu.Library.Path));
+            AddUntilStep("can import", () => importButton.Enabled.Value);
+        }
+
+        [Test]
+        public void TestChoosingFolderOfScosuUsesIt()
+        {
+            string folder = string.Empty;
+
+            startGame($"{nameof(OsuSetting.LazerImportMode)} = {nameof(LazerImportMode.Nothing)}");
+            AddStep("make scosu library", () =>
+            {
+                folder = LocalStorage.GetFullPath(@"earlier", true);
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, @"client.realm"), string.Empty);
+                File.WriteAllText(Path.Combine(folder, @"game.ini"), $"Skin = argon\n{nameof(OsuSetting.ScosuToken)} = ");
+            });
+            AddStep("choose folder to move to", () => Game.PerformFromScreen(menu => menu.Push(new SelectScreen())));
+            AddUntilStep("loaded", () => Game.ScreenStack.CurrentScreen is SelectScreen s && s.IsLoaded);
+            AddStep("select", () => ((SelectScreen)Game.ScreenStack.CurrentScreen).Select(folder));
+            AddUntilStep("asks to use it", () => dialog?.HeaderText.ToString(), () => Is.EqualTo(MaintenanceSettingsStrings.TargetDirectoryAlreadyInstalledOsu.ToString()));
         }
 
         [Test]

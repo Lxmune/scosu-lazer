@@ -8,6 +8,8 @@ using System.Linq;
 using System.Text;
 using osu.Framework;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
+using osu.Game.Configuration;
 using Realms;
 using Realms.Schema;
 
@@ -35,6 +37,36 @@ namespace osu.Game.Database
         private LazerLibrary(string path)
         {
             Path = path;
+        }
+
+        /// <summary>
+        /// Find osu!lazer's library, in the folder chosen by the player or else where osu!lazer keeps it.
+        /// </summary>
+        public static LazerLibrary? Find(GameHost host, OsuConfigManager config)
+        {
+            if (!RuntimeInfo.IsDesktop)
+                return null;
+
+            string chosen = config.Get<string>(OsuSetting.LazerImportPath);
+            return (chosen.Length > 0 ? FromFolder(chosen) : null) ?? Locate(host.UserStoragePaths);
+        }
+
+        /// <summary>
+        /// Whether the settings in a folder were saved by osu!lazer, which doesn't keep those of scosu.
+        /// </summary>
+        public static bool HasLazerSettings(string path)
+        {
+            string config = System.IO.Path.Combine(path, @"game.ini");
+
+            try
+            {
+                return File.Exists(config) && !File.ReadLines(config).Any(line => line.Split('=')[0].Contains(@"Scosu", StringComparison.Ordinal));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Logger.Log($@"Could not read the settings in {path}: {e.Message}", LoggingTarget.Database);
+                return false;
+            }
         }
 
         /// <summary>

@@ -139,20 +139,20 @@ namespace osu.Game.Database
             }
         }
 
+        private readonly string onlineOffsetsFilename;
+
         /// <summary>
         /// Before version 53, scosu kept the online offsets in a file next to the library.
         /// Without them, each offset would look like a new one, which resets the player's own offset.
         /// </summary>
         private void importOnlineOffsets(Realm realm)
         {
-            string offsetsFilename = Path.ChangeExtension(Filename, @"online-offsets.json");
-
-            if (!storage.Exists(offsetsFilename))
+            if (!storage.Exists(onlineOffsetsFilename))
                 return;
 
             try
             {
-                using var stream = storage.GetStream(offsetsFilename);
+                using var stream = storage.GetStream(onlineOffsetsFilename);
                 using var reader = new StreamReader(stream);
 
                 foreach ((Guid id, short offset) in JsonConvert.DeserializeObject<Dictionary<Guid, short>>(reader.ReadToEnd()) ?? new Dictionary<Guid, short>())
