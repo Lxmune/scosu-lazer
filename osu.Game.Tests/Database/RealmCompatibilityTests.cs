@@ -72,27 +72,15 @@ namespace osu.Game.Tests.Database
                 if (officialSchema52File != null)
                 {
                     copyOfficialLibrary52(storage, officialSchema52File);
-                    Assert.That(storedSchemaVersion(storage.GetFullPath(officialSchema52File)), Is.EqualTo(52));
+                    Assert.That(RealmLibraryFile.GetVersion(storage.GetFullPath(officialSchema52File)), Is.EqualTo(52));
                 }
 
                 using (var client = new RealmAccess(storage, filename))
                     client.Write(r => r.Add(new BeatmapCollection("Written by scosu")));
 
-                Assert.That(storedSchemaVersion(storage.GetFullPath(filename)), Is.EqualTo(53),
+                Assert.That(RealmLibraryFile.GetVersion(storage.GetFullPath(filename)), Is.EqualTo(53),
                     "client.realm must stay at the version of the released osu!lazer, or one of the two games sets the library aside.");
             });
-        }
-
-        /// <summary>
-        /// Reads the schema version recorded in the file, independent of the version the client requests.
-        /// Dynamic Realms skip the version check, so this opens a typed, read-only view at version 0.
-        /// </summary>
-        private static ulong storedSchemaVersion(string path)
-        {
-            var e = Assert.Throws<RealmException>(() => Realm.GetInstance(new RealmConfiguration(path) { SchemaVersion = 0, IsReadOnly = true, Schema = new[] { typeof(BeatmapCollection) } }).Dispose());
-            var match = System.Text.RegularExpressions.Regex.Match(e!.Message, @"last set version (\d+)");
-            Assert.That(match.Success, Is.True, e.Message);
-            return ulong.Parse(match.Groups[1].Value);
         }
 
         [Test]

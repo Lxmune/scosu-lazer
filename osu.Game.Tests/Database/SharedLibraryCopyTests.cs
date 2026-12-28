@@ -4,7 +4,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using NUnit.Framework;
 using osu.Framework.Extensions;
 using osu.Framework.Platform;
@@ -31,8 +30,10 @@ namespace osu.Game.Tests.Database
             run((shared, storage, own) =>
             {
                 int progressed = 0;
-                new SharedLibraryCopy(shared, storage, own).Run(_ => progressed++);
+                var sharedCopy = new SharedLibraryCopy(shared, storage, own);
+                sharedCopy.CopyFiles(_ => progressed++);
                 Assert.That(progressed, Is.GreaterThan(0));
+                sharedCopy.Finish();
 
                 using (var copy = new RealmAccess(own, OsuGameBase.CLIENT_DATABASE_FILENAME))
                 {
@@ -72,6 +73,65 @@ namespace osu.Game.Tests.Database
         }
 
         /// <summary>
+        /// Scores which are yet to be sent, for instance, are only in this folder.
+        /// </summary>
+        [Test]
+        public void TestFilesOfScosuAreCopied()
+        {
+            run((shared, storage, own) =>
+            {
+                string[] files = { "input.json", "pending-scores/12.json", "collection-sync.json", "collection-backups/before.db", "smart-picks.json" };
+
+                foreach (string file in files)
+                    File.WriteAllText(storage.GetFullPath(file, true), file);
+
+                // From before the library was shared.
+                File.WriteAllText(own.GetFullPath("smart-picks.json"), "earlier");
+
+                copyLibrary(shared, storage, own);
+
+                foreach (string file in files)
+                {
+                    Assert.That(File.ReadAllText(own.GetFullPath(file)), Is.EqualTo(file));
+                    Assert.That(storage.Exists(file), Is.True);
+                }
+            });
+        }
+
+        /// <summary>
+        /// The game stays in use while the files are copied.
+        /// </summary>
+        [Test]
+        public void TestChangesDuringCopyAreIncluded()
+        {
+            run((shared, storage, own) =>
+            {
+                var copy = new SharedLibraryCopy(shared, storage, own);
+                copy.CopyFiles();
+
+                string hash = "new".ComputeSHA2Hash();
+
+                shared.Write(r =>
+                {
+                    var file = r.Add(new RealmFile { Hash = hash });
+                    File.WriteAllText(storage.GetFullPath(Path.Combine("files", file.GetStoragePath()), true), "new");
+
+                    r.All<ScoreInfo>().Single().Files.Add(new RealmNamedFileUsage(file, "replay.osr"));
+                    r.All<ScoreInfo>().Single().TotalScore = 78;
+                });
+                File.WriteAllText(storage.GetFullPath("game.ini"), "Skin = other");
+
+                copy.Finish();
+
+                using (var realm = new RealmAccess(own, OsuGameBase.CLIENT_DATABASE_FILENAME))
+                    Assert.That(realm.Run(r => r.All<ScoreInfo>().Single().TotalScore), Is.EqualTo(78));
+
+                Assert.That(File.ReadAllText(own.GetFullPath(Path.Combine("files", new RealmFile { Hash = hash }.GetStoragePath()))), Is.EqualTo("new"));
+                Assert.That(File.ReadAllText(own.GetFullPath("game.ini")), Is.EqualTo("Skin = other"));
+            });
+        }
+
+        /// <summary>
         /// From before the library was shared.
         /// </summary>
         [Test]
@@ -82,7 +142,7 @@ namespace osu.Game.Tests.Database
                 using (var earlier = new RealmAccess(own, OsuGameBase.CLIENT_DATABASE_FILENAME))
                     earlier.Write(r => r.Add(new BeatmapCollection("earlier")));
 
-                new SharedLibraryCopy(shared, storage, own).Run();
+                copyLibrary(shared, storage, own);
 
                 using (var copy = new RealmAccess(own, OsuGameBase.CLIENT_DATABASE_FILENAME))
                     Assert.That(copy.Run(r => r.All<BeatmapCollection>().Single().Name), Is.EqualTo("favourites"));
@@ -100,14 +160,13 @@ namespace osu.Game.Tests.Database
                 using (var earlier = new RealmAccess(own, OsuGameBase.CLIENT_DATABASE_FILENAME))
                     earlier.Write(r => r.Add(new BeatmapCollection("earlier")));
 
-                using var cancellation = new CancellationTokenSource();
-                Assert.Throws<OperationCanceledException>(() => new SharedLibraryCopy(shared, storage, own).Run(beforeBatch: () => cancellation.Cancel(), cancellationToken: cancellation.Token));
+                Assert.Throws<OperationCanceledException>(() => new SharedLibraryCopy(shared, storage, own).CopyFiles(beforeBatch: () => throw new OperationCanceledException()));
 
                 using (var earlier = new RealmAccess(own, OsuGameBase.CLIENT_DATABASE_FILENAME))
                     Assert.That(earlier.Run(r => r.All<BeatmapCollection>().Single().Name), Is.EqualTo("earlier"));
 
                 // And can be done after all.
-                new SharedLibraryCopy(shared, storage, own).Run();
+                copyLibrary(shared, storage, own);
                 using (var copy = new RealmAccess(own, OsuGameBase.CLIENT_DATABASE_FILENAME))
                     Assert.That(copy.Run(r => r.All<BeatmapCollection>().Single().Name), Is.EqualTo("favourites"));
             });
@@ -121,7 +180,7 @@ namespace osu.Game.Tests.Database
                 string missing = shared.Run(r => r.All<RealmFile>().First().GetStoragePath());
                 storage.Delete(Path.Combine("files", missing));
 
-                new SharedLibraryCopy(shared, storage, own).Run();
+                copyLibrary(shared, storage, own);
                 using (var copy = new RealmAccess(own, OsuGameBase.CLIENT_DATABASE_FILENAME))
                     Assert.That(copy.Run(r => r.All<BeatmapSetInfo>().Count()), Is.EqualTo(1));
             });
@@ -137,7 +196,7 @@ namespace osu.Game.Tests.Database
             RunTestWithRealm((_, storage) =>
             {
                 var expected = usable ? RealmLibraryState.Newer : RealmLibraryState.Separate;
-                makeNewerLibrary(storage.GetFullPath("newer.realm"), usable);
+                RealmLibraryFile.CreateNewer(storage.GetFullPath("newer.realm"), usable);
 
                 using var root = new TemporaryDirectory();
                 var own = new NativeStorage(root.Path);
@@ -146,7 +205,7 @@ namespace osu.Game.Tests.Database
                 {
                     Assert.That(shared.LibraryState, Is.EqualTo(expected));
                     shared.Write(r => r.Add(new BeatmapCollection("from scosu")));
-                    new SharedLibraryCopy(shared, storage, own).Run();
+                    copyLibrary(shared, storage, own);
                 }
 
                 using (var copy = new RealmAccess(own, OsuGameBase.CLIENT_DATABASE_FILENAME))
@@ -157,20 +216,11 @@ namespace osu.Game.Tests.Database
             });
         }
 
-        private static void makeNewerLibrary(string path, bool usable)
+        private static void copyLibrary(RealmAccess realm, Storage shared, Storage own)
         {
-            var configuration = new Realms.RealmConfiguration(path) { SchemaVersion = 1000 };
-
-            if (!usable)
-            {
-                var schema = configuration.Schema.GetBuilder();
-                var collection = schema[nameof(BeatmapCollection)].GetBuilder();
-                collection.Remove(nameof(BeatmapCollection.LastModified));
-                schema[nameof(BeatmapCollection)] = collection.Build();
-                configuration.Schema = schema.Build();
-            }
-
-            Realms.Realm.GetInstance(configuration).Dispose();
+            var copy = new SharedLibraryCopy(realm, shared, own);
+            copy.CopyFiles();
+            copy.Finish();
         }
 
         private void run(Action<RealmAccess, Storage, Storage> test) => RunTestWithRealm((shared, storage) =>

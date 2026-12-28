@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
@@ -18,46 +17,6 @@ using Realms.Schema;
 
 namespace osu.Game.Database
 {
-    [Flags]
-    public enum LazerImportContent
-    {
-        Beatmaps = 1 << 0,
-        Scores = 1 << 1,
-        Skins = 1 << 2,
-        Collections = 1 << 3,
-        All = Beatmaps | Scores | Skins | Collections
-    }
-
-    /// <param name="Beatmaps">Beatmap sets which aren't in scosu yet.</param>
-    /// <param name="UpdatedBeatmaps">Beatmap sets imported earlier which have changed in osu!lazer since.</param>
-    /// <param name="DeletedBeatmaps">Beatmap sets which were deleted from scosu.</param>
-    /// <param name="Scores">Scores which aren't in scosu yet.</param>
-    /// <param name="Skins">Skins which aren't in scosu yet.</param>
-    /// <param name="Collections">Collections which have something scosu's don't.</param>
-    /// <param name="Skipped">Items which can't be imported, as some of their files are missing or their ruleset isn't installed.</param>
-    public record LazerImportCounts(int Beatmaps = 0, int UpdatedBeatmaps = 0, int DeletedBeatmaps = 0, int Scores = 0, int Skins = 0, int Collections = 0, int Skipped = 0)
-    {
-        /// <summary>
-        /// Whether there is anything new of some kinds of content.
-        /// </summary>
-        public bool HasAny(LazerImportContent content) =>
-            (content.HasFlag(LazerImportContent.Beatmaps) && Beatmaps + UpdatedBeatmaps > 0)
-            || (content.HasFlag(LazerImportContent.Scores) && Scores > 0)
-            || (content.HasFlag(LazerImportContent.Skins) && Skins > 0)
-            || (content.HasFlag(LazerImportContent.Collections) && Collections > 0);
-    }
-
-    /// <summary>
-    /// An import from osu!lazer which can't be done, with a message for the user.
-    /// </summary>
-    public class LazerImportException : Exception
-    {
-        public LazerImportException(string message, Exception? inner = null)
-            : base(message, inner)
-        {
-        }
-    }
-
     /// <summary>
     /// Brings scosu's library up to date with osu!lazer's, which is only ever read. Can be repeated at any time.
     /// </summary>
@@ -95,14 +54,16 @@ namespace osu.Game.Database
 
             return realm.Run(r =>
             {
-                var sets = findSets(source, r, record);
-                var expected = sets.Where(s => s.Change != Change.Deleted).SelectMany(s => s.Item.DynamicApi.GetList<IRealmObject>(nameof(BeatmapSetInfo.Beatmaps)));
+                // What can't be imported would be new forever.
+                var rulesets = getRulesets(source, r);
+                var sets = findSets(source, r, record).Where(s => getBeatmaps(s.Item, rulesets).Any()).ToList();
+                var expected = sets.Where(s => s.Change != Change.Deleted).SelectMany(s => getBeatmaps(s.Item, rulesets));
 
                 return new LazerImportCounts(
                     Beatmaps: sets.Count(s => s.Change == Change.New),
                     UpdatedBeatmaps: sets.Count(s => s.Change == Change.Updated),
                     DeletedBeatmaps: sets.Count(s => s.Change == Change.Deleted),
-                    Scores: findScores(source, r, record, expected.Select(b => b.DynamicApi.Get<string>(nameof(BeatmapInfo.Hash)))).Count,
+                    Scores: findScores(source, r, record, expected.Select(b => b.DynamicApi.Get<string>(nameof(BeatmapInfo.Hash)))).Count(s => isRulesetAvailable(s, rulesets)),
                     Skins: findSkins(source, r, record).Count,
                     Collections: findCollections(source, r, record).Count);
             });
@@ -115,15 +76,13 @@ namespace osu.Game.Database
         /// <param name="content">What to import. Scores are only imported along with or after their beatmaps.</param>
         /// <param name="includeDeleted">Whether to bring back beatmaps which were deleted from scosu.</param>
         /// <param name="progress">Invoked with the progress, from 0 to 1.</param>
-        /// <param name="beforeBatch">Invoked before each batch, outside of any realm operation. Can be used to pause the import.</param>
-        /// <param name="cancellationToken">Stops the import. What has been imported so far stays, and the next import continues from there.</param>
+        /// <param name="beforeBatch">Invoked before each batch, outside of any realm operation. Can wait to pause the import, or throw to stop it: what has been imported so far stays, and the next import continues from there.</param>
         /// <returns>What was imported.</returns>
         /// <exception cref="LazerImportException">The library can't be used, or there isn't enough space.</exception>
-        public LazerImportCounts Import(LazerLibrary library, LazerImportContent content = LazerImportContent.All, bool includeDeleted = false, Action<float>? progress = null, Action? beforeBatch = null,
-                                        CancellationToken cancellationToken = default)
+        public LazerImportCounts Import(LazerLibrary library, LazerImportContent content = LazerImportContent.All, bool includeDeleted = false, Action<float>? progress = null, Action? beforeBatch = null)
         {
             using var source = open(library);
-            return new Session(this, library, source, content, includeDeleted, progress, beforeBatch, cancellationToken).Run();
+            return new Session(this, library, source, content, includeDeleted, progress, beforeBatch).Run();
         }
 
         private Realm open(LazerLibrary library)
@@ -152,6 +111,8 @@ namespace osu.Game.Database
         private record SetChange(IRealmObject Item, Change Change, Guid? Replaces = null);
 
         internal static string GetKey(string hash, Guid id) => hash.Length > 0 ? hash : id.ToString();
+
+        internal static HashSet<string> GetKeys<T>(IQueryable<T> items) where T : IHasRealmFiles, IHasGuidPrimaryKey => items.AsEnumerable().Select(i => GetKey(i.Hash, i.ID)).ToHashSet();
 
         private static string getKey(IRealmObject item) => GetKey(item.DynamicApi.Get<string?>(@"Hash") ?? string.Empty, item.DynamicApi.Get<Guid>(@"ID"));
 
@@ -223,7 +184,7 @@ namespace osu.Game.Database
         /// <param name="expectedBeatmaps">The hashes of beatmaps which are about to be imported.</param>
         private static List<IRealmObject> findScores(Realm source, Realm destination, LazerImportRecord record, IEnumerable<string>? expectedBeatmaps = null)
         {
-            var local = destination.All<ScoreInfo>().AsEnumerable().Select(s => GetKey(s.Hash, s.ID)).ToHashSet();
+            var local = GetKeys(destination.All<ScoreInfo>());
             var candidates = GetItems(source, @"Score").Where(s => !local.Contains(s.key) && !record.Scores.Contains(s.key)).Select(s => s.item).ToList();
 
             if (candidates.Count == 0)
@@ -251,9 +212,29 @@ namespace osu.Game.Database
             return beatmaps;
         }
 
+        /// <summary>
+        /// The rulesets which can be used, with whether osu!lazer's star ratings are from the same version of their calculator or a later one.
+        /// </summary>
+        private static Dictionary<string, bool> getRulesets(Realm source, Realm destination)
+        {
+            var versions = source.DynamicApi.All(@"Ruleset").ToArray().ToDictionary(r => r.DynamicApi.Get<string>(nameof(RulesetInfo.ShortName)), r => r.DynamicApi.Get<int>(nameof(RulesetInfo.LastAppliedDifficultyVersion)));
+
+            return destination.All<RulesetInfo>().Where(r => r.Available).ToArray()
+                              .ToDictionary(r => r.ShortName, r => versions.TryGetValue(r.ShortName, out int version) && version >= r.LastAppliedDifficultyVersion);
+        }
+
+        private static bool isRulesetAvailable(IRealmObject item, Dictionary<string, bool> rulesets) =>
+            item.DynamicApi.Get<IRealmObject?>(@"Ruleset")?.DynamicApi.Get<string>(nameof(RulesetInfo.ShortName)) is string ruleset && rulesets.ContainsKey(ruleset);
+
+        /// <summary>
+        /// The beatmaps of a set in osu!lazer's library which can be imported.
+        /// </summary>
+        private static IEnumerable<IRealmObject> getBeatmaps(IRealmObject set, Dictionary<string, bool> rulesets) =>
+            set.DynamicApi.GetList<IRealmObject>(nameof(BeatmapSetInfo.Beatmaps)).Where(b => isRulesetAvailable(b, rulesets));
+
         private static List<IRealmObject> findSkins(Realm source, Realm destination, LazerImportRecord record)
         {
-            var local = destination.All<SkinInfo>().Where(s => !s.DeletePending).AsEnumerable().Select(s => GetKey(s.Hash, s.ID)).ToHashSet();
+            var local = GetKeys(destination.All<SkinInfo>().Where(s => !s.DeletePending));
             return GetItems(source, @"Skin").Where(s => !local.Contains(s.key) && !record.Skins.Contains(s.key)).Select(s => s.item).ToList();
         }
 
@@ -303,13 +284,9 @@ namespace osu.Game.Database
             private readonly bool includeDeleted;
             private readonly Action<float>? progress;
             private readonly Action? beforeBatch;
-            private readonly CancellationToken cancellationToken;
 
             private readonly LazerImportRecord record;
 
-            /// <summary>
-            /// The rulesets which can be used, with whether osu!lazer's star ratings are from the same version of their calculator or a later one.
-            /// </summary>
             private readonly Dictionary<string, bool> rulesets;
 
             private readonly LibraryFileTransfer files;
@@ -322,8 +299,7 @@ namespace osu.Game.Database
             private int processed;
             private int total;
 
-            public Session(LazerImporter importer, LazerLibrary library, Realm source, LazerImportContent content, bool includeDeleted, Action<float>? progress, Action? beforeBatch,
-                           CancellationToken cancellationToken)
+            public Session(LazerImporter importer, LazerLibrary library, Realm source, LazerImportContent content, bool includeDeleted, Action<float>? progress, Action? beforeBatch)
             {
                 this.importer = importer;
                 this.library = library;
@@ -332,14 +308,11 @@ namespace osu.Game.Database
                 this.includeDeleted = includeDeleted;
                 this.progress = progress;
                 this.beforeBatch = beforeBatch;
-                this.cancellationToken = cancellationToken;
 
                 record = LazerImportRecord.Load(importer.storage);
                 files = importer.CreateFileTransfer(new NativeStorage(library.Path), importer.storage, () => sets.Select(s => s.Item).Concat(scores).Concat(skins).SelectMany(getFiles).OfType<string>());
 
-                var versions = source.DynamicApi.All(@"Ruleset").ToArray().ToDictionary(r => r.DynamicApi.Get<string>(nameof(RulesetInfo.ShortName)), r => r.DynamicApi.Get<int>(nameof(RulesetInfo.LastAppliedDifficultyVersion)));
-                rulesets = importer.realm.Run(r => r.All<RulesetInfo>().Where(ruleset => ruleset.Available).ToArray()
-                                                    .ToDictionary(ruleset => ruleset.ShortName, ruleset => versions.TryGetValue(ruleset.ShortName, out int version) && version >= ruleset.LastAppliedDifficultyVersion));
+                rulesets = importer.realm.Run(r => getRulesets(source, r));
             }
 
             public LazerImportCounts Run()
@@ -355,7 +328,7 @@ namespace osu.Game.Database
                             skins = findSkins(source, r, record);
 
                         if (content.HasFlag(LazerImportContent.Scores))
-                            scores = findScores(source, r, record, sets.SelectMany(s => getBeatmaps(s.Item)).Select(b => b.DynamicApi.Get<string>(nameof(BeatmapInfo.Hash))));
+                            scores = findScores(source, r, record, sets.SelectMany(s => getBeatmaps(s.Item, rulesets)).Select(b => b.DynamicApi.Get<string>(nameof(BeatmapInfo.Hash))));
                     });
 
                     total = sets.Count + skins.Count + scores.Count;
@@ -384,7 +357,7 @@ namespace osu.Game.Database
             {
                 var orphanedScores = importer.realm.Run(r => r.All<ScoreInfo>().AsEnumerable().Where(s => s.BeatmapInfo?.BeatmapSet?.DeletePending != false).Select(s => s.BeatmapHash).ToHashSet());
 
-                import(sets, s => s.Item, s => getBeatmaps(s.Item).Any(), (r, change) =>
+                import(sets, s => s.Item, s => getBeatmaps(s.Item, rulesets).Any(), (r, change) =>
                 {
                     int onlineId = change.Item.DynamicApi.Get<int>(nameof(BeatmapSetInfo.OnlineID));
 
@@ -419,12 +392,12 @@ namespace osu.Game.Database
                 if (scores.Count == 0)
                     return;
 
-                var beatmaps = importer.realm.Run(LazerImporter.getBeatmaps);
+                var beatmaps = importer.realm.Run(getBeatmaps);
 
                 // Without the ones which turned out not to have their beatmap.
-                import(scores, s => s, s => beatmaps.ContainsKey(getBeatmapHash(s)) && isRulesetAvailable(s), (r, item) =>
+                import(scores, s => s, s => beatmaps.ContainsKey(getBeatmapHash(s)) && isRulesetAvailable(s, rulesets), (r, item) =>
                 {
-                    var score = (ScoreInfo)addRow(r, item);
+                    var score = (ScoreInfo)RealmItemCopier.Copy(r, item);
 
                     score.BeatmapInfo = r.Find<BeatmapInfo>(beatmaps[getBeatmapHash(item)]);
                     // These are for osu!'s server. scosu's has other scores with the same ones.
@@ -439,13 +412,13 @@ namespace osu.Game.Database
 
             private void importSkins() => import(skins, s => s, _ => true, (r, item) =>
             {
-                addRow(r, item);
+                RealmItemCopier.Copy(r, item);
                 counts = counts with { Skins = counts.Skins + 1 };
             });
 
             private void importCollections()
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                beforeBatch?.Invoke();
 
                 importer.realm.Write(r =>
                 {
@@ -454,7 +427,7 @@ namespace osu.Game.Database
                         var collection = r.All<BeatmapCollection>().FirstOrDefault(c => c.Name == name);
 
                         if (collection == null)
-                            addRow(r, item);
+                            RealmItemCopier.Copy(r, item);
                         else
                         {
                             foreach (string beatmap in beatmaps)
@@ -473,7 +446,6 @@ namespace osu.Game.Database
                 foreach (var batch in items.Chunk(batch_size))
                 {
                     beforeBatch?.Invoke();
-                    cancellationToken.ThrowIfCancellationRequested();
 
                     // Files are in place before anything references them.
                     importer.realm.ArchiveImportLock.EnterReadLock();
@@ -524,11 +496,6 @@ namespace osu.Game.Database
 
             #region Rows
 
-            private IEnumerable<IRealmObject> getBeatmaps(IRealmObject set) => set.DynamicApi.GetList<IRealmObject>(nameof(BeatmapSetInfo.Beatmaps)).Where(isRulesetAvailable);
-
-            private bool isRulesetAvailable(IRealmObject item) =>
-                item.DynamicApi.Get<IRealmObject?>(@"Ruleset")?.DynamicApi.Get<string>(nameof(RulesetInfo.ShortName)) is string ruleset && rulesets.ContainsKey(ruleset);
-
             /// <summary>
             /// Free an online ID from deleted beatmap sets, as for any other import.
             /// </summary>
@@ -545,15 +512,15 @@ namespace osu.Game.Database
 
             private BeatmapSetInfo addSet(Realm destination, IRealmObject item)
             {
-                var beatmaps = getBeatmaps(item).ToArray();
+                var beatmaps = getBeatmaps(item, rulesets).ToArray();
 
                 bool isOnlineIDUsed = beatmaps.Select(b => b.DynamicApi.Get<int>(nameof(BeatmapInfo.OnlineID))).Any(id => id > 0 && destination.All<BeatmapInfo>().Any(b => b.OnlineID == id));
 
-                var set = (BeatmapSetInfo)addRow(destination, item);
+                var set = (BeatmapSetInfo)RealmItemCopier.Copy(destination, item);
 
                 foreach (var beatmapItem in beatmaps)
                 {
-                    var beatmap = (BeatmapInfo)addRow(destination, beatmapItem);
+                    var beatmap = (BeatmapInfo)RealmItemCopier.Copy(destination, beatmapItem);
 
                     beatmap.BeatmapSet = set;
                     set.Beatmaps.Add(beatmap);
@@ -569,93 +536,6 @@ namespace osu.Game.Database
                     set.OnlineID = -1;
 
                 return set;
-            }
-
-            /// <summary>
-            /// Add a copy of an item, with everything scosu has a place for.
-            /// </summary>
-            private static IRealmObject addRow(Realm destination, IRealmObject item)
-            {
-                string table = item.ObjectSchema!.Name;
-                IRealmObject copy;
-
-                if (item.ObjectSchema.TryFindProperty(@"ID", out _))
-                {
-                    var id = item.DynamicApi.Get<Guid>(@"ID");
-
-                    if (destination.DynamicApi.Find(table, id) != null)
-                        id = Guid.NewGuid();
-
-                    copy = (IRealmObject)destination.DynamicApi.CreateObject(table, id);
-                }
-                else
-                    copy = (IRealmObject)destination.DynamicApi.CreateObject(table);
-
-                copyFields(destination, item, copy);
-                return copy;
-            }
-
-            private static void copyFields(Realm destination, IRealmObjectBase item, IRealmObjectBase copy)
-            {
-                foreach (var field in copy.ObjectSchema!)
-                {
-                    string name = field.Name;
-
-                    if (field.IsPrimaryKey || field.LinkOriginPropertyName != null || !item.ObjectSchema!.TryFindProperty(name, out _))
-                        continue;
-
-                    if (field.Type.HasFlag(PropertyType.Array))
-                        copyList(destination, item, copy, field);
-                    else if (field.ObjectType == null)
-                        copy.DynamicApi.Set(name, item.DynamicApi.Get<RealmValue>(name));
-                    else if (item.DynamicApi.Get<IRealmObjectBase?>(name) is IRealmObjectBase child)
-                    {
-                        if (child is IEmbeddedObject)
-                            copyFields(destination, child, destination.DynamicApi.CreateEmbeddedObjectForProperty(copy, name));
-                        else if (getLinked(destination, (IRealmObject)child) is IRealmObject linked)
-                            copy.DynamicApi.Set(name, RealmValue.Object(linked));
-                    }
-                }
-            }
-
-            private static IRealmObject? getLinked(Realm destination, IRealmObject item)
-            {
-                switch (item.ObjectSchema!.Name)
-                {
-                    case @"File":
-                        string hash = item.DynamicApi.Get<string>(nameof(RealmFile.Hash));
-                        return destination.Find<RealmFile>(hash) ?? destination.Add(new RealmFile { Hash = hash });
-
-                    case @"Ruleset":
-                        return destination.Find<RulesetInfo>(item.DynamicApi.Get<string>(nameof(RulesetInfo.ShortName)));
-
-                    case @"BeatmapMetadata":
-                        return addRow(destination, item);
-
-                    default:
-                        // Between a beatmap set, its beatmaps and their scores, which are linked once they are all there.
-                        return null;
-                }
-            }
-
-            private static void copyList(Realm destination, IRealmObjectBase item, IRealmObjectBase copy, Property field)
-            {
-                string name = field.Name;
-
-                if (field.ObjectType == null)
-                {
-                    var values = copy.DynamicApi.GetList<RealmValue>(name);
-
-                    foreach (var value in item.DynamicApi.GetList<RealmValue>(name))
-                        values.Add(value);
-                }
-                else if (destination.Schema.TryFindObjectSchema(field.ObjectType, out var schema) && schema.BaseType == ObjectSchema.ObjectType.EmbeddedObject)
-                {
-                    var values = copy.DynamicApi.GetList<IEmbeddedObject>(name);
-
-                    foreach (var value in item.DynamicApi.GetList<IEmbeddedObject>(name))
-                        copyFields(destination, value, destination.DynamicApi.AddEmbeddedObjectToList(values));
-                }
             }
 
             #endregion

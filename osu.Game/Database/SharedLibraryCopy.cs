@@ -2,12 +2,16 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using osu.Game.Collections.Sync;
+using osu.Game.Collections.Transfer;
 using osu.Game.Models;
+using osu.Game.Online.Solo;
+using osu.Game.Screens.Select.SmartPicks;
 using Realms;
 
 namespace osu.Game.Database
@@ -19,10 +23,26 @@ namespace osu.Game.Database
     {
         private const int batch_size = 200;
 
+        /// <summary>
+        /// The files and folders which scosu keeps next to the library. Screenshots and exports aren't needed by the game, so they stay where the player knows them to be.
+        /// </summary>
+        private static readonly string[] own_data =
+        {
+            @"game.ini",
+            @"input.json",
+            @"rulesets",
+            ScoreSubmissionQueue.DIRECTORY,
+            CollectionLinkStore.FILENAME,
+            CollectionBackups.DIRECTORY,
+            SmartPickLibrary.FILENAME,
+        };
+
         private readonly RealmAccess realm;
         private readonly Storage shared;
         private readonly Storage destination;
         private readonly LibraryFileTransfer files;
+
+        private readonly HashSet<string> copied = new HashSet<string>();
 
         /// <param name="realm">The library in use.</param>
         /// <param name="shared">The folder it is in.</param>
@@ -37,24 +57,50 @@ namespace osu.Game.Database
         }
 
         /// <summary>
-        /// Copy everything. scosu has to be restarted with the new folder right after this, as later changes aren't in the copy.
+        /// Copy the files, which can take a while. The library can be used in the meantime.
         /// </summary>
         /// <param name="progress">Invoked with the progress, from 0 to 1.</param>
-        /// <param name="beforeBatch">Invoked before each batch, outside of any realm operation. Can be used to pause.</param>
-        /// <param name="cancellationToken">Stops copying. The shared library stays in use, and the next attempt continues from there.</param>
+        /// <param name="beforeBatch">Invoked before each batch, outside of any realm operation. Can wait to pause, or throw to stop: the next attempt continues from there.</param>
         /// <exception cref="LazerImportException">There isn't enough space.</exception>
-        public void Run(Action<float>? progress = null, Action? beforeBatch = null, CancellationToken cancellationToken = default)
+        public void CopyFiles(Action<float>? progress = null, Action? beforeBatch = null)
         {
-            // This can take a while, so only the few files added in the meantime are left for after the database has been copied.
-            addFiles(progress, beforeBatch, cancellationToken);
+            string[] hashes = getFiles();
+            int processed = 0;
 
+            foreach (string[] batch in hashes.Chunk(batch_size))
+            {
+                beforeBatch?.Invoke();
+
+                foreach (string hash in batch)
+                    addFile(hash);
+
+                processed += batch.Length;
+                progress?.Invoke((float)processed / hashes.Length);
+            }
+        }
+
+        /// <summary>
+        /// Copy everything else, along with what changed since <see cref="CopyFiles"/>.
+        /// scosu has to restart with the new folder right after this, as later changes aren't in the copy.
+        /// </summary>
+        public void Finish()
+        {
             string temporaryFilename = $@"{OsuGameBase.CLIENT_DATABASE_FILENAME}.tmp";
             destination.Delete(temporaryFilename);
-            // Unlike copying the file, this is safe while osu!lazer is running.
-            realm.Run(r => r.WriteCopy(new RealmConfiguration(destination.GetFullPath(temporaryFilename, true))));
 
-            addFiles(null, null, cancellationToken);
-            copySettings();
+            realm.Run(r =>
+            {
+                r.Refresh();
+                // Unlike copying the file, this is safe while osu!lazer is running.
+                r.WriteCopy(new RealmConfiguration(destination.GetFullPath(temporaryFilename, true)));
+            });
+
+            foreach (string hash in getFiles().Where(hash => !copied.Contains(hash)))
+                addFile(hash);
+
+            foreach (string path in own_data)
+                copyData(path);
+
             saveRecord();
 
             if (destination.Exists(OsuGameBase.CLIENT_DATABASE_FILENAME))
@@ -67,34 +113,23 @@ namespace osu.Game.Database
 
         private string[] getFiles() => realm.Run(r => r.All<RealmFile>().AsEnumerable().Select(f => f.Hash).ToArray());
 
-        private void addFiles(Action<float>? progress, Action? beforeBatch, CancellationToken cancellationToken)
+        private void addFile(string hash)
         {
-            string[] hashes = getFiles();
-            int processed = 0;
+            // Nothing changes for a map which has been without some of its files already.
+            if (!files.TryAdd(hash))
+                Logger.Log($@"File {hash} is missing from the shared library.", LoggingTarget.Database);
 
-            foreach (string[] batch in hashes.Chunk(batch_size))
-            {
-                beforeBatch?.Invoke();
-                cancellationToken.ThrowIfCancellationRequested();
-
-                foreach (string hash in batch)
-                {
-                    // Nothing changes for a map which has been without some of its files already.
-                    if (!files.TryAdd(hash))
-                        Logger.Log($@"File {hash} is missing from the shared library.", LoggingTarget.Database);
-                }
-
-                processed += batch.Length;
-                progress?.Invoke((float)processed / hashes.Length);
-            }
+            copied.Add(hash);
         }
 
-        private void copySettings()
+        private void copyData(string path)
         {
-            foreach (string filename in new[] { @"game.ini", @"input.json" }.Concat(shared.ExistsDirectory(@"rulesets") ? shared.GetFiles(@"rulesets") : Enumerable.Empty<string>()))
+            if (shared.Exists(path))
+                File.Copy(shared.GetFullPath(path), destination.GetFullPath(path, true), true);
+            else if (shared.ExistsDirectory(path))
             {
-                if (shared.Exists(filename))
-                    File.Copy(shared.GetFullPath(filename), destination.GetFullPath(filename, true), true);
+                foreach (string filename in shared.GetFiles(path))
+                    copyData(filename);
             }
         }
 

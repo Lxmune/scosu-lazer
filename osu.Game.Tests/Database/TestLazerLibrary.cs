@@ -2,12 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
-using System.Threading;
-using NUnit.Framework;
 using osu.Framework.Extensions;
 using osu.Game.Beatmaps;
 using osu.Game.Collections;
@@ -41,25 +37,7 @@ namespace osu.Game.Tests.Database
             Write(r => r.Add(new RulesetInfo("osu", "osu!'s", "elsewhere", 0) { Available = true }));
         }
 
-        public Realm Open() => open(configuration);
-
-        /// <summary>
-        /// Realm sends its notifications through the context of the thread. NUnit's runs them on any other thread, where realm crashes.
-        /// </summary>
-        private static Realm open(RealmConfiguration configuration)
-        {
-            var context = SynchronizationContext.Current;
-            SynchronizationContext.SetSynchronizationContext(null);
-
-            try
-            {
-                return Realm.GetInstance(configuration);
-            }
-            finally
-            {
-                SynchronizationContext.SetSynchronizationContext(context);
-            }
-        }
+        public Realm Open() => RealmLibraryFile.Open(configuration);
 
         public T Run<T>(Func<Realm, T> action)
         {
@@ -69,7 +47,7 @@ namespace osu.Game.Tests.Database
 
         public T RunDynamic<T>(Func<Realm, T> action)
         {
-            using var realm = open(new RealmConfiguration(DatabasePath) { IsDynamic = true });
+            using var realm = RealmLibraryFile.Open(new RealmConfiguration(DatabasePath) { IsDynamic = true });
             return action(realm);
         }
 
@@ -218,59 +196,18 @@ namespace osu.Game.Tests.Database
             var schema = changed.Schema.GetBuilder();
             change(schema);
             changed.Schema = schema.Build();
-            open(changed).Dispose();
+            RealmLibraryFile.Open(changed).Dispose();
         }
 
         /// <summary>
         /// Everything in the library, and the files in its folder.
         /// </summary>
         public string[] Read() => RunDynamic(r => r.Schema.Where(t => t.BaseType == ObjectSchema.ObjectType.RealmObject).OrderBy(t => t.Name, StringComparer.Ordinal)
-                                                   .SelectMany(t => Describe(r, t.Name)).ToArray())
+                                                   .SelectMany(t => RealmLibraryFile.Describe(r, t.Name)).ToArray())
                                   .Concat(Directory.GetFiles(Path.Combine(path, "files"), "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {Convert.ToHexString(File.ReadAllBytes(f))}"))
                                   .ToArray();
 
-        public ulong Version()
-        {
-            string copy = Path.Combine(path, "version.realm");
-            File.Copy(DatabasePath, copy);
-            var error = Assert.Throws<Realms.Exceptions.RealmException>(() => open(new RealmConfiguration(copy) { SchemaVersion = 1 }).Dispose())!;
-            return ulong.Parse(Regex.Match(error.Message, @"last set version (\d+)").Groups[1].Value);
-        }
-
-        /// <summary>
-        /// Every item of a table with everything in it, linked items included.
-        /// </summary>
-        public static IEnumerable<string> Describe(Realm realm, string table, params string[] except)
-        {
-            return realm.DynamicApi.All(table).ToArray().Select(o => item(o, 0));
-
-            string item(IRealmObjectBase o, int depth) => string.Join(", ", o.ObjectSchema!.Where(p => p.LinkOriginPropertyName == null && !except.Contains(p.Name)).OrderBy(p => p.Name, StringComparer.Ordinal).Select(p =>
-                $"{p.Name}={(p.Type.HasFlag(PropertyType.Array) ? string.Join(";", o.DynamicApi.GetList<RealmValue>(p.Name).Select(v => value(v, depth))) : value(o.DynamicApi.Get<RealmValue>(p.Name), depth))}"));
-
-            string value(RealmValue v, int depth)
-            {
-                if (v.Type != RealmValueType.Object)
-                    return v.ToString();
-
-                var o = v.AsIRealmObject();
-
-                switch (o.ObjectSchema!.Name)
-                {
-                    case "Ruleset":
-                        return o.DynamicApi.Get<string>("ShortName");
-
-                    case "File":
-                        return o.DynamicApi.Get<string>("Hash");
-
-                    case "Beatmap":
-                    case "BeatmapSet":
-                        return o.DynamicApi.Get<Guid>("ID").ToString();
-
-                    default:
-                        return $"({item(o, depth + 1)})";
-                }
-            }
-        }
+        public ulong Version() => RealmLibraryFile.GetVersion(DatabasePath);
 
         public void Dispose()
         {

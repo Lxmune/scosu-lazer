@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using NUnit.Framework;
 using osu.Framework.Extensions;
 using osu.Framework.Platform;
@@ -59,9 +58,9 @@ namespace osu.Game.Tests.Database
                 {
                     // Every field, whatever later versions add to the models: as osu!lazer has it, except for what is told apart below.
                     foreach (string table in new[] { "BeatmapSet", "Beatmap", "BeatmapMetadata", "Skin", "BeatmapCollection" })
-                        Assert.That(TestLazerLibrary.Describe(r, table), Is.EquivalentTo(osu.Run(o => TestLazerLibrary.Describe(o, table).ToArray())), table);
+                        Assert.That(RealmLibraryFile.Describe(r, table), Is.EquivalentTo(osu.Run(o => RealmLibraryFile.Describe(o, table).ToArray())), table);
 
-                    Assert.That(TestLazerLibrary.Describe(r, "Score", "OnlineID", "LegacyOnlineID"), Is.EquivalentTo(osu.Run(o => TestLazerLibrary.Describe(o, "Score", "OnlineID", "LegacyOnlineID").ToArray())));
+                    Assert.That(RealmLibraryFile.Describe(r, "Score", "OnlineID", "LegacyOnlineID"), Is.EquivalentTo(osu.Run(o => RealmLibraryFile.Describe(o, "Score", "OnlineID", "LegacyOnlineID").ToArray())));
 
                     var score = r.All<ScoreInfo>().Single();
                     Assert.That(score.BeatmapInfo!.BeatmapSet!.OnlineID, Is.EqualTo(1));
@@ -362,6 +361,7 @@ namespace osu.Game.Tests.Database
                 Assert.That(importer.Import(osu.Library), Is.EqualTo(new LazerImportCounts(Beatmaps: 1, Skipped: 1)));
                 Assert.That(client.Run(r => r.All<BeatmapInfo>().Single().DifficultyName), Is.EqualTo("Easy"));
                 Assert.That(client.Run(r => r.Find<RulesetInfo>("tau")), Is.Null);
+                Assert.That(importer.GetChanges(osu.Library), Is.EqualTo(new LazerImportCounts()), "What can't be imported isn't new each time");
             });
         }
 
@@ -407,6 +407,24 @@ namespace osu.Game.Tests.Database
         }
 
         [Test]
+        public void TestIntactFileIsNotReplacedByIncompleteOne()
+        {
+            run((_, storage, importer) =>
+            {
+                osu.AddSet(1, "first");
+                string hash = "audio of first".ComputeSHA2Hash();
+                string path = storage.GetFullPath(Path.Combine("files", new RealmFile { Hash = hash }.GetStoragePath()), true);
+
+                File.WriteAllText(path, "audio of first");
+                File.WriteAllText(osu.FilePath(hash), "audio");
+                importer.Import(osu.Library);
+
+                Assert.That(File.ReadAllText(path), Is.EqualTo("audio of first"));
+                Assert.That(File.ReadAllText(osu.FilePath(hash)), Is.EqualTo("audio"));
+            });
+        }
+
+        [Test]
         public void TestNotEnoughSpaceForCopies()
         {
             run((client, storage, _) =>
@@ -428,29 +446,29 @@ namespace osu.Game.Tests.Database
         {
             run((client, _, importer) =>
             {
-                for (int i = 1; i <= 250; i++)
+                // Two batches.
+                for (int i = 1; i <= 60; i++)
                     osu.AddSet(i, $"map {i}");
 
-                using var cancellation = new CancellationTokenSource();
                 int batches = 0;
                 Assert.Throws<OperationCanceledException>(() => importer.Import(osu.Library, beforeBatch: () =>
                 {
                     if (++batches == 2)
-                        cancellation.Cancel();
-                }, cancellationToken: cancellation.Token));
+                        throw new OperationCanceledException();
+                }));
 
                 int imported = client.Run(r => r.All<BeatmapSetInfo>().Count());
-                Assert.That(imported, Is.GreaterThan(0).And.LessThan(250));
+                Assert.That(imported, Is.GreaterThan(0).And.LessThan(60));
 
                 float last = 0;
                 Assert.That(importer.Import(osu.Library, progress: p =>
                 {
                     Assert.That(p, Is.GreaterThanOrEqualTo(last).And.LessThanOrEqualTo(1));
                     last = p;
-                }).Beatmaps, Is.EqualTo(250 - imported));
+                }).Beatmaps, Is.EqualTo(60 - imported));
                 Assert.That(last, Is.EqualTo(1));
-                Assert.That(client.Run(r => r.All<BeatmapSetInfo>().Count()), Is.EqualTo(250));
-                Assert.That(client.Run(r => r.All<BeatmapInfo>().Count()), Is.EqualTo(500));
+                Assert.That(client.Run(r => r.All<BeatmapSetInfo>().Count()), Is.EqualTo(60));
+                Assert.That(client.Run(r => r.All<BeatmapInfo>().Count()), Is.EqualTo(120));
             });
         }
 

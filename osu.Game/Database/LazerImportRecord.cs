@@ -71,15 +71,15 @@ namespace osu.Game.Database
         /// <param name="destination">scosu's library.</param>
         public void Update(Realm source, Realm destination)
         {
-            var sets = destination.All<BeatmapSetInfo>().Where(s => !s.DeletePending).AsEnumerable().Select(s => LazerImporter.GetKey(s.Hash, s.ID)).ToHashSet();
+            var sets = LazerImporter.GetKeys(destination.All<BeatmapSetInfo>().Where(s => !s.DeletePending));
 
             foreach ((var item, string key) in LazerImporter.GetItems(source, @"BeatmapSet").Where(i => sets.Contains(i.key)))
                 BeatmapSets[key] = item.DynamicApi.Get<int>(nameof(BeatmapSetInfo.OnlineID));
 
-            var scores = destination.All<ScoreInfo>().AsEnumerable().Select(s => LazerImporter.GetKey(s.Hash, s.ID)).ToHashSet();
+            var scores = LazerImporter.GetKeys(destination.All<ScoreInfo>());
             Scores.UnionWith(LazerImporter.GetItems(source, @"Score").Select(i => i.key).Where(scores.Contains));
 
-            var skins = destination.All<SkinInfo>().AsEnumerable().Select(s => LazerImporter.GetKey(s.Hash, s.ID)).ToHashSet();
+            var skins = LazerImporter.GetKeys(destination.All<SkinInfo>());
             Skins.UnionWith(LazerImporter.GetItems(source, @"Skin").Select(i => i.key).Where(skins.Contains));
 
             var collections = LazerImporter.GetCollections(destination);

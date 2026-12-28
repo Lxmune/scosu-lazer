@@ -7,6 +7,8 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
+using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Platform;
@@ -130,6 +132,11 @@ namespace osu.Game.Tests.Visual.Navigation
             AddUntilStep("counted", () => screen.ChildrenOfType<SettingsCheckbox>().Where(c => c.Alpha > 0).Select(c => c.LabelText.ToString()).ToArray(),
                 () => Is.EqualTo(new[] { "Beatmaps (2 item)", "Scores (1 item)", "Skins (1 item)", "Collections (1 item)" }));
             AddUntilStep("can import", () => importButton.Enabled.Value);
+
+            AddStep("choose nothing", () => screen.ChildrenOfType<SettingsCheckbox>().ForEach(c => c.Current.Value = false));
+            AddAssert("nothing to import", () => importButton.Enabled.Value, () => Is.False);
+            AddStep("choose everything", () => screen.ChildrenOfType<SettingsCheckbox>().Where(c => c.Alpha > 0).ForEach(c => c.Current.Value = true));
+            AddAssert("can import", () => importButton.Enabled.Value);
             AddStep("import", () => importButton.TriggerClick());
 
             assertImported(2);
@@ -176,6 +183,24 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("click", () => question!.TriggerClick());
             assertImported(3);
             AddAssert("without the screen", () => overlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
+        }
+
+        /// <summary>
+        /// Maps which weren't chosen or can't be imported stay new, which must neither be asked about again nor hide later ones.
+        /// </summary>
+        [Test]
+        public void TestMapsLeftOutAreNotAskedAbout()
+        {
+            startGame();
+            AddUntilStep("asks", () => question != null);
+            AddStep("damage a map", () => File.Delete(osu.FilePath("first Easy".ComputeSHA2Hash())));
+            AddStep("import only the maps", () => importManager.Import(osu.Library, LazerImportContent.Beatmaps));
+            AddUntilStep("finished", () => importManager.IsBusy, () => Is.False);
+            AddAssert("one imported", countSets, () => Is.EqualTo(1));
+            AddAssert("one left", () => Game.LocalConfig.Get<int>(OsuSetting.LazerImportSeenMaps), () => Is.EqualTo(1));
+            AddStep("import only the skin", () => importManager.Import(osu.Library, LazerImportContent.Skins));
+            AddUntilStep("finished", () => importManager.IsBusy, () => Is.False);
+            AddAssert("still one left", () => Game.LocalConfig.Get<int>(OsuSetting.LazerImportSeenMaps), () => Is.EqualTo(1));
         }
 
         [Test]
@@ -239,8 +264,9 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("delete map", () => Game.BeatmapManager.Delete(s => s.OnlineID == 1));
 
             AddStep("open screen", () => overlay.Show());
-            AddUntilStep("offered", () => screen?.IsLoaded == true && deletedMaps?.Alpha == 1 && importButton.Enabled.Value);
+            AddUntilStep("offered", () => screen?.IsLoaded == true && deletedMaps?.Alpha == 1);
             AddAssert("not chosen", () => deletedMaps!.Current.Value, () => Is.False);
+            AddAssert("nothing else to import", () => importButton.Enabled.Value, () => Is.False);
             AddStep("choose", () => deletedMaps!.Current.Value = true);
             AddStep("import", () => importButton.TriggerClick());
             AddUntilStep("map is back", countSets, () => Is.EqualTo(2));
@@ -317,11 +343,6 @@ namespace osu.Game.Tests.Visual.Navigation
         [Test]
         public void TestCancelAndContinue()
         {
-            AddStep("add maps", () =>
-            {
-                for (int i = 3; i <= 400; i++)
-                    osu.AddSet(i, $"map {i}");
-            });
             startGame($"{nameof(OsuSetting.LazerImportMode)} = {nameof(LazerImportMode.Nothing)}");
 
             AddStep("start play", () => playingState.Value = LocalUserPlayingState.Playing);
@@ -337,7 +358,7 @@ namespace osu.Game.Tests.Visual.Navigation
 
             AddStep("finish play", () => playingState.Value = LocalUserPlayingState.NotPlaying);
             AddStep("import", () => importManager.Import(osu.Library, LazerImportContent.All));
-            assertImported(400);
+            assertImported(2);
         }
 
         private Bindable<LocalUserPlayingState> playingState => (Bindable<LocalUserPlayingState>)((ILocalUserPlayInfo)Game).PlayingState;

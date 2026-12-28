@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Realms;
@@ -40,6 +39,11 @@ namespace osu.Game.Database
             return merged.Build();
         }
 
+        /// <summary>
+        /// Whether a field holds the same in both layouts. The index doesn't matter for that.
+        /// </summary>
+        public static bool IsSameField(Property a, Property b) => a.Type == b.Type && a.ObjectType == b.ObjectType && a.IsPrimaryKey == b.IsPrimaryKey;
+
         private static ObjectSchema mergeTable(ObjectSchema known, ObjectSchema stored, List<string> problems)
         {
             var merged = known.GetBuilder();
@@ -59,7 +63,7 @@ namespace osu.Game.Database
                     continue;
                 }
 
-                if (property.Type != storedProperty.Type || property.ObjectType != storedProperty.ObjectType || property.IsPrimaryKey != storedProperty.IsPrimaryKey)
+                if (!IsSameField(property, storedProperty))
                 {
                     problems.Add($"{known.Name}.{property.Name} has changed");
                     continue;
@@ -83,20 +87,6 @@ namespace osu.Game.Database
         }
 
         private static Property withIndex(Property property, IndexType indexType) =>
-            Property.Primitive(property.Name, getValueType(property.Type), property.IsPrimaryKey, indexType, property.Type.HasFlag(PropertyType.Nullable), property.ManagedName);
-
-        /// <summary>
-        /// Only covers the types which can have an index.
-        /// </summary>
-        private static RealmValueType getValueType(PropertyType type) => (type & ~PropertyType.Nullable) switch
-        {
-            PropertyType.Int => RealmValueType.Int,
-            PropertyType.Bool => RealmValueType.Bool,
-            PropertyType.String => RealmValueType.String,
-            PropertyType.Date => RealmValueType.Date,
-            PropertyType.ObjectId => RealmValueType.ObjectId,
-            PropertyType.Guid => RealmValueType.Guid,
-            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
-        };
+            new Property(property.Name, property.Type, property.ObjectType, property.LinkOriginPropertyName, property.IsPrimaryKey, indexType, property.ManagedName);
     }
 }

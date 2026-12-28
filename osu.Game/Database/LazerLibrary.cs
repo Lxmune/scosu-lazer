@@ -168,7 +168,7 @@ namespace osu.Game.Database
 
                     if (storedTable.TryFindProperty(property.Name, out var storedProperty))
                     {
-                        if (property.Type != storedProperty.Type || property.ObjectType != storedProperty.ObjectType || property.IsPrimaryKey != storedProperty.IsPrimaryKey)
+                        if (!RealmLibraryLayout.IsSameField(property, storedProperty))
                             problems.Add($@"{table.Name}.{property.Name}");
                     }
                     // Not in every version yet, and fine to be without.

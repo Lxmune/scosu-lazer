@@ -139,10 +139,10 @@ namespace osu.Game.Database
         /// <returns>Whether it finished. Problems are shown to the player.</returns>
         public Task<bool> Import(LazerLibrary library, LazerImportContent content, bool includeDeleted = false) => run(ScosuImportStrings.Importing, ScosuImportStrings.Failed, (notification, cancellation) =>
         {
-            var counts = importer.Import(library, content, includeDeleted, p => notification.Progress = p, () => waitForGameplay(notification, cancellation), cancellation.Token);
+            var counts = importer.Import(library, content, includeDeleted, p => notification.Progress = p, () => waitForGameplay(notification, cancellation));
 
-            // What can't be imported is still new, but there's no use in asking about it.
-            config.SetValue(OsuSetting.LazerImportSeenMaps, counts.Skipped);
+            // Maps which are still new weren't chosen or can't be imported, so there's no use in asking about them.
+            config.SetValue(OsuSetting.LazerImportSeenMaps, countNewMaps(importer.GetChanges(library)));
             notification.CompletionText = describe(counts);
         });
 
@@ -154,14 +154,12 @@ namespace osu.Game.Database
             if (storage is not OsuStorage osuStorage || !IsShared)
                 return Task.FromResult(false);
 
-            // The settings are copied from their file.
-            config.Save();
+            var copy = new SharedLibraryCopy(realm, storage, host.GetStorage(osuStorage.DefaultStoragePath));
 
             var task = run(ScosuImportStrings.StopSharingProgress, ScosuImportStrings.StopSharingFailed, (notification, cancellation) =>
             {
-                new SharedLibraryCopy(realm, storage, host.GetStorage(osuStorage.DefaultStoragePath)).Run(p => notification.Progress = p, () => waitForGameplay(notification, cancellation), cancellation.Token);
+                copy.CopyFiles(p => notification.Progress = p, () => waitForGameplay(notification, cancellation));
                 waitForGameplay(notification, cancellation);
-                cancellation.Token.ThrowIfCancellationRequested();
             });
 
             task.ContinueWith(t => Schedule(() =>
@@ -172,6 +170,18 @@ namespace osu.Game.Database
                 // By way of the main menu for screens which have something to save. Nothing changes if the player stays there.
                 performer?.PerformFromScreen(_ =>
                 {
+                    try
+                    {
+                        // The settings are copied from their file.
+                        config.Save();
+                        copy.Finish();
+                    }
+                    catch (Exception e)
+                    {
+                        showError(ScosuImportStrings.StopSharingFailed, e);
+                        return;
+                    }
+
                     osuStorage.ChangeDataPath(string.Empty);
                     game?.RestartAppWhenExited();
                     host.UpdateThread.Scheduler.Add(() => game?.Exit());
@@ -212,7 +222,7 @@ namespace osu.Game.Database
                 return;
             }
 
-            int maps = content.HasFlag(LazerImportContent.Beatmaps) ? changes.Beatmaps + changes.UpdatedBeatmaps : 0;
+            int maps = content.HasFlag(LazerImportContent.Beatmaps) ? countNewMaps(changes) : 0;
             int seenMaps = config.Get<int>(OsuSetting.LazerImportSeenMaps);
             config.SetValue(OsuSetting.LazerImportSeenMaps, maps);
 
@@ -266,16 +276,22 @@ namespace osu.Game.Database
 
                     // Cancelled by the player, or the game was closed.
                     if (!cancellation.IsCancellationRequested)
-                    {
-                        Logger.Log($@"{text} {e}", LoggingTarget.Database);
-                        notifications?.Post(new SimpleErrorNotification { Text = e is LazerImportException ? e.Message : failureText });
-                    }
+                        showError(failureText, e);
 
                     return false;
                 }
             }, TaskCreationOptions.LongRunning);
         }
 
+        private void showError(LocalisableString text, Exception error)
+        {
+            Logger.Log($@"{text} {error}", LoggingTarget.Database);
+            notifications?.Post(new SimpleErrorNotification { Text = error is LazerImportException ? error.Message : text });
+        }
+
+        private static int countNewMaps(LazerImportCounts changes) => changes.Beatmaps + changes.UpdatedBeatmaps;
+
+        /// <exception cref="OperationCanceledException">The player cancelled it, or the game is closing.</exception>
         private void waitForGameplay(ProgressNotification notification, CancellationTokenSource cancellation)
         {
             while (playInfo?.PlayingState.Value is LocalUserPlayingState.Playing or LocalUserPlayingState.Break && !cancellation.IsCancellationRequested)
@@ -286,6 +302,8 @@ namespace osu.Game.Database
                 else
                     Thread.Sleep(500);
             }
+
+            cancellation.Token.ThrowIfCancellationRequested();
         }
 
         private static LocalisableString describe(LazerImportCounts counts)

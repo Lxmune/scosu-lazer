@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Humanizer;
+using osu.Framework.Extensions;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Extensions;
@@ -54,10 +55,10 @@ namespace osu.Game.Database
 
             if (file.Exists)
             {
-                if (file.Length == original.Length)
+                // A file which was only partly written can be in either library.
+                if (file.Length == original.Length || isIntact(file, hash))
                     return true;
 
-                // Only a part of it was written.
                 file.Delete();
             }
 
@@ -89,6 +90,12 @@ namespace osu.Game.Database
             }
 
             return true;
+        }
+
+        private static bool isIntact(FileInfo file, string hash)
+        {
+            using var stream = file.OpenRead();
+            return stream.ComputeSHA2Hash() == hash;
         }
 
         private static FileInfo getFile(Storage storage, string hash) => new FileInfo(storage.GetFullPath(new RealmFile { Hash = hash }.GetStoragePath()));

@@ -412,34 +412,16 @@ namespace osu.Game.Tests.Database
                         contents.Add($"[{table.Name} {table.BaseType}] {string.Join(", ", table.OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => $"{p.Name} {p.Type} {p.IndexType}"))}");
 
                         if (table.BaseType == ObjectSchema.ObjectType.RealmObject)
-                            contents.AddRange(realm.DynamicApi.All(table.Name).ToArray().Select(o => describe(o, 0)));
+                            contents.AddRange(RealmLibraryFile.Describe(realm, table.Name));
                     }
                 }
 
-                var error = Assert.Throws<RealmException>(() => Realm.GetInstance(new RealmConfiguration(copy) { SchemaVersion = 1 }).Dispose())!;
-                contents.Add(error.Message);
+                contents.Add($"version {RealmLibraryFile.GetVersion(copy)}");
                 return contents.ToArray();
             }
             finally
             {
                 Realm.DeleteRealm(new RealmConfiguration(copy));
-            }
-
-            static string describe(IRealmObjectBase item, int depth) => string.Join(", ", item.ObjectSchema!.OrderBy(p => p.Name, StringComparer.Ordinal).Select(p =>
-            {
-                if (p.Type.HasFlag(PropertyType.Array))
-                    return $"{p.Name}=[{string.Join("; ", item.DynamicApi.GetList<RealmValue>(p.Name).Select(v => value(v, depth)))}]";
-
-                return $"{p.Name}={value(item.DynamicApi.Get<RealmValue>(p.Name), depth)}";
-            }));
-
-            static string value(RealmValue value, int depth)
-            {
-                if (value.Type != RealmValueType.Object)
-                    return value.ToString();
-
-                var item = value.AsIRealmObject();
-                return item is IEmbeddedObject && depth < 5 ? $"({describe(item, depth + 1)})" : item.ObjectSchema!.Name;
             }
         }
 

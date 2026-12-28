@@ -5,15 +5,12 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
 using osu.Framework.Allocation;
 using osu.Framework.Development;
 using osu.Framework.Extensions;
@@ -41,14 +38,13 @@ using osu.Game.Utils;
 using osuTK.Input;
 using Realms;
 using Realms.Exceptions;
-using Realms.Schema;
 
 namespace osu.Game.Database
 {
     /// <summary>
     /// A factory which provides safe access to the realm storage backend.
     /// </summary>
-    public class RealmAccess : IDisposable
+    public partial class RealmAccess : IDisposable
     {
         private readonly Storage storage;
 
@@ -56,16 +52,6 @@ namespace osu.Game.Database
         /// The filename of this realm.
         /// </summary>
         public string Filename { get; private set; }
-
-        /// <summary>
-        /// How the library shared with osu!lazer is being used.
-        /// </summary>
-        public RealmLibraryState LibraryState { get; private set; }
-
-        /// <summary>
-        /// The version and layout to open the library with when it is <see cref="RealmLibraryState.Newer"/>.
-        /// </summary>
-        private (ulong version, RealmSchema schema)? newerLibrary;
 
         private readonly SynchronizationContext? updateThreadSyncContext;
 
@@ -385,117 +371,6 @@ namespace osu.Game.Database
                 Logger.Error(e, "Realm reported an invalid database. A backup has been made before starting with a fresh database.");
                 storage.Delete(Filename);
                 return openRealmWithRetry(openRealm);
-            }
-        }
-
-        /// <summary>
-        /// Whether opening a library failed because a later version of osu!lazer has updated it.
-        /// </summary>
-        /// <param name="error">The error reported by realm.</param>
-        /// <param name="version">The version of the library. <c>null</c> if the file itself is in a format which this version of realm can't read.</param>
-        private static bool isFromNewerVersion(RealmException error, out ulong? version)
-        {
-            version = null;
-
-            // Realm has no other way of telling these apart, nor of getting the version.
-            var match = Regex.Match(error.Message, @"^Provided schema version \d+ is less than last set version (\d+)");
-
-            if (match.Success)
-            {
-                version = ulong.Parse(match.Groups[1].Value);
-                return true;
-            }
-
-            return error.Message.StartsWith(@"Database has an unsupported version", StringComparison.Ordinal);
-        }
-
-        /// <summary>
-        /// Open the library which osu!lazer updated to a version scosu doesn't know, or a separate one if scosu can't use it.
-        /// </summary>
-        /// <remarks>
-        /// The library stays at its version, with everything in it: otherwise osu!lazer sets it aside or loses data.
-        /// </remarks>
-        private Realm openNewerLibrary(ulong? version)
-        {
-            Logger.Log($@"{Filename} is from a newer version of osu!lazer ({version?.ToString() ?? "unknown file format"}, this version of scosu knows {schema_version}).", LoggingTarget.Database);
-
-            if (version != null && tryUseNewerLibrary(version.Value, out var realm))
-                return realm;
-
-            newerLibrary = null;
-            LibraryState = RealmLibraryState.Separate;
-            Filename = $@"{Path.GetFileNameWithoutExtension(Filename)}_scosu{realm_extension}";
-
-            Logger.Log($@"Using a separate library ({Filename}) until scosu is updated.", LoggingTarget.Database);
-            return openCompatibleRealm(getRealmInstance, Filename);
-        }
-
-        private bool tryUseNewerLibrary(ulong version, [NotNullWhen(true)] out Realm? realm)
-        {
-            realm = null;
-
-            try
-            {
-                var schema = readNewerLayout(out var problems);
-
-                if (problems.Count > 0)
-                {
-                    Logger.Log($@"The library can't be used by this version of scosu: {string.Join(@", ", problems)}.", LoggingTarget.Database);
-                    return false;
-                }
-
-                if (!tryBackupNewerLibrary(version))
-                    return false;
-
-                newerLibrary = (version, schema);
-                LibraryState = RealmLibraryState.Newer;
-
-                realm = openRealmWithRetry(getRealmInstance);
-                Logger.Log(@"The library only has additions, so it can be used as it is.", LoggingTarget.Database);
-                return true;
-            }
-            // Without access to the library, starting with a separate one would only hide the actual issue.
-            catch (RealmException e) when (!isStorageAccessFailure(e))
-            {
-                Logger.Log($@"The library can't be used by this version of scosu: {e}", LoggingTarget.Database);
-                return false;
-            }
-        }
-
-        private RealmSchema readNewerLayout(out IReadOnlyList<string> problems)
-        {
-            var configuration = getConfiguration();
-            configuration.IsDynamic = true;
-
-            using var realm = openRealmWithRetry(() => Realm.GetInstance(configuration));
-            return RealmLibraryLayout.Merge(getConfiguration().Schema, realm.Schema, out problems);
-        }
-
-        /// <summary>
-        /// Keep the library as osu!lazer left it, before scosu first writes to a version it doesn't know.
-        /// </summary>
-        private bool tryBackupNewerLibrary(ulong version)
-        {
-            string backupFilename = $@"{Path.GetFileNameWithoutExtension(Filename)}_v{version}_before_scosu{realm_extension}";
-
-            if (storage.Exists(backupFilename))
-                return true;
-
-            // Under another name until it's complete.
-            string temporaryFilename = $@"{backupFilename}.tmp";
-
-            try
-            {
-                storage.Delete(temporaryFilename);
-                createBackup(temporaryFilename);
-                storage.Move(temporaryFilename, backupFilename);
-                return true;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Logger.Log($@"Could not back up the library, so it won't be used: {e.Message}", LoggingTarget.Database);
-                storage.Delete(temporaryFilename);
-                return false;
             }
         }
 
@@ -1475,34 +1350,6 @@ namespace osu.Game.Database
             }
 
             Logger.Log($"Migration completed in {stopwatch.ElapsedMilliseconds}ms");
-        }
-
-        /// <summary>
-        /// Before version 53, scosu kept the online offsets in a file next to the library.
-        /// Without them, each offset would look like a new one, which resets the player's own offset.
-        /// </summary>
-        private void importOnlineOffsets(Realm realm)
-        {
-            string offsetsFilename = Path.ChangeExtension(Filename, @"online-offsets.json");
-
-            if (!storage.Exists(offsetsFilename))
-                return;
-
-            try
-            {
-                using var stream = storage.GetStream(offsetsFilename);
-                using var reader = new StreamReader(stream);
-
-                foreach ((Guid id, short offset) in JsonConvert.DeserializeObject<Dictionary<Guid, short>>(reader.ReadToEnd()) ?? new Dictionary<Guid, short>())
-                {
-                    if (realm.Find<BeatmapSetInfo>(id) is BeatmapSetInfo set)
-                        set.OnlineOffset = offset;
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-            {
-                Logger.Log($"Could not read the online beatmap offsets: {e.Message}", LoggingTarget.Database);
-            }
         }
 
         private string? getRulesetShortNameFromLegacyID(long rulesetId)

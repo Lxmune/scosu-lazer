@@ -3,11 +3,10 @@
 
 using System.Linq;
 using NUnit.Framework;
-using osu.Game.Collections;
 using osu.Game.Database;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Notifications;
-using Realms;
+using osu.Game.Tests.Database;
 
 namespace osu.Game.Tests.Visual.Navigation
 {
@@ -25,18 +24,7 @@ namespace osu.Game.Tests.Visual.Navigation
 
         protected override TestOsuGame CreateTestGame()
         {
-            var configuration = new RealmConfiguration(LocalStorage.GetFullPath(OsuGameBase.CLIENT_DATABASE_FILENAME)) { SchemaVersion = 1000 };
-
-            if (!usable)
-            {
-                var schema = configuration.Schema.GetBuilder();
-                var collection = schema[nameof(BeatmapCollection)].GetBuilder();
-                collection.Remove(nameof(BeatmapCollection.LastModified));
-                schema[nameof(BeatmapCollection)] = collection.Build();
-                configuration.Schema = schema.Build();
-            }
-
-            Realms.Realm.GetInstance(configuration).Dispose();
+            RealmLibraryFile.CreateNewer(LocalStorage.GetFullPath(OsuGameBase.CLIENT_DATABASE_FILENAME), usable);
             return base.CreateTestGame();
         }
 

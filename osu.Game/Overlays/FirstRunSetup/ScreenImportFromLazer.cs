@@ -47,6 +47,11 @@ namespace osu.Game.Overlays.FirstRunSetup
 
         private LazerLibrary? library;
 
+        /// <summary>
+        /// What can be imported. <c>null</c> while that isn't known, or there is nothing.
+        /// </summary>
+        private LazerImportCounts? available;
+
         [BackgroundDependencyLoader]
         private void load()
         {
@@ -98,6 +103,9 @@ namespace osu.Game.Overlays.FirstRunSetup
             folder.Value = library == null ? null : new DirectoryInfo(library.Path);
             folder.BindValueChanged(folderChosen);
 
+            foreach (var checkbox in checkboxes.Append(deletedCheckbox))
+                checkbox.Current.BindValueChanged(_ => updateButton());
+
             updateLibrary();
         }
 
@@ -119,10 +127,10 @@ namespace osu.Game.Overlays.FirstRunSetup
             folderTextBox.Current.Value = library?.Path ?? string.Empty;
             information.Text = default;
 
-            allowImport(true);
+            deletedCheckbox.Current.Disabled = false;
             deletedCheckbox.Current.Value = false;
             deletedCheckbox.Hide();
-            allowImport(false);
+            allowImport(null);
 
             foreach (var checkbox in checkboxes)
                 checkbox.SetCount(null);
@@ -173,23 +181,23 @@ namespace osu.Game.Overlays.FirstRunSetup
                 deletedCheckbox.Show();
             }
 
-            if (!changes.HasAny(LazerImportContent.All) && changes.DeletedBeatmaps == 0)
+            if (!changes.HasAny(LazerImportContent.All, includeDeleted: true))
             {
                 information.Text = ScosuImportStrings.NothingImported;
                 return;
             }
 
             information.Text = importManager.CanLinkFiles(library!) ? ScosuImportStrings.NoExtraSpace : ScosuImportStrings.Copies;
-            allowImport(true);
+            allowImport(changes);
         }
 
         private void runImport()
         {
-            var content = checkboxes.Where(c => c.Current.Value).Aggregate(default(LazerImportContent), (all, c) => all | c.ImportContent);
+            var content = getContent();
 
             config.SetValue(OsuSetting.LazerImportContent, content);
 
-            allowImport(false);
+            allowImport(null);
             information.Text = ScosuImportStrings.InBackground;
 
             importManager.Import(library!, content, deletedCheckbox.Current.Value).ContinueWith(t => Schedule(() =>
@@ -207,14 +215,19 @@ namespace osu.Game.Overlays.FirstRunSetup
             }));
         }
 
-        private void allowImport(bool allow)
+        private void allowImport(LazerImportCounts? changes)
         {
-            importButton.Enabled.Value = allow;
-            deletedCheckbox.Current.Disabled = !allow;
+            available = changes;
 
-            foreach (var checkbox in checkboxes)
-                checkbox.Current.Disabled = !allow;
+            foreach (var checkbox in checkboxes.Append(deletedCheckbox))
+                checkbox.Current.Disabled = changes == null;
+
+            updateButton();
         }
+
+        private void updateButton() => importButton.Enabled.Value = available?.HasAny(getContent(), deletedCheckbox.Current.Value) == true;
+
+        private LazerImportContent getContent() => checkboxes.Where(c => c.Current.Value).Aggregate(default(LazerImportContent), (all, c) => all | c.ImportContent);
 
         public override void OnSuspending(ScreenTransitionEvent e)
         {
