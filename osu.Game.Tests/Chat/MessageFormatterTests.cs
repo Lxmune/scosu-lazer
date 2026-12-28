@@ -542,7 +542,7 @@ namespace osu.Game.Tests.Chat
             var slow = new Regex("(a+)+$", RegexOptions.None, TimeSpan.FromMilliseconds(5));
 
             Assert.Throws<RegexMatchTimeoutException>(() => slow.IsMatch(content));
-            Assert.DoesNotThrow(() => MessageFormatter.HandleAdvanced(slow, result));
+            Assert.DoesNotThrow(() => MessageFormatter.TryHandleAdvanced(slow, result));
 
             Assert.That(result.Text, Is.EqualTo(content));
             Assert.That(result.Links, Is.Empty);

@@ -238,7 +238,7 @@ namespace osu.Game.Overlays
                     return true;
 
                 case PlatformAction.DocumentClose:
-                    if (currentChannel.Value?.Type != ChannelType.Team)
+                    if (currentChannel.Value?.Type is not (ChannelType.Team or ChannelType.Spectator))
                         channelManager.LeaveChannel(currentChannel.Value);
                     return true;
 

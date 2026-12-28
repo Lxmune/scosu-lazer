@@ -88,7 +88,7 @@ namespace osu.Game.Beatmaps
             StarRatingUpdated?.Invoke();
         }
 
-        // Nothing to recommend without pp (this used to say 0.00 stars).
+        // Nothing to recommend without pp.
         public double? GetRecommendedStarRatingFor(RulesetInfo ruleset) => getRecommendation(ruleset.ShortName) is double starRating and > 0 ? starRating : null;
 
         /// <summary>

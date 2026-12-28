@@ -487,6 +487,26 @@ namespace osu.Game.Tests.Visual.Online
             waitForChannel1Visible();
         }
 
+        /// <summary>
+        /// scosu: these are left when the watching ends, or the team is.
+        /// </summary>
+        [TestCase(ChannelType.Team)]
+        [TestCase(ChannelType.Spectator)]
+        public void TestKeyboardDoesNotCloseManagedChannel(ChannelType type)
+        {
+            var channel = new Channel { Name = "#managed", Type = type, Id = 133338 };
+
+            joinChannel(channel);
+            AddStep("Show overlay with channel", () =>
+            {
+                channelManager.CurrentChannel.Value = channel;
+                chatOverlay.Show();
+            });
+            AddUntilStep("Channel is visible", () => channelIsVisible && currentDrawableChannel?.Channel == channel);
+            AddStep("Press document close keys", () => InputManager.Keys(PlatformAction.DocumentClose));
+            AddAssert("Still joined", () => channelManager.JoinedChannels.Contains(channel));
+        }
+
         [Test]
         public void TestPublicChannelsSortedByName()
         {
