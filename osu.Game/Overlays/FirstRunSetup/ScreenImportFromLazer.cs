@@ -68,7 +68,7 @@ namespace osu.Game.Overlays.FirstRunSetup
             });
 
             foreach (var checkbox in checkboxes)
-                checkbox.Current.Value = content.HasFlag(checkbox.ImportContent);
+                checkbox.Current.Value = checkbox.Current.Default = content.HasFlag(checkbox.ImportContent);
 
             Content.Add(deletedCheckbox = new SettingsCheckbox { Alpha = 0 });
             Content.Add(information = createText(default));
@@ -128,7 +128,10 @@ namespace osu.Game.Overlays.FirstRunSetup
                 checkbox.SetCount(null);
 
             if (library == null)
+            {
+                information.Text = ScosuImportStrings.NoLibrary;
                 return;
+            }
 
             if (importManager.IsBusy)
             {

@@ -18,6 +18,11 @@ namespace osu.Game.Localisation
         public static LocalisableString Header => new TranslatableString(getKey(@"header"), @"Import from osu!lazer");
 
         /// <summary>
+        /// "Maps, scores, skins and collections"
+        /// </summary>
+        public static LocalisableString HeaderDescription => new TranslatableString(getKey(@"header_description"), @"Maps, scores, skins and collections");
+
+        /// <summary>
         /// "Bring your maps, scores, skins and collections over from osu!lazer. Nothing is downloaded again, and osu!lazer keeps everything as it is.
         ///
         /// You can come back here at any time: only what is new or updated gets imported."

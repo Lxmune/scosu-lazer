@@ -298,6 +298,18 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("delete the other library", () => other.Dispose());
         }
 
+        [Test]
+        public void TestNoLibrary()
+        {
+            AddStep("remove library", () => File.Delete(osu.DatabasePath));
+            startGame();
+            AddStep("open screen", () => overlay.Show());
+            AddUntilStep("says so", () => screen?.IsLoaded == true && !importButton.Enabled.Value
+                                                                   && screen.ChildrenOfType<osu.Framework.Graphics.Sprites.SpriteText>().Any(t => t.Text.ToString().Contains("found")));
+            AddStep("import nothing", () => importButton.TriggerClick());
+            AddAssert("nothing happens", () => importManager.IsBusy, () => Is.False);
+        }
+
         private string? beatmapsLabel => screen.ChildrenOfType<SettingsCheckbox>().FirstOrDefault()?.LabelText.ToString();
 
         private void chooseFolder(string path) => ((ICanAcceptFiles)screen.ChildrenOfType<LabelledTextBox>().Single()).Import(path);

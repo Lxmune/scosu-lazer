@@ -23,7 +23,7 @@ namespace osu.Game.Overlays
             AddStep<ScreenImportFromLazer>();
 
             Header.Title = ScosuImportStrings.Header;
-            Header.Description = ScosuImportStrings.SettingsHeader;
+            Header.Description = ScosuImportStrings.HeaderDescription;
         }
 
         protected override void PopOut()
