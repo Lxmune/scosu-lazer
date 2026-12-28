@@ -1488,6 +1488,9 @@ namespace osu.Game
             if (IsDeployedBuild && !string.IsNullOrEmpty(lastVersion) && version != lastVersion)
                 Notifications.Post(new UpdateCompleteNotification(version));
 
+            if (Dependencies.Get<RealmAccess>().LibraryState == RealmLibraryState.Separate)
+                Notifications.Post(new SimpleNotification { Text = ScosuNotificationStrings.SeparateLibrary, Icon = FontAwesome.Solid.Database });
+
             // finally, update the version stored to the configuration.
             // this MUST happen after `applyConfigMigrations()` call, as it relies on comparing the previous version.
             // debug / local compilations will reset to a non-release string.

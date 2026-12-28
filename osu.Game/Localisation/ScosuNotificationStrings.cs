@@ -6,7 +6,7 @@ using osu.Framework.Localisation;
 namespace osu.Game.Localisation
 {
     /// <summary>
-    /// Strings of the notifications scosu's server sends that osu!lazer doesn't know (see <c>ScosuServerNotifier</c>).
+    /// Strings of the notifications osu!lazer doesn't have: from scosu's server (see <c>ScosuServerNotifier</c>), and about the shared library.
     /// </summary>
     public static class ScosuNotificationStrings
     {
@@ -36,6 +36,12 @@ namespace osu.Game.Localisation
         /// "Your restriction appeal was denied: {0}"
         /// </summary>
         public static LocalisableString AppealDenied(string reply) => new TranslatableString(getKey(@"appeal_denied"), @"Your restriction appeal was denied: {0}", reply);
+
+        /// <summary>
+        /// "osu!lazer updated your library to a version scosu can't use yet. Your maps, scores and skins are safe, and still work in osu!lazer. Until scosu is updated, it uses a separate library: what you add to it won't be in osu!lazer."
+        /// </summary>
+        public static LocalisableString SeparateLibrary => new TranslatableString(getKey(@"separate_library"),
+            @"osu!lazer updated your library to a version scosu can't use yet. Your maps, scores and skins are safe, and still work in osu!lazer. Until scosu is updated, it uses a separate library: what you add to it won't be in osu!lazer.");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

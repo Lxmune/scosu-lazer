@@ -195,21 +195,6 @@ namespace osu.Game.Tests.Database
             });
         }
 
-        [Test]
-        public void TestUnknownNewerDatabaseIsLeftInPlace()
-        {
-            RunTestWithRealm((unused, storage) =>
-            {
-                var config = new RealmConfiguration(storage.GetFullPath(filename)) { SchemaVersion = 54 };
-                using (var realm = Realm.GetInstance(config))
-                    populate(realm);
-
-                Assert.Throws<RealmException>(() => new RealmAccess(storage, filename));
-                using var original = Realm.GetInstance(config);
-                Assert.That(original.All<BeatmapCollection>().Single().Name, Is.EqualTo("Original"));
-            });
-        }
-
         private static void copyOfficialLibrary52(Storage storage, string target)
         {
             using var library = TestResources.OpenResource("official-library-52.realm");

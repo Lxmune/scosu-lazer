@@ -111,6 +111,14 @@ namespace osu.Game.Database
         /// <param name="beforeBatch">Invoked before each batch, outside of any realm operation. Can be used to pause the cleanup.</param>
         public void Cleanup(Action? beforeBatch = null)
         {
+            // The files are shared with osu!lazer. A newer version of it may use some in ways which can't be seen from here,
+            // and a separate library doesn't know what the shared one uses.
+            if (realm.LibraryState != RealmLibraryState.Current)
+            {
+                Logger.Log($@"Skipping realm file store cleanup ({realm.LibraryState} library)");
+                return;
+            }
+
             Logger.Log(@"Beginning realm file store cleanup");
 
             var unusedHashes = findUnusedFiles(beforeBatch);

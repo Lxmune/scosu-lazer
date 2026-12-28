@@ -5,10 +5,12 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -39,6 +41,7 @@ using osu.Game.Utils;
 using osuTK.Input;
 using Realms;
 using Realms.Exceptions;
+using Realms.Schema;
 
 namespace osu.Game.Database
 {
@@ -52,7 +55,17 @@ namespace osu.Game.Database
         /// <summary>
         /// The filename of this realm.
         /// </summary>
-        public readonly string Filename;
+        public string Filename { get; private set; }
+
+        /// <summary>
+        /// How the library shared with osu!lazer is being used.
+        /// </summary>
+        public RealmLibraryState LibraryState { get; private set; }
+
+        /// <summary>
+        /// The version and layout to open the library with when it is <see cref="RealmLibraryState.Newer"/>.
+        /// </summary>
+        private (ulong version, RealmSchema schema)? newerLibrary;
 
         private readonly SynchronizationContext? updateThreadSyncContext;
 
@@ -218,19 +231,23 @@ namespace osu.Game.Database
 
             updateThreadSyncContext = updateThread?.SynchronizationContext ?? SynchronizationContext.Current;
 
-            Filename = filename;
-
-            if (!Filename.EndsWith(realm_extension, StringComparison.Ordinal))
-                Filename += realm_extension;
+            if (!filename.EndsWith(realm_extension, StringComparison.Ordinal))
+                filename += realm_extension;
 
 #if DEBUG
             if (!DebugUtils.IsNUnitRunning)
-                applyFilenameSchemaSuffix(ref Filename);
+                applyFilenameSchemaSuffix(ref filename);
 #endif
+
+            Filename = filename;
 
             // `prepareFirstRealmAccess()` triggers the first `getRealmInstance` call, which will implicitly run realm migrations and bring the schema up-to-date.
             using (var realm = prepareFirstRealmAccess())
-                cleanupPendingDeletions(realm);
+            {
+                // What has to go along with a deleted item may have changed. osu!lazer does this on its next start.
+                if (LibraryState != RealmLibraryState.Newer)
+                    cleanupPendingDeletions(realm);
+            }
         }
 
         /// <summary>
@@ -287,6 +304,13 @@ namespace osu.Game.Database
             if (storage.Exists(Filename))
             {
                 using var realm = openCompatibleRealm(getRealmInstance, Filename);
+
+                if (LibraryState != RealmLibraryState.Current)
+                {
+                    Logger.Log(@"Recovery skipped because the active database is from a newer version.", LoggingTarget.Database);
+                    return;
+                }
+
                 if (realm.All<ScoreInfo>().Any() || realm.All<BeatmapCollection>().Any()
                     || realm.All<BeatmapSetInfo>().Any(set => !set.Protected) || realm.All<SkinInfo>().Any(skin => !skin.Protected))
                 {
@@ -351,12 +375,127 @@ namespace osu.Game.Database
             {
                 return openRealmWithRetry(openRealm);
             }
+            catch (RealmException e) when (filename == Filename && LibraryState == RealmLibraryState.Current && isFromNewerVersion(e, out ulong? version))
+            {
+                return openNewerLibrary(version);
+            }
             catch (RealmInvalidDatabaseException e) when (filename == Filename)
             {
                 createBackup($"{Path.GetFileNameWithoutExtension(Filename)}_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}_corrupt{realm_extension}");
                 Logger.Error(e, "Realm reported an invalid database. A backup has been made before starting with a fresh database.");
                 storage.Delete(Filename);
                 return openRealmWithRetry(openRealm);
+            }
+        }
+
+        /// <summary>
+        /// Whether opening a library failed because a later version of osu!lazer has updated it.
+        /// </summary>
+        /// <param name="error">The error reported by realm.</param>
+        /// <param name="version">The version of the library. <c>null</c> if the file itself is in a format which this version of realm can't read.</param>
+        private static bool isFromNewerVersion(RealmException error, out ulong? version)
+        {
+            version = null;
+
+            // Realm has no other way of telling these apart, nor of getting the version.
+            var match = Regex.Match(error.Message, @"^Provided schema version \d+ is less than last set version (\d+)");
+
+            if (match.Success)
+            {
+                version = ulong.Parse(match.Groups[1].Value);
+                return true;
+            }
+
+            return error.Message.StartsWith(@"Database has an unsupported version", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Open the library which osu!lazer updated to a version scosu doesn't know, or a separate one if scosu can't use it.
+        /// </summary>
+        /// <remarks>
+        /// The library stays at its version, with everything in it: otherwise osu!lazer sets it aside or loses data.
+        /// </remarks>
+        private Realm openNewerLibrary(ulong? version)
+        {
+            Logger.Log($@"{Filename} is from a newer version of osu!lazer ({version?.ToString() ?? "unknown file format"}, this version of scosu knows {schema_version}).", LoggingTarget.Database);
+
+            if (version != null && tryUseNewerLibrary(version.Value, out var realm))
+                return realm;
+
+            newerLibrary = null;
+            LibraryState = RealmLibraryState.Separate;
+            Filename = $@"{Path.GetFileNameWithoutExtension(Filename)}_scosu{realm_extension}";
+
+            Logger.Log($@"Using a separate library ({Filename}) until scosu is updated.", LoggingTarget.Database);
+            return openCompatibleRealm(getRealmInstance, Filename);
+        }
+
+        private bool tryUseNewerLibrary(ulong version, [NotNullWhen(true)] out Realm? realm)
+        {
+            realm = null;
+
+            try
+            {
+                var schema = readNewerLayout(out var problems);
+
+                if (problems.Count > 0)
+                {
+                    Logger.Log($@"The library can't be used by this version of scosu: {string.Join(@", ", problems)}.", LoggingTarget.Database);
+                    return false;
+                }
+
+                if (!tryBackupNewerLibrary(version))
+                    return false;
+
+                newerLibrary = (version, schema);
+                LibraryState = RealmLibraryState.Newer;
+
+                realm = openRealmWithRetry(getRealmInstance);
+                Logger.Log(@"The library only has additions, so it can be used as it is.", LoggingTarget.Database);
+                return true;
+            }
+            // Without access to the library, starting with a separate one would only hide the actual issue.
+            catch (RealmException e) when (!isStorageAccessFailure(e))
+            {
+                Logger.Log($@"The library can't be used by this version of scosu: {e}", LoggingTarget.Database);
+                return false;
+            }
+        }
+
+        private RealmSchema readNewerLayout(out IReadOnlyList<string> problems)
+        {
+            var configuration = getConfiguration();
+            configuration.IsDynamic = true;
+
+            using var realm = openRealmWithRetry(() => Realm.GetInstance(configuration));
+            return RealmLibraryLayout.Merge(getConfiguration().Schema, realm.Schema, out problems);
+        }
+
+        /// <summary>
+        /// Keep the library as osu!lazer left it, before scosu first writes to a version it doesn't know.
+        /// </summary>
+        private bool tryBackupNewerLibrary(ulong version)
+        {
+            string backupFilename = $@"{Path.GetFileNameWithoutExtension(Filename)}_v{version}_before_scosu{realm_extension}";
+
+            if (storage.Exists(backupFilename))
+                return true;
+
+            // Under another name until it's complete.
+            string temporaryFilename = $@"{backupFilename}.tmp";
+
+            try
+            {
+                storage.Delete(temporaryFilename);
+                createBackup(temporaryFilename);
+                storage.Move(temporaryFilename, backupFilename);
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Logger.Log($@"Could not back up the library, so it won't be used: {e.Message}", LoggingTarget.Database);
+                storage.Delete(temporaryFilename);
+                return false;
             }
         }
 
@@ -819,12 +958,20 @@ namespace osu.Game.Database
             if (!Directory.Exists(tempPathLocation))
                 Directory.CreateDirectory(tempPathLocation);
 
-            return new RealmConfiguration(storage.GetFullPath(filename ?? Filename, true))
+            var configuration = new RealmConfiguration(storage.GetFullPath(filename ?? Filename, true))
             {
                 SchemaVersion = schema_version,
                 MigrationCallback = onMigration,
                 FallbackPipePath = tempPathLocation,
             };
+
+            if (newerLibrary != null && (filename ?? Filename) == Filename)
+            {
+                configuration.SchemaVersion = newerLibrary.Value.version;
+                configuration.Schema = newerLibrary.Value.schema;
+            }
+
+            return configuration;
         }
 
         private void onMigration(Migration migration, ulong lastSchemaVersion)
