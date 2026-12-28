@@ -127,9 +127,14 @@ You can come back here at any time: only what is new or updated gets imported.")
         public static LocalisableString StartupNothing => new TranslatableString(getKey(@"startup_nothing"), @"Do nothing");
 
         /// <summary>
-        /// "scosu uses the same library as osu!lazer. A change made by one game, or an update of it, can affect the other."
+        /// "scosu shares its library with osu!lazer. This is experimental and can cause issues or data loss, mostly when only one of the games is up to date. Keep osu!lazer updated, or stop sharing."
         /// </summary>
-        public static LocalisableString SharedNote => new TranslatableString(getKey(@"shared_note"), @"scosu uses the same library as osu!lazer. A change made by one game, or an update of it, can affect the other.");
+        public static LocalisableString SharedNote => new TranslatableString(getKey(@"shared_note"), @"scosu shares its library with osu!lazer. This is experimental and can cause issues or data loss, mostly when only one of the games is up to date. Keep osu!lazer updated, or stop sharing.");
+
+        /// <summary>
+        /// "scosu shares its library with osu!lazer. This is experimental and can cause issues or data loss, mostly when only one of the games is up to date. Update osu!lazer before you open it again. Click here to see how to stop sharing."
+        /// </summary>
+        public static LocalisableString SharedNotice => new TranslatableString(getKey(@"shared_notice"), @"scosu shares its library with osu!lazer. This is experimental and can cause issues or data loss, mostly when only one of the games is up to date. Update osu!lazer before you open it again. Click here to see how to stop sharing.");
 
         /// <summary>
         /// "Stop sharing with osu!lazer..."
@@ -166,9 +171,13 @@ Afterwards, new maps from osu!lazer can be imported from the settings.");
         public static LocalisableString MoveSharedHeader => new TranslatableString(getKey(@"move_shared_header"), @"This is also osu!lazer's library. Give scosu its own instead?");
 
         /// <summary>
-        /// "If this is osu!lazer's folder, both games will use the same library, and an update of one can affect the other. Importing from osu!lazer in the settings is safer, and keeps them apart."
+        /// "If this is osu!lazer's folder, both games will share one library. This is experimental and can cause issues or data loss: when only one of them is up to date, the other can start with an empty library, and scores set in it can be lost.
+        ///
+        /// Importing from osu!lazer in the settings is safer, and keeps them apart."
         /// </summary>
-        public static LocalisableString ShareWarning => new TranslatableString(getKey(@"share_warning"), @"If this is osu!lazer's folder, both games will use the same library, and an update of one can affect the other. Importing from osu!lazer in the settings is safer, and keeps them apart.");
+        public static LocalisableString ShareWarning => new TranslatableString(getKey(@"share_warning"), @"If this is osu!lazer's folder, both games will share one library. This is experimental and can cause issues or data loss: when only one of them is up to date, the other can start with an empty library, and scores set in it can be lost.
+
+Importing from osu!lazer in the settings is safer, and keeps them apart.");
 
         /// <summary>
         /// "Imported {0} from osu!lazer."

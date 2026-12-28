@@ -66,6 +66,7 @@ using osu.Game.Overlays.Music;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Overlays.OSD;
 using osu.Game.Overlays.ScosuEvent;
+using osu.Game.Overlays.Settings.Sections.General;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Overlays.Toolbar;
 using osu.Game.Overlays.Volume;
@@ -1358,6 +1359,7 @@ namespace osu.Game
             loadComponentSingleFile(FirstRunOverlay = new FirstRunSetupOverlay(), footerOverlayContent.Add, true);
             var lazerImportOverlay = loadComponentSingleFile(new LazerImportOverlay(), footerOverlayContent.Add, true);
             lazerImportManager.PresentImport = lazerImportOverlay.Show;
+            lazerImportManager.PresentSharing = () => Settings.ShowAtControl<LazerLibrarySettings>();
             loadComponentSingleFile(new ManageCollectionsDialog(), overlayContent.Add, true);
             loadComponentSingleFile(beatmapListing = new BeatmapListingOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(dashboard = new DashboardOverlay(), overlayContent.Add, true);

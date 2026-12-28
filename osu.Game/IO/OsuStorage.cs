@@ -96,6 +96,19 @@ namespace osu.Game.IO
         }
 
         /// <summary>
+        /// Whether to tell the player about the risks of sharing osu!lazer's library. Only true the first time.
+        /// </summary>
+        public bool TakeSharedNotice()
+        {
+            if (storageConfig.Get<bool>(StorageConfig.SharedNoticeShown))
+                return false;
+
+            storageConfig.SetValue(StorageConfig.SharedNoticeShown, true);
+            storageConfig.Save();
+            return true;
+        }
+
+        /// <summary>
         /// Attempts to change to the user's custom storage path.
         /// </summary>
         /// <param name="error">The error that occurred.</param>

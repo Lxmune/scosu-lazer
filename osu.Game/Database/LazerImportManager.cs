@@ -36,6 +36,11 @@ namespace osu.Game.Database
         /// </summary>
         public Action? PresentImport { get; set; }
 
+        /// <summary>
+        /// Shows the settings about sharing osu!lazer's library.
+        /// </summary>
+        public Action? PresentSharing { get; set; }
+
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
 
@@ -75,7 +80,11 @@ namespace osu.Game.Database
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            checkForNewMaps();
+
+            if (IsShared)
+                warnAboutSharing();
+            else
+                checkForNewMaps();
         }
 
         /// <summary>
@@ -191,6 +200,23 @@ namespace osu.Game.Database
             return task;
         }
 
+        private void warnAboutSharing()
+        {
+            if (notifications == null || (storage as OsuStorage)?.TakeSharedNotice() != true)
+                return;
+
+            notifications.Post(new SimpleNotification
+            {
+                Text = ScosuImportStrings.SharedNotice,
+                Icon = FontAwesome.Solid.ExclamationTriangle,
+                Activated = () =>
+                {
+                    PresentSharing?.Invoke();
+                    return true;
+                },
+            });
+        }
+
         /// <summary>
         /// Look for new maps in osu!lazer, then do what the player has chosen to.
         /// </summary>
@@ -199,7 +225,7 @@ namespace osu.Game.Database
             var mode = config.Get<LazerImportMode>(OsuSetting.LazerImportMode);
 
             // The first-run setup has its own step for this.
-            if (mode == LazerImportMode.Nothing || config.Get<bool>(OsuSetting.ShowScosuFirstRunSetup) || IsShared || FindLibrary() is not LazerLibrary library)
+            if (mode == LazerImportMode.Nothing || config.Get<bool>(OsuSetting.ShowScosuFirstRunSetup) || FindLibrary() is not LazerLibrary library)
                 return;
 
             GetChanges(library).ContinueWith(t =>

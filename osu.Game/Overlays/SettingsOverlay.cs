@@ -50,17 +50,17 @@ namespace osu.Game.Overlays
 
         public void ShowAtControl<T>() where T : Drawable
         {
-            // if search isn't cleared then the target control won't be visible if it doesn't match the query
-            SearchTextBox.Current.SetDefault();
-
             Show();
 
-            // wait for load of sections
-            if (!SectionsContainer.Any())
+            // wait for load of the overlay (it may still be loading just after startup) and its sections
+            if (!IsLoaded || !SectionsContainer.Any())
             {
                 Scheduler.Add(ShowAtControl<T>);
                 return;
             }
+
+            // if search isn't cleared then the target control won't be visible if it doesn't match the query
+            SearchTextBox.Current.SetDefault();
 
             SectionsContainer.ScrollTo(SectionsContainer.ChildrenOfType<T>().Single());
         }

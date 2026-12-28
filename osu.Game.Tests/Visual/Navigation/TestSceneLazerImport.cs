@@ -51,6 +51,7 @@ namespace osu.Game.Tests.Visual.Navigation
         private TestLazerLibrary osu = null!;
         private string settings = string.Empty;
         private bool shared;
+        private bool sharedNoticeShown;
 
         public override void SetUpSteps()
         {
@@ -59,6 +60,7 @@ namespace osu.Game.Tests.Visual.Navigation
                 osu = new TestLazerLibrary();
                 settings = string.Empty;
                 shared = false;
+                sharedNoticeShown = false;
 
                 var set = osu.AddSet(1, "first");
                 osu.AddSet(2, "second");
@@ -86,7 +88,7 @@ namespace osu.Game.Tests.Visual.Navigation
             if (!shared)
                 return base.CreateTestGame();
 
-            File.WriteAllText(LocalStorage.GetFullPath(@"storage.ini"), $"FullPath = {osu.Library.Path}\n");
+            File.WriteAllText(LocalStorage.GetFullPath(@"storage.ini"), $"FullPath = {osu.Library.Path}\nSharedNoticeShown = {sharedNoticeShown}\n");
             return new RestartingGame(new OsuStorage(host, LocalStorage), API);
         }
 
@@ -105,6 +107,8 @@ namespace osu.Game.Tests.Visual.Navigation
         private ProgressRoundedButton importButton => screen.ChildrenOfType<ProgressRoundedButton>().Single();
 
         private SimpleNotification? question => Game.Notifications.AllNotifications.OfType<SimpleNotification>().SingleOrDefault(n => n.Text.ToString().StartsWith("osu!lazer has", StringComparison.Ordinal));
+
+        private SimpleNotification? sharedNotice => Game.Notifications.AllNotifications.OfType<SimpleNotification>().SingleOrDefault(n => n.Text.ToString() == ScosuImportStrings.SharedNotice.ToString());
 
         // Without the one of the intro.
         private int countSets() => Game.Realm.Run(r => r.All<BeatmapSetInfo>().Count(s => !s.Protected && !s.DeletePending));
@@ -374,6 +378,13 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("has maps", countSets, () => Is.EqualTo(2));
             AddAssert("not asked", () => question, () => Is.Null);
 
+            AddUntilStep("warned about sharing", () => sharedNotice, () => Is.Not.Null);
+            AddAssert("only once", () => File.ReadAllText(LocalStorage.GetFullPath(@"storage.ini")), () => Does.Contain("SharedNoticeShown = True"));
+            AddStep("click warning", () => sharedNotice!.TriggerClick());
+            AddUntilStep("settings shown", () => Game.Settings.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddUntilStep("with a warning", () => Game.Settings.ChildrenOfType<LazerLibrarySettings>().SingleOrDefault()?.ChildrenOfType<SettingsNote>().Single().Current.Value?.Type, () => Is.EqualTo(SettingsNote.Type.Warning));
+            AddStep("close settings", () => Game.Settings.Hide());
+
             AddStep("choose folder to move to", () => Game.PerformFromScreen(menu => menu.Push(new SelectScreen())));
             AddUntilStep("loaded", () => Game.ScreenStack.CurrentScreen is SelectScreen s && s.IsLoaded);
             AddStep("select", () => ((SelectScreen)Game.ScreenStack.CurrentScreen).Select(LocalStorage.GetFullPath(@"elsewhere", true)));
@@ -398,10 +409,25 @@ namespace osu.Game.Tests.Visual.Navigation
                                                  .All(hash => LocalStorage.Exists(Path.Combine(@"files", new RealmFile { Hash = hash }.GetStoragePath()))));
             AddWaitStep("wait", 20);
             AddAssert("nothing new", () => question, () => Is.Null);
+            AddAssert("no warning", () => sharedNotice, () => Is.Null);
 
             AddStep("delete all maps", () => Game.BeatmapManager.Delete((System.Linq.Expressions.Expression<Func<BeatmapSetInfo, bool>>?)null, true));
             AddUntilStep("deleted", countSets, () => Is.EqualTo(0));
             AddAssert("osu!lazer has its maps", () => osu.Run(r => r.All<BeatmapSetInfo>().Count(s => !s.DeletePending)), () => Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TestSharedLibraryWarnsOnce()
+        {
+            AddStep("share library", () =>
+            {
+                shared = true;
+                sharedNoticeShown = true;
+            });
+            startGame();
+            AddAssert("shared", () => importManager.IsShared);
+            AddWaitStep("wait", 20);
+            AddAssert("not warned again", () => sharedNotice, () => Is.Null);
         }
 
         private partial class RestartingGame : TestOsuGame
