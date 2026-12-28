@@ -96,6 +96,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep("select first beatmap", () => Carousel.CurrentGroupedBeatmap = new GroupedBeatmap(null, BeatmapSets.First().Beatmaps.First()));
 
             WaitForScrolling();
+            waitForPanels();
 
             AddStep("save selected screen position", () => positionBefore = Carousel.ChildrenOfType<PanelBeatmap>().FirstOrDefault(p => p.Selected.Value)!.ScreenSpaceDrawQuad);
 
@@ -122,6 +123,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 InputManager.ScrollVerticalBy(-1);
             });
             WaitForScrolling();
+            waitForPanels();
 
             AddStep("save selected screen position", () => positionBefore = Carousel.ChildrenOfType<PanelBeatmap>().FirstOrDefault(p => p.Selected.Value)!.ScreenSpaceDrawQuad);
 
@@ -130,5 +132,11 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddUntilStep("select screen position returned to selection", () => Carousel.ChildrenOfType<PanelBeatmap>().Single(p => p.Selected.Value).ScreenSpaceDrawQuad,
                 () => Is.EqualTo(positionBefore));
         }
+
+        /// <summary>
+        /// Panels move to their place on their own, which can take longer than the scrolling.
+        /// </summary>
+        private void waitForPanels() => AddUntilStep("panels in place", () => Carousel.ChildrenOfType<PanelBeatmap>().Where(p => p.Item != null)
+                                                                                   .All(p => Precision.AlmostEquals(p.DrawYPosition, p.Item!.CarouselYPosition, 1e-6)));
     }
 }
