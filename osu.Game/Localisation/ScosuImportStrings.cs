@@ -183,11 +183,20 @@ Afterwards, new maps from osu!lazer can be imported from the settings.");
         /// <summary>
         /// "Sharing one library could make either game lose data after an update of the other, so scosu has its own.
         ///
-        /// The import copies your maps, scores, skins and collections. On the same drive, this takes almost no extra space. osu!lazer's library isn't changed."
+        /// The import copies your maps, scores, skins and collections. On the same drive, this takes almost no extra space. osu!lazer's library isn't changed.
+        ///
+        /// Sharing anyway is experimental: you have to log in again after each switch between the games, and maps deleted in osu!lazer stop working in scosu."
         /// </summary>
         public static LocalisableString ImportInsteadDescription => new TranslatableString(getKey(@"import_instead_description"), @"Sharing one library could make either game lose data after an update of the other, so scosu has its own.
 
-The import copies your maps, scores, skins and collections. On the same drive, this takes almost no extra space. osu!lazer's library isn't changed.");
+The import copies your maps, scores, skins and collections. On the same drive, this takes almost no extra space. osu!lazer's library isn't changed.
+
+Sharing anyway is experimental: you have to log in again after each switch between the games, and maps deleted in osu!lazer stop working in scosu.");
+
+        /// <summary>
+        /// "Share anyway (experimental)"
+        /// </summary>
+        public static LocalisableString ShareAnyway => new TranslatableString(getKey(@"share_anyway"), @"Share anyway (experimental)");
 
         /// <summary>
         /// "Imported {0} from osu!lazer."

@@ -2,7 +2,7 @@
 
 ## Keep the shared osu!lazer library compatible
 
-Some players still switch between scosu and official osu!lazer using the same `client.realm` and `files` directory, though sharing can't be started anymore: choosing osu!lazer's folder offers the import instead. Each client must be able to open the library after the other writes to it. The supported baseline is official osu!lazer 2026.1215.0 and later, schema 53, Realm 20.1.0.
+Some players still switch between scosu and official osu!lazer using the same `client.realm` and `files` directory, though choosing osu!lazer's folder offers the import first: sharing needs holding "Share anyway". Each client must be able to open the library after the other writes to it. The supported baseline is official osu!lazer 2026.1215.0 and later, schema 53, Realm 20.1.0.
 
 - Check upstream merges and dependency updates for schema changes. An upstream change can reach this fork before it ships in the supported official client. Schema 53 added `BeatmapSet.OnlineOffset`: scosu had it before osu!lazer 2026.1117.0 did, which then set the library aside.
 - **⚠️ Alert the maintainer of every change to the official database.** For each upstream sync and each client release, compare `schema_version` and the persisted models in the latest `-lazer` and `-tachyon` tags of ppy/osu with ours. On any difference, say so first and clearly (`⚠️⚠️ OSU! DATABASE CHANGE: 53 → 54 ⚠️⚠️`): what changed, since which official release, what happens to players who share their library, and what scosu has to do.

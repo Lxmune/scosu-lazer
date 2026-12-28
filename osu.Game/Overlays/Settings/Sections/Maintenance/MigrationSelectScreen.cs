@@ -27,6 +27,9 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         [Resolved]
         private OsuGameBase game { get; set; }
 
+        [Resolved]
+        private GameHost host { get; set; }
+
         [Resolved(canBeNull: true)]
         private IDialogOverlay dialogOverlay { get; set; }
 
@@ -111,7 +114,7 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         }
 
         /// <summary>
-        /// Both games using one library can lose data, so there's no way to start with that.
+        /// Both games using one library can lose data, so the import comes first, and sharing needs holding a red button.
         /// </summary>
         private void offerImport(string folder)
         {
@@ -121,14 +124,18 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                 return;
             }
 
-            dialogOverlay.Push(new ConfirmDialog(ScosuImportStrings.ImportInsteadHeader, () =>
+            dialogOverlay.Push(new ImportInsteadDialog(() =>
             {
                 this.Exit();
                 lazerImportManager.PresentImportFrom(folder);
-            })
+            }, () =>
             {
-                BodyText = ScosuImportStrings.ImportInsteadDescription,
-            });
+                (storage as OsuStorage)?.ChangeDataPath(folder);
+                game.RestartAppWhenExited();
+
+                // Not while the dialog is being updated.
+                host.UpdateThread.Scheduler.Add(() => game.Exit());
+            }));
         }
 
         private void migrate(DirectoryInfo target)

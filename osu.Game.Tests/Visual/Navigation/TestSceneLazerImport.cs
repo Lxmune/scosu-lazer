@@ -54,6 +54,11 @@ namespace osu.Game.Tests.Visual.Navigation
         private bool shared;
         private bool sharedNoticeShown;
 
+        /// <summary>
+        /// Whether the game can change its folder and restart, as it can't with the usual test storage.
+        /// </summary>
+        private bool restartable;
+
         public override void SetUpSteps()
         {
             AddStep("make osu!lazer library", () =>
@@ -62,6 +67,7 @@ namespace osu.Game.Tests.Visual.Navigation
                 settings = string.Empty;
                 shared = false;
                 sharedNoticeShown = false;
+                restartable = false;
 
                 var set = osu.AddSet(1, "first");
                 osu.AddSet(2, "second");
@@ -86,10 +92,11 @@ namespace osu.Game.Tests.Visual.Navigation
             foreach (string filename in new[] { @"game.ini", @"game.dev.ini" })
                 File.WriteAllText(Path.Combine(folder, filename), $"{nameof(OsuSetting.LazerImportPath)} = {osuFolder}\n{settings}");
 
-            if (!shared)
+            if (!shared && !restartable)
                 return base.CreateTestGame();
 
-            File.WriteAllText(LocalStorage.GetFullPath(@"storage.ini"), $"FullPath = {osu.Library.Path}\n");
+            if (shared)
+                File.WriteAllText(LocalStorage.GetFullPath(@"storage.ini"), $"FullPath = {osu.Library.Path}\n");
             if (sharedNoticeShown)
                 File.WriteAllText(LocalStorage.GetFullPath(@"shared-notice-shown"), string.Empty);
 
@@ -485,6 +492,33 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("back in menu", () => Game.ScreenStack.CurrentScreen is not SelectScreen);
             AddAssert("folder not changed", () => LocalStorage.Exists(@"storage.ini") ? File.ReadAllText(LocalStorage.GetFullPath(@"storage.ini")) : string.Empty, () => Does.Not.Contain(osu.Library.Path));
             AddUntilStep("can import", () => importButton.Enabled.Value);
+        }
+
+        [Test]
+        public void TestChoosingFolderOfLazerCanShareAnyway()
+        {
+            AddStep("can restart", () => restartable = true);
+            startGame($"{nameof(OsuSetting.LazerImportMode)} = {nameof(LazerImportMode.Nothing)}");
+            AddStep("not known yet", () => Game.LocalConfig.SetValue(OsuSetting.LazerImportPath, string.Empty));
+            AddStep("settings of osu!lazer", () => File.WriteAllText(Path.Combine(osu.Library.Path, @"game.ini"), "Skin = argon"));
+
+            AddStep("choose folder to move to", () => Game.PerformFromScreen(menu => menu.Push(new SelectScreen())));
+            AddUntilStep("loaded", () => Game.ScreenStack.CurrentScreen is SelectScreen s && s.IsLoaded);
+            AddStep("select osu!lazer's", () => ((SelectScreen)Game.ScreenStack.CurrentScreen).Select(osu.Library.Path));
+            AddUntilStep("offers import", () => dialog?.HeaderText.ToString(), () => Is.EqualTo(ScosuImportStrings.ImportInsteadHeader.ToString()));
+            AddAssert("sharing is the dangerous choice", () => dialog!.Buttons.OfType<PopupDialogDangerousButton>().Single().Text.ToString(),
+                () => Is.EqualTo(ScosuImportStrings.ShareAnyway.ToString()));
+            AddStep("share anyway", () => dialog!.PerformAction<PopupDialogDangerousButton>());
+
+            AddUntilStep("game exits", () => Game.Parent == null);
+            AddAssert("restarts", () => ((RestartingGame)Game).WillRestart);
+            AddAssert("folder changed", () => File.ReadAllText(LocalStorage.GetFullPath(@"storage.ini")), () => Does.Contain(osu.Library.Path));
+
+            AddStep("start again", () => AddGame(Game = new TestOsuGame(new OsuStorage(host, LocalStorage), API)));
+            ConfirmAtMainMenu();
+            AddUntilStep("import available", () => Game.ChildrenOfType<LazerImportManager>().SingleOrDefault()?.IsLoaded == true);
+            AddAssert("shared", () => importManager.IsShared);
+            AddUntilStep("warned", () => sharedNotice, () => Is.Not.Null);
         }
 
         [Test]
