@@ -1,0 +1,317 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Humanizer;
+using osu.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Extensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Localisation;
+using osu.Framework.Logging;
+using osu.Framework.Platform;
+using osu.Game.Configuration;
+using osu.Game.IO;
+using osu.Game.Localisation;
+using osu.Game.Overlays;
+using osu.Game.Overlays.Notifications;
+using osu.Game.Screens;
+using osu.Game.Screens.Menu;
+using osu.Game.Screens.Play;
+
+namespace osu.Game.Database
+{
+    /// <summary>
+    /// Imports from osu!lazer's library, and looks for new maps in it at startup. Also stops sharing it.
+    /// </summary>
+    public partial class LazerImportManager : Component
+    {
+        /// <summary>
+        /// Shows the screen to choose what to import.
+        /// </summary>
+        public Action? PresentImport { get; set; }
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        [Resolved]
+        private Storage storage { get; set; } = null!;
+
+        [Resolved]
+        private GameHost host { get; set; } = null!;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        [Resolved]
+        private INotificationOverlay? notifications { get; set; }
+
+        [Resolved]
+        private ILocalUserPlayInfo? playInfo { get; set; }
+
+        [Resolved]
+        private OsuGameBase? game { get; set; }
+
+        [Resolved]
+        private IPerformFromScreenRunner? performer { get; set; }
+
+        private readonly CancellationTokenSource disposal = new CancellationTokenSource();
+
+        private LazerImporter importer = null!;
+
+        private Task<bool>? currentTask;
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            importer = new LazerImporter(realm, storage);
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+            checkForNewMaps();
+        }
+
+        /// <summary>
+        /// Whether an import or a copy of the library is in progress. Only one can be.
+        /// </summary>
+        public bool IsBusy => currentTask?.IsCompleted == false;
+
+        /// <summary>
+        /// Whether scosu uses osu!lazer's library as its own.
+        /// </summary>
+        public bool IsShared => FindLibrary()?.IsSameAs(storage.GetFullPath(@".")) == true;
+
+        /// <summary>
+        /// Find osu!lazer's library, in the folder chosen by the player or else where osu!lazer keeps it.
+        /// </summary>
+        public LazerLibrary? FindLibrary()
+        {
+            if (!RuntimeInfo.IsDesktop)
+                return null;
+
+            string chosen = config.Get<string>(OsuSetting.LazerImportPath);
+            return (chosen.Length > 0 ? LazerLibrary.FromFolder(chosen) : null) ?? LazerLibrary.Locate(host.UserStoragePaths);
+        }
+
+        /// <summary>
+        /// Get osu!lazer's library from a folder picked by the player. scosu's own doesn't count.
+        /// </summary>
+        public LazerLibrary? FindLibrary(string folder) => LazerLibrary.FromFolder(folder) is LazerLibrary library && !library.IsSameAs(storage.GetFullPath(@".")) ? library : null;
+
+        /// <summary>
+        /// Whether files of a library can be used without copying them.
+        /// </summary>
+        public bool CanLinkFiles(LazerLibrary library)
+        {
+            string test = storage.GetFullPath(@"_hard_link_test", true);
+
+            try
+            {
+                File.Delete(test);
+                return HardLinkHelper.TryCreateHardLink(test, library.DatabasePath);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+            finally
+            {
+                storage.Delete(@"_hard_link_test");
+            }
+        }
+
+        /// <summary>
+        /// Count what an import would bring.
+        /// </summary>
+        /// <exception cref="LazerImportException">The library can't be used.</exception>
+        public Task<LazerImportCounts> GetChanges(LazerLibrary library) => Task.Factory.StartNew(() => importer.GetChanges(library), TaskCreationOptions.LongRunning);
+
+        /// <summary>
+        /// Import what is new in osu!lazer in the background.
+        /// </summary>
+        /// <returns>Whether it finished. Problems are shown to the player.</returns>
+        public Task<bool> Import(LazerLibrary library, LazerImportContent content, bool includeDeleted = false) => run(ScosuImportStrings.Importing, ScosuImportStrings.Failed, (notification, cancellation) =>
+        {
+            var counts = importer.Import(library, content, includeDeleted, p => notification.Progress = p, () => waitForGameplay(notification, cancellation), cancellation.Token);
+
+            // What can't be imported is still new, but there's no use in asking about it.
+            config.SetValue(OsuSetting.LazerImportSeenMaps, counts.Skipped);
+            notification.CompletionText = describe(counts);
+        });
+
+        /// <summary>
+        /// Give scosu its own copy of the library it shares with osu!lazer, then restart.
+        /// </summary>
+        public Task<bool> StopSharing()
+        {
+            if (storage is not OsuStorage osuStorage || !IsShared)
+                return Task.FromResult(false);
+
+            // The settings are copied from their file.
+            config.Save();
+
+            var task = run(ScosuImportStrings.StopSharingProgress, ScosuImportStrings.StopSharingFailed, (notification, cancellation) =>
+            {
+                new SharedLibraryCopy(realm, storage, host.GetStorage(osuStorage.DefaultStoragePath)).Run(p => notification.Progress = p, () => waitForGameplay(notification, cancellation), cancellation.Token);
+                waitForGameplay(notification, cancellation);
+                cancellation.Token.ThrowIfCancellationRequested();
+            });
+
+            task.ContinueWith(t => Schedule(() =>
+            {
+                if (!t.GetResultSafely())
+                    return;
+
+                // By way of the main menu for screens which have something to save. Nothing changes if the player stays there.
+                performer?.PerformFromScreen(_ =>
+                {
+                    osuStorage.ChangeDataPath(string.Empty);
+                    game?.RestartAppWhenExited();
+                    host.UpdateThread.Scheduler.Add(() => game?.Exit());
+                }, new[] { typeof(MainMenu) });
+            }));
+
+            return task;
+        }
+
+        /// <summary>
+        /// Look for new maps in osu!lazer, then do what the player has chosen to.
+        /// </summary>
+        private void checkForNewMaps()
+        {
+            var mode = config.Get<LazerImportMode>(OsuSetting.LazerImportMode);
+
+            // The first-run setup has its own step for this.
+            if (mode == LazerImportMode.Nothing || config.Get<bool>(OsuSetting.ShowScosuFirstRunSetup) || IsShared || FindLibrary() is not LazerLibrary library)
+                return;
+
+            GetChanges(library).ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully)
+                    Schedule(() => handleChanges(library, mode, t.GetResultSafely()));
+                else
+                    Logger.Log($@"Could not look for new maps in osu!lazer: {t.Exception?.InnerException}", LoggingTarget.Database);
+            });
+        }
+
+        private void handleChanges(LazerLibrary library, LazerImportMode mode, LazerImportCounts changes)
+        {
+            var content = config.Get<LazerImportContent>(OsuSetting.LazerImportContent);
+
+            if (mode == LazerImportMode.Automatic)
+            {
+                if (changes.HasAny(content))
+                    Import(library, content);
+                return;
+            }
+
+            int maps = content.HasFlag(LazerImportContent.Beatmaps) ? changes.Beatmaps + changes.UpdatedBeatmaps : 0;
+            int seenMaps = config.Get<int>(OsuSetting.LazerImportSeenMaps);
+            config.SetValue(OsuSetting.LazerImportSeenMaps, maps);
+
+            if (maps <= seenMaps)
+                return;
+
+            bool firstImport = !LazerImportRecord.Exists(storage);
+
+            notifications?.Post(new SimpleNotification
+            {
+                Text = firstImport ? ScosuImportStrings.FirstImport(@"map".ToQuantity(maps, @"N0")) : ScosuImportStrings.NewMaps(@"new map".ToQuantity(maps, @"N0")),
+                Icon = FontAwesome.Solid.FileImport,
+                Activated = () =>
+                {
+                    if (firstImport)
+                        PresentImport?.Invoke();
+                    else
+                        Import(library, content);
+
+                    return true;
+                }
+            });
+        }
+
+        private Task<bool> run(LocalisableString text, LocalisableString failureText, Action<ProgressNotification, CancellationTokenSource> action)
+        {
+            if (IsBusy)
+                return Task.FromResult(false);
+
+            var notification = new ProgressNotification
+            {
+                Text = text,
+                State = ProgressNotificationState.Active,
+            };
+
+            notifications?.Post(notification);
+
+            return currentTask = Task.Factory.StartNew(() =>
+            {
+                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(notification.CancellationToken, disposal.Token);
+
+                try
+                {
+                    action(notification, cancellation);
+                    notification.State = ProgressNotificationState.Completed;
+                    return true;
+                }
+                catch (Exception e)
+                {
+                    notification.State = ProgressNotificationState.Cancelled;
+
+                    // Cancelled by the player, or the game was closed.
+                    if (!cancellation.IsCancellationRequested)
+                    {
+                        Logger.Log($@"{text} {e}", LoggingTarget.Database);
+                        notifications?.Post(new SimpleErrorNotification { Text = e is LazerImportException ? e.Message : failureText });
+                    }
+
+                    return false;
+                }
+            }, TaskCreationOptions.LongRunning);
+        }
+
+        private void waitForGameplay(ProgressNotification notification, CancellationTokenSource cancellation)
+        {
+            while (playInfo?.PlayingState.Value is LocalUserPlayingState.Playing or LocalUserPlayingState.Break && !cancellation.IsCancellationRequested)
+            {
+                // The notification only cancels its token once it's shown again, which may be after the play.
+                if (notification.State == ProgressNotificationState.Cancelled)
+                    cancellation.Cancel();
+                else
+                    Thread.Sleep(500);
+            }
+        }
+
+        private static LocalisableString describe(LazerImportCounts counts)
+        {
+            var items = new List<string>();
+
+            add(@"map", counts.Beatmaps + counts.DeletedBeatmaps);
+            add(@"updated map", counts.UpdatedBeatmaps);
+            add(@"score", counts.Scores);
+            add(@"skin", counts.Skins);
+            add(@"collection", counts.Collections);
+
+            var text = items.Count > 0 ? ScosuImportStrings.Imported(items.Humanize()) : ScosuImportStrings.NothingImported;
+            return counts.Skipped > 0 ? LocalisableString.Interpolate($@"{text} {ScosuImportStrings.Skipped(counts.Skipped)}") : text;
+
+            void add(string name, int count)
+            {
+                if (count > 0)
+                    items.Add(name.ToQuantity(count, @"N0"));
+            }
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            disposal.Cancel();
+            base.Dispose(isDisposing);
+        }
+    }
+}

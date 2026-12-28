@@ -30,7 +30,7 @@ namespace osu.Game.Database
         /// </summary>
         public string Path { get; }
 
-        private string databasePath => System.IO.Path.Combine(Path, database_filename);
+        public string DatabasePath => System.IO.Path.Combine(Path, database_filename);
 
         private LazerLibrary(string path)
         {
@@ -109,7 +109,7 @@ namespace osu.Game.Database
 
                 // Without models, realm takes the version and the layout from the file and leaves both alone.
                 // Opening it as read-only instead isn't safe with osu!lazer running.
-                var realm = Realm.GetInstance(new RealmConfiguration(databasePath) { IsDynamic = true });
+                var realm = Realm.GetInstance(new RealmConfiguration(DatabasePath) { IsDynamic = true });
 
                 try
                 {
@@ -133,7 +133,7 @@ namespace osu.Game.Database
             // Two addresses, the name of the format, the file format for each address, and which of the two is in use.
             byte[] header = new byte[24];
 
-            using (var stream = new FileStream(databasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var stream = new FileStream(DatabasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
                 if (stream.ReadAtLeast(header, header.Length, false) < header.Length || Encoding.ASCII.GetString(header, 16, 4) != @"T-DB")
                     throw new LazerImportException(@"osu!lazer's library is damaged. Start osu!lazer to have it repaired, then try again.");

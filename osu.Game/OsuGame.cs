@@ -197,6 +197,8 @@ namespace osu.Game
         [Cached]
         private readonly LegacyImportManager legacyImportManager = new LegacyImportManager();
 
+        private readonly LazerImportManager lazerImportManager = new LazerImportManager();
+
         [Cached]
         private readonly ScreenshotManager screenshotManager = new ScreenshotManager();
 
@@ -1345,6 +1347,7 @@ namespace osu.Game
             }), rightFloatingOverlayContent.Add, true);
 
             loadComponentSingleFile(legacyImportManager, Add);
+            loadComponentSingleFile(lazerImportManager, Add, true);
 
             loadComponentSingleFile(screenshotManager, Add);
 
@@ -1353,6 +1356,8 @@ namespace osu.Game
 
             // overlay elements
             loadComponentSingleFile(FirstRunOverlay = new FirstRunSetupOverlay(), footerOverlayContent.Add, true);
+            var lazerImportOverlay = loadComponentSingleFile(new LazerImportOverlay(), footerOverlayContent.Add, true);
+            lazerImportManager.PresentImport = lazerImportOverlay.Show;
             loadComponentSingleFile(new ManageCollectionsDialog(), overlayContent.Add, true);
             loadComponentSingleFile(beatmapListing = new BeatmapListingOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(dashboard = new DashboardOverlay(), overlayContent.Add, true);
@@ -1418,7 +1423,7 @@ namespace osu.Game
             Add(new FriendPresenceNotifier());
 
             // side overlays which cancel each other.
-            var singleDisplaySideOverlays = new OverlayContainer[] { Settings, Notifications, FirstRunOverlay, loginOverlay, nowPlayingOverlay };
+            var singleDisplaySideOverlays = new OverlayContainer[] { Settings, Notifications, FirstRunOverlay, lazerImportOverlay, loginOverlay, nowPlayingOverlay };
 
             foreach (var overlay in singleDisplaySideOverlays)
             {
@@ -1449,7 +1454,7 @@ namespace osu.Game
             // scosu: the in-game browser is a window over the game's: it steps aside while anything it would cover is open.
             if (websiteOverlay != null)
             {
-                var coveredOverlays = new OverlayContainer[] { Settings, Notifications, FirstRunOverlay, loginOverlay, nowPlayingOverlay, dialogOverlay, beatmapSetOverlay, skinEditor };
+                var coveredOverlays = new OverlayContainer[] { Settings, Notifications, FirstRunOverlay, lazerImportOverlay, loginOverlay, nowPlayingOverlay, dialogOverlay, beatmapSetOverlay, skinEditor };
                 websiteOverlay.IsObscured = () => coveredOverlays.Any(o => o?.State.Value == Visibility.Visible);
 
                 // What it can't cover: tooltips (the toolbar's, its header's) and notifications popping up are cut out of it.

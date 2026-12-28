@@ -37,11 +37,16 @@ namespace osu.Game.Database
         /// </summary>
         public Dictionary<string, HashSet<string>> Collections { get; set; } = new Dictionary<string, HashSet<string>>();
 
+        /// <summary>
+        /// Whether anything has been imported before.
+        /// </summary>
+        public static bool Exists(Storage storage) => storage.Exists(filename);
+
         public static LazerImportRecord Load(Storage storage)
         {
             try
             {
-                if (storage.Exists(filename))
+                if (Exists(storage))
                 {
                     using var stream = storage.GetStream(filename);
                     using var reader = new StreamReader(stream);

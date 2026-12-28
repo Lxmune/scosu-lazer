@@ -34,10 +34,12 @@ namespace osu.Game.Overlays
         }
 
         [BackgroundDependencyLoader(permitNulls: true)]
-        private void load(LegacyImportManager? legacyImportManager)
+        private void load(LegacyImportManager? legacyImportManager, LazerImportManager? lazerImportManager)
         {
             AddStep<ScreenWelcome>();
             AddStep<ScreenUIScale>();
+            if (lazerImportManager?.FindLibrary() != null && !lazerImportManager.IsShared)
+                AddStep<ScreenImportFromLazer>();
             if (legacyImportManager?.SupportsImportFromStable == true)
                 AddStep<ScreenImportFromStable>();
             AddStep<ScreenBehaviour>();

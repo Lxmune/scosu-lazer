@@ -1,0 +1,190 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using osu.Framework.Localisation;
+
+namespace osu.Game.Localisation
+{
+    /// <summary>
+    /// Strings about importing from osu!lazer's library, and about sharing it.
+    /// </summary>
+    public static class ScosuImportStrings
+    {
+        private const string prefix = @"osu.Game.Resources.Localisation.ScosuImport";
+
+        /// <summary>
+        /// "Import from osu!lazer"
+        /// </summary>
+        public static LocalisableString Header => new TranslatableString(getKey(@"header"), @"Import from osu!lazer");
+
+        /// <summary>
+        /// "Bring your maps, scores, skins and collections over from osu!lazer. Nothing is downloaded again, and osu!lazer keeps everything as it is.
+        ///
+        /// You can come back here at any time: only what is new or updated gets imported."
+        /// </summary>
+        public static LocalisableString Description => new TranslatableString(getKey(@"description"), @"Bring your maps, scores, skins and collections over from osu!lazer. Nothing is downloaded again, and osu!lazer keeps everything as it is.
+
+You can come back here at any time: only what is new or updated gets imported.");
+
+        /// <summary>
+        /// "osu!lazer folder"
+        /// </summary>
+        public static LocalisableString FolderLabel => new TranslatableString(getKey(@"folder_label"), @"osu!lazer folder");
+
+        /// <summary>
+        /// "Click to choose osu!lazer's folder"
+        /// </summary>
+        public static LocalisableString FolderPlaceholder => new TranslatableString(getKey(@"folder_placeholder"), @"Click to choose osu!lazer's folder");
+
+        /// <summary>
+        /// "Not the folder osu!lazer is installed in, but the one which &quot;Open osu! folder&quot; in its settings opens."
+        /// </summary>
+        public static LocalisableString FolderDescription => new TranslatableString(getKey(@"folder_description"), @"Not the folder osu!lazer is installed in, but the one which ""Open osu! folder"" in its settings opens.");
+
+        /// <summary>
+        /// "Beatmaps you deleted from scosu"
+        /// </summary>
+        public static LocalisableString DeletedMaps => new TranslatableString(getKey(@"deleted_maps"), @"Beatmaps you deleted from scosu");
+
+        /// <summary>
+        /// "Both games are on the same drive, so this takes almost no extra space. You can delete either game later without affecting the other."
+        /// </summary>
+        public static LocalisableString NoExtraSpace => new TranslatableString(getKey(@"no_extra_space"), @"Both games are on the same drive, so this takes almost no extra space. You can delete either game later without affecting the other.");
+
+        /// <summary>
+        /// "The games are on different drives, so the files will be copied. This takes as much space as they do in osu!lazer."
+        /// </summary>
+        public static LocalisableString Copies => new TranslatableString(getKey(@"copies"), @"The games are on different drives, so the files will be copied. This takes as much space as they do in osu!lazer.");
+
+        /// <summary>
+        /// "Import"
+        /// </summary>
+        public static LocalisableString ImportButton => new TranslatableString(getKey(@"import_button"), @"Import");
+
+        /// <summary>
+        /// "The import continues in the background. You can close this and play in the meantime."
+        /// </summary>
+        public static LocalisableString InBackground => new TranslatableString(getKey(@"in_background"), @"The import continues in the background. You can close this and play in the meantime.");
+
+        /// <summary>
+        /// "Importing from osu!lazer..."
+        /// </summary>
+        public static LocalisableString Importing => new TranslatableString(getKey(@"importing"), @"Importing from osu!lazer...");
+
+        /// <summary>
+        /// "There is nothing new in osu!lazer."
+        /// </summary>
+        public static LocalisableString NothingImported => new TranslatableString(getKey(@"nothing_imported"), @"There is nothing new in osu!lazer.");
+
+        /// <summary>
+        /// "osu!lazer's library could not be found."
+        /// </summary>
+        public static LocalisableString NoLibrary => new TranslatableString(getKey(@"no_library"), @"osu!lazer's library could not be found.");
+
+        /// <summary>
+        /// "The import from osu!lazer failed. What was imported so far stays, and the next import continues from there. See the logs for details."
+        /// </summary>
+        public static LocalisableString Failed => new TranslatableString(getKey(@"failed"), @"The import from osu!lazer failed. What was imported so far stays, and the next import continues from there. See the logs for details.");
+
+        /// <summary>
+        /// "osu!lazer library"
+        /// </summary>
+        public static LocalisableString SettingsHeader => new TranslatableString(getKey(@"settings_header"), @"osu!lazer library");
+
+        /// <summary>
+        /// "Import from osu!lazer..."
+        /// </summary>
+        public static LocalisableString SettingsButton => new TranslatableString(getKey(@"settings_button"), @"Import from osu!lazer...");
+
+        /// <summary>
+        /// "When osu!lazer has new maps"
+        /// </summary>
+        public static LocalisableString StartupMode => new TranslatableString(getKey(@"startup_mode"), @"When osu!lazer has new maps");
+
+        /// <summary>
+        /// "Checked each time scosu starts."
+        /// </summary>
+        public static LocalisableString StartupModeHint => new TranslatableString(getKey(@"startup_mode_hint"), @"Checked each time scosu starts.");
+
+        /// <summary>
+        /// "Ask"
+        /// </summary>
+        public static LocalisableString StartupAsk => new TranslatableString(getKey(@"startup_ask"), @"Ask");
+
+        /// <summary>
+        /// "Import automatically"
+        /// </summary>
+        public static LocalisableString StartupAutomatic => new TranslatableString(getKey(@"startup_automatic"), @"Import automatically");
+
+        /// <summary>
+        /// "Do nothing"
+        /// </summary>
+        public static LocalisableString StartupNothing => new TranslatableString(getKey(@"startup_nothing"), @"Do nothing");
+
+        /// <summary>
+        /// "scosu uses the same library as osu!lazer. A change made by one game, or an update of it, can affect the other."
+        /// </summary>
+        public static LocalisableString SharedNote => new TranslatableString(getKey(@"shared_note"), @"scosu uses the same library as osu!lazer. A change made by one game, or an update of it, can affect the other.");
+
+        /// <summary>
+        /// "Stop sharing with osu!lazer..."
+        /// </summary>
+        public static LocalisableString StopSharing => new TranslatableString(getKey(@"stop_sharing"), @"Stop sharing with osu!lazer...");
+
+        /// <summary>
+        /// "Give scosu its own library?"
+        /// </summary>
+        public static LocalisableString StopSharingHeader => new TranslatableString(getKey(@"stop_sharing_header"), @"Give scosu its own library?");
+
+        /// <summary>
+        /// "scosu gets a copy of everything in the library, then restarts. osu!lazer keeps the current one. On the same drive, this takes almost no extra space.
+        ///
+        /// Afterwards, new maps from osu!lazer can be imported from the settings."
+        /// </summary>
+        public static LocalisableString StopSharingDescription => new TranslatableString(getKey(@"stop_sharing_description"), @"scosu gets a copy of everything in the library, then restarts. osu!lazer keeps the current one. On the same drive, this takes almost no extra space.
+
+Afterwards, new maps from osu!lazer can be imported from the settings.");
+
+        /// <summary>
+        /// "Copying the library for scosu..."
+        /// </summary>
+        public static LocalisableString StopSharingProgress => new TranslatableString(getKey(@"stop_sharing_progress"), @"Copying the library for scosu...");
+
+        /// <summary>
+        /// "The library could not be copied, so it is still shared with osu!lazer. See the logs for details."
+        /// </summary>
+        public static LocalisableString StopSharingFailed => new TranslatableString(getKey(@"stop_sharing_failed"), @"The library could not be copied, so it is still shared with osu!lazer. See the logs for details.");
+
+        /// <summary>
+        /// "This is also osu!lazer's library. Give scosu its own instead?"
+        /// </summary>
+        public static LocalisableString MoveSharedHeader => new TranslatableString(getKey(@"move_shared_header"), @"This is also osu!lazer's library. Give scosu its own instead?");
+
+        /// <summary>
+        /// "If this is osu!lazer's folder, both games will use the same library, and an update of one can affect the other. Importing from osu!lazer in the settings is safer, and keeps them apart."
+        /// </summary>
+        public static LocalisableString ShareWarning => new TranslatableString(getKey(@"share_warning"), @"If this is osu!lazer's folder, both games will use the same library, and an update of one can affect the other. Importing from osu!lazer in the settings is safer, and keeps them apart.");
+
+        /// <summary>
+        /// "Imported {0} from osu!lazer."
+        /// </summary>
+        public static LocalisableString Imported(string items) => new TranslatableString(getKey(@"imported"), @"Imported {0} from osu!lazer.", items);
+
+        /// <summary>
+        /// "{0} could not be imported, as some of their files are missing or their ruleset is not installed."
+        /// </summary>
+        public static LocalisableString Skipped(int count) => new TranslatableString(getKey(@"skipped"), @"{0} could not be imported, as some of their files are missing or their ruleset is not installed.", count);
+
+        /// <summary>
+        /// "osu!lazer has {0} which you can bring over to scosu, along with your scores, skins and collections. Nothing is downloaded again. Click to choose."
+        /// </summary>
+        public static LocalisableString FirstImport(string maps) => new TranslatableString(getKey(@"first_import"), @"osu!lazer has {0} which you can bring over to scosu, along with your scores, skins and collections. Nothing is downloaded again. Click to choose.", maps);
+
+        /// <summary>
+        /// "osu!lazer has {0}. Click to import."
+        /// </summary>
+        public static LocalisableString NewMaps(string maps) => new TranslatableString(getKey(@"new_maps"), @"osu!lazer has {0}. Click to import.", maps);
+
+        private static string getKey(string key) => $@"{prefix}:{key}";
+    }
+}

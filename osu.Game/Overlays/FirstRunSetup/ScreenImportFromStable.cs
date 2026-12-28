@@ -311,7 +311,7 @@ namespace osu.Game.Overlays.FirstRunSetup
 
             public override Popover GetPopover() => new DirectoryChooserPopover(currentDirectory);
 
-            private partial class DirectoryChooserPopover : OsuPopover
+            internal partial class DirectoryChooserPopover : OsuPopover
             {
                 public DirectoryChooserPopover(Bindable<DirectoryInfo?> currentDirectory)
                     : base(false)

@@ -11,6 +11,7 @@ using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps.Drawables.Cards;
+using osu.Game.Database;
 using osu.Game.Input;
 using osu.Game.Input.Bindings;
 using osu.Game.Localisation;
@@ -196,6 +197,10 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.ShowScosuFirstRunSetup, true);
             SetDefault(OsuSetting.ScosuSeenWeeklyReport, string.Empty);
             SetDefault(OsuSetting.ScosuConfirmRetryQuit, true);
+            SetDefault(OsuSetting.LazerImportMode, LazerImportMode.Ask);
+            SetDefault(OsuSetting.LazerImportContent, LazerImportContent.All);
+            SetDefault(OsuSetting.LazerImportPath, string.Empty);
+            SetDefault(OsuSetting.LazerImportSeenMaps, 0);
             SetDefault(OsuSetting.ScosuMenuChatVisible, true);
             SetDefault(OsuSetting.ScosuMenuChatCollapsed, false);
             SetDefault(OsuSetting.ScosuMenuChatWidth, 360f, Screens.Menu.MenuChatCard.MIN_WIDTH, Screens.Menu.MenuChatCard.MAX_WIDTH, 1f);
@@ -501,6 +506,26 @@ namespace osu.Game.Configuration
         /// scosu: after a minute of play, retrying or quitting (pause and fail menus, quick retry and quick exit) needs a second press.
         /// </summary>
         ScosuConfirmRetryQuit,
+
+        /// <summary>
+        /// What to do at startup when osu!lazer has new maps.
+        /// </summary>
+        LazerImportMode,
+
+        /// <summary>
+        /// What was last chosen to be imported from osu!lazer.
+        /// </summary>
+        LazerImportContent,
+
+        /// <summary>
+        /// The folder of osu!lazer's library, if it was chosen rather than found.
+        /// </summary>
+        LazerImportPath,
+
+        /// <summary>
+        /// The number of new maps in osu!lazer the player has been told about. They are only asked again once there are more.
+        /// </summary>
+        LazerImportSeenMaps,
         ScosuMenuChatVisible,
         ScosuMenuChatCollapsed,
         ScosuMenuChatWidth,

@@ -103,21 +103,9 @@ namespace osu.Game.Database
         /// </summary>
         private void saveRecord()
         {
-            if (LazerLibrary.FromFolder(shared.GetFullPath(@".")) is not LazerLibrary library)
-                return;
-
-            try
-            {
-                using var source = library.Open();
-
-                var record = new LazerImportRecord();
-                realm.Run(r => record.Update(source, r));
-                record.Save(destination);
-            }
-            catch (LazerImportException e)
-            {
-                Logger.Log($@"Could not make a record of what is in osu!lazer's library: {e.Message}", LoggingTarget.Database);
-            }
+            var record = new LazerImportRecord();
+            realm.Run(r => record.Update(r, r));
+            record.Save(destination);
         }
     }
 }

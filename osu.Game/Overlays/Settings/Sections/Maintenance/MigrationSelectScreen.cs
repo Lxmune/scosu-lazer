@@ -11,9 +11,11 @@ using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
+using osu.Game.Database;
 using osu.Game.IO;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Dialog;
+using osu.Game.Overlays.Settings.Sections.General;
 
 namespace osu.Game.Overlays.Settings.Sections.Maintenance
 {
@@ -27,6 +29,9 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
 
         [Resolved(canBeNull: true)]
         private IDialogOverlay dialogOverlay { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private LazerImportManager lazerImportManager { get; set; }
 
         protected override DirectoryInfo InitialPath => new DirectoryInfo(storage.GetFullPath(string.Empty)).Parent;
 
@@ -58,7 +63,10 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                                 game.RestartAppWhenExited();
                                 game.Exit();
                             },
-                            () => { }));
+                            () => { })
+                        {
+                            BodyText = ScosuImportStrings.ShareWarning,
+                        });
 
                         return;
                     }
@@ -69,6 +77,13 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
             catch (Exception e)
             {
                 Logger.Log($"Error during migration: {e.Message}", level: LogLevel.Error);
+                return;
+            }
+
+            // osu!lazer would be left without its library.
+            if (dialogOverlay != null && lazerImportManager?.IsShared == true)
+            {
+                dialogOverlay.Push(new StopSharingDialog(lazerImportManager, ScosuImportStrings.MoveSharedHeader));
                 return;
             }
 

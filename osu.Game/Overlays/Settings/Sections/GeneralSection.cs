@@ -7,6 +7,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
+using osu.Game.Database;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Settings.Sections.General;
 using osu.Game.Updater;
@@ -23,7 +24,7 @@ namespace osu.Game.Overlays.Settings.Sections
         };
 
         [BackgroundDependencyLoader]
-        private void load(UpdateManager? updateManager)
+        private void load(UpdateManager? updateManager, LazerImportManager? lazerImportManager)
         {
             Add(new QuickActionSettings());
             Add(new LanguageSettings());
@@ -31,6 +32,8 @@ namespace osu.Game.Overlays.Settings.Sections
                 Add(new UpdateSettings());
             if (RuntimeInfo.IsDesktop)
                 Add(new InstallationSettings());
+            if (RuntimeInfo.IsDesktop && lazerImportManager != null)
+                Add(new LazerLibrarySettings());
         }
     }
 }

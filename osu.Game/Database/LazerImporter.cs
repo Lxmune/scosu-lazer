@@ -35,7 +35,17 @@ namespace osu.Game.Database
     /// <param name="Skins">Skins which aren't in scosu yet.</param>
     /// <param name="Collections">Collections which have something scosu's don't.</param>
     /// <param name="Skipped">Items which can't be imported, as some of their files are missing or their ruleset isn't installed.</param>
-    public record LazerImportCounts(int Beatmaps = 0, int UpdatedBeatmaps = 0, int DeletedBeatmaps = 0, int Scores = 0, int Skins = 0, int Collections = 0, int Skipped = 0);
+    public record LazerImportCounts(int Beatmaps = 0, int UpdatedBeatmaps = 0, int DeletedBeatmaps = 0, int Scores = 0, int Skins = 0, int Collections = 0, int Skipped = 0)
+    {
+        /// <summary>
+        /// Whether there is anything new of some kinds of content.
+        /// </summary>
+        public bool HasAny(LazerImportContent content) =>
+            (content.HasFlag(LazerImportContent.Beatmaps) && Beatmaps + UpdatedBeatmaps > 0)
+            || (content.HasFlag(LazerImportContent.Scores) && Scores > 0)
+            || (content.HasFlag(LazerImportContent.Skins) && Skins > 0)
+            || (content.HasFlag(LazerImportContent.Collections) && Collections > 0);
+    }
 
     /// <summary>
     /// An import from osu!lazer which can't be done, with a message for the user.
