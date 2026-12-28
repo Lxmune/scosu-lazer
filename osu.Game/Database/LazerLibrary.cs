@@ -8,8 +8,6 @@ using System.Linq;
 using System.Text;
 using osu.Framework;
 using osu.Framework.Logging;
-using osu.Game.Extensions;
-using osu.Game.Models;
 using Realms;
 using Realms.Schema;
 
@@ -98,11 +96,6 @@ namespace osu.Game.Database
                 return path;
             }
         }
-
-        /// <summary>
-        /// Get the path of a stored file from its hash.
-        /// </summary>
-        public string GetFilePath(string hash) => System.IO.Path.Combine(Path, @"files", new RealmFile { Hash = hash }.GetStoragePath());
 
         /// <summary>
         /// Open the library as it is, whichever version of osu!lazer it is from. osu!lazer may be running.

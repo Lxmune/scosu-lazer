@@ -369,7 +369,8 @@ namespace osu.Game.Tests.Database
         /// Star ratings are only worth something along with the version of the calculator they are from.
         /// </summary>
         [TestCase(0, 5.5)]
-        [TestCase(1, -1)]
+        [TestCase(1, 5.5)]
+        [TestCase(-1, -1)]
         public void TestStarRatings(int versionDifference, double expected)
         {
             run((client, _, importer) =>
@@ -826,8 +827,22 @@ namespace osu.Game.Tests.Database
             {
             }
 
-            protected override bool TryLink(string source, string destination) => SameDrive && base.TryLink(source, destination);
-            protected override long GetAvailableSpace() => AvailableSpace;
+            protected override LibraryFileTransfer CreateFileTransfer(Storage source, Storage destination, Func<IEnumerable<string>> getAllHashes) =>
+                new TestFileTransfer(this, source, destination, getAllHashes);
+
+            private class TestFileTransfer : LibraryFileTransfer
+            {
+                private readonly TestImporter importer;
+
+                public TestFileTransfer(TestImporter importer, Storage source, Storage destination, Func<IEnumerable<string>> getAllHashes)
+                    : base(source, destination, getAllHashes)
+                {
+                    this.importer = importer;
+                }
+
+                protected override bool TryLink(string original, string link) => importer.SameDrive && base.TryLink(original, link);
+                protected override long GetAvailableSpace() => importer.AvailableSpace;
+            }
         }
 
         /// <summary>

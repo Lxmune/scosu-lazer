@@ -3,23 +3,18 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading;
-using Humanizer;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Collections;
-using osu.Game.Extensions;
-using osu.Game.IO;
 using osu.Game.Models;
 using osu.Game.Rulesets;
 using osu.Game.Scoring;
 using osu.Game.Skinning;
 using Realms;
 using Realms.Schema;
-using FileInfo = System.IO.FileInfo;
 
 namespace osu.Game.Database
 {
@@ -72,13 +67,11 @@ namespace osu.Game.Database
 
         private readonly RealmAccess realm;
         private readonly Storage storage;
-        private readonly Storage files;
 
         public LazerImporter(RealmAccess realm, Storage storage)
         {
             this.realm = realm;
             this.storage = storage;
-            files = storage.GetStorageForDirectory(@"files");
         }
 
         /// <summary>
@@ -131,30 +124,8 @@ namespace osu.Game.Database
             return library.Open();
         }
 
-        /// <summary>
-        /// Create a hard link to a file.
-        /// </summary>
-        /// <returns>Whether it worked. It can't across drives.</returns>
-        protected virtual bool TryLink(string source, string destination) => HardLinkHelper.TryCreateHardLink(destination, source);
-
-        /// <summary>
-        /// The free space for copies of files, in bytes.
-        /// </summary>
-        protected virtual long GetAvailableSpace()
-        {
-            string path = storage.GetFullPath(@".");
-
-            try
-            {
-                return new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(path)! : path).AvailableFreeSpace;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                // Network locations don't always tell.
-                Logger.Log($@"Could not get the free space of {path}: {e.Message}", LoggingTarget.Database);
-                return long.MaxValue;
-            }
-        }
+        protected virtual LibraryFileTransfer CreateFileTransfer(Storage source, Storage destination, Func<IEnumerable<string>> getAllHashes) =>
+            new LibraryFileTransfer(source, destination, getAllHashes);
 
         #region Finding changes
 
@@ -170,14 +141,14 @@ namespace osu.Game.Database
         /// <param name="Replaces">The beatmap set in scosu's library it is an update of.</param>
         private record SetChange(IRealmObject Item, Change Change, Guid? Replaces = null);
 
-        private static string getKey(string hash, Guid id) => hash.Length > 0 ? hash : id.ToString();
+        internal static string GetKey(string hash, Guid id) => hash.Length > 0 ? hash : id.ToString();
 
-        private static string getKey(IRealmObject item) => getKey(item.DynamicApi.Get<string?>(@"Hash") ?? string.Empty, item.DynamicApi.Get<Guid>(@"ID"));
+        private static string getKey(IRealmObject item) => GetKey(item.DynamicApi.Get<string?>(@"Hash") ?? string.Empty, item.DynamicApi.Get<Guid>(@"ID"));
 
         /// <summary>
         /// Items which osu!lazer shows and which aren't part of the game, once each.
         /// </summary>
-        private static IEnumerable<(IRealmObject item, string key)> getItems(Realm source, string table)
+        internal static IEnumerable<(IRealmObject item, string key)> GetItems(Realm source, string table)
         {
             var seen = new HashSet<string>();
             source.Schema.TryFindObjectSchema(table, out var schema);
@@ -202,7 +173,7 @@ namespace osu.Game.Database
 
             foreach (var set in destination.All<BeatmapSetInfo>().Where(s => !s.DeletePending))
             {
-                string key = getKey(set.Hash, set.ID);
+                string key = GetKey(set.Hash, set.ID);
                 local.Add(key);
 
                 if (set.OnlineID > 0)
@@ -210,7 +181,7 @@ namespace osu.Game.Database
             }
 
             var knownOnlineIDs = record.BeatmapSets.Values.Where(id => id > 0).ToHashSet();
-            var items = getItems(source, @"BeatmapSet").ToList();
+            var items = GetItems(source, @"BeatmapSet").ToList();
             var keys = items.Select(i => i.key).ToHashSet();
             var changes = new List<SetChange>();
 
@@ -242,8 +213,8 @@ namespace osu.Game.Database
         /// <param name="expectedBeatmaps">The hashes of beatmaps which are about to be imported.</param>
         private static List<IRealmObject> findScores(Realm source, Realm destination, LazerImportRecord record, IEnumerable<string>? expectedBeatmaps = null)
         {
-            var local = destination.All<ScoreInfo>().AsEnumerable().Select(s => getKey(s.Hash, s.ID)).ToHashSet();
-            var candidates = getItems(source, @"Score").Where(s => !local.Contains(s.key) && !record.Scores.Contains(s.key)).Select(s => s.item).ToList();
+            var local = destination.All<ScoreInfo>().AsEnumerable().Select(s => GetKey(s.Hash, s.ID)).ToHashSet();
+            var candidates = GetItems(source, @"Score").Where(s => !local.Contains(s.key) && !record.Scores.Contains(s.key)).Select(s => s.item).ToList();
 
             if (candidates.Count == 0)
                 return candidates;
@@ -272,8 +243,8 @@ namespace osu.Game.Database
 
         private static List<IRealmObject> findSkins(Realm source, Realm destination, LazerImportRecord record)
         {
-            var local = destination.All<SkinInfo>().Where(s => !s.DeletePending).AsEnumerable().Select(s => getKey(s.Hash, s.ID)).ToHashSet();
-            return getItems(source, @"Skin").Where(s => !local.Contains(s.key) && !record.Skins.Contains(s.key)).Select(s => s.item).ToList();
+            var local = destination.All<SkinInfo>().Where(s => !s.DeletePending).AsEnumerable().Select(s => GetKey(s.Hash, s.ID)).ToHashSet();
+            return GetItems(source, @"Skin").Where(s => !local.Contains(s.key) && !record.Skins.Contains(s.key)).Select(s => s.item).ToList();
         }
 
         /// <summary>
@@ -281,7 +252,7 @@ namespace osu.Game.Database
         /// </summary>
         private static List<(IRealmObject item, string name, List<string> beatmaps)> findCollections(Realm source, Realm destination, LazerImportRecord record)
         {
-            var local = getCollections(destination.All<BeatmapCollection>().AsEnumerable().Select(c => (c.Name, (IEnumerable<string>)c.BeatmapMD5Hashes)));
+            var local = GetCollections(destination);
             var changes = new List<(IRealmObject, string, List<string>)>();
             var seen = new HashSet<string>();
 
@@ -305,8 +276,8 @@ namespace osu.Game.Database
             return changes;
         }
 
-        private static Dictionary<string, HashSet<string>> getCollections(IEnumerable<(string name, IEnumerable<string> beatmaps)> collections) =>
-            collections.GroupBy(c => c.name).ToDictionary(g => g.Key, g => g.SelectMany(c => c.beatmaps).ToHashSet());
+        internal static Dictionary<string, HashSet<string>> GetCollections(Realm realm) =>
+            realm.All<BeatmapCollection>().AsEnumerable().GroupBy(c => c.Name).ToDictionary(g => g.Key, g => g.SelectMany(c => c.BeatmapMD5Hashes).ToHashSet());
 
         #endregion
 
@@ -327,14 +298,11 @@ namespace osu.Game.Database
             private readonly LazerImportRecord record;
 
             /// <summary>
-            /// The rulesets which can be used, with whether star ratings are from the same version of their calculator.
+            /// The rulesets which can be used, with whether osu!lazer's star ratings are from the same version of their calculator or a later one.
             /// </summary>
             private readonly Dictionary<string, bool> rulesets;
 
-            /// <summary>
-            /// Whether files can be linked. <c>null</c> until the first one.
-            /// </summary>
-            private bool? canLink;
+            private readonly LibraryFileTransfer files;
 
             private List<SetChange> sets = new List<SetChange>();
             private List<IRealmObject> scores = new List<IRealmObject>();
@@ -357,10 +325,11 @@ namespace osu.Game.Database
                 this.cancellationToken = cancellationToken;
 
                 record = LazerImportRecord.Load(importer.storage);
+                files = importer.CreateFileTransfer(new NativeStorage(library.Path), importer.storage, () => sets.Select(s => s.Item).Concat(scores).Concat(skins).SelectMany(getFiles).OfType<string>());
 
                 var versions = source.DynamicApi.All(@"Ruleset").ToArray().ToDictionary(r => r.DynamicApi.Get<string>(nameof(RulesetInfo.ShortName)), r => r.DynamicApi.Get<int>(nameof(RulesetInfo.LastAppliedDifficultyVersion)));
                 rulesets = importer.realm.Run(r => r.All<RulesetInfo>().Where(ruleset => ruleset.Available).ToArray()
-                                                    .ToDictionary(ruleset => ruleset.ShortName, ruleset => versions.TryGetValue(ruleset.ShortName, out int version) && version == ruleset.LastAppliedDifficultyVersion));
+                                                    .ToDictionary(ruleset => ruleset.ShortName, ruleset => versions.TryGetValue(ruleset.ShortName, out int version) && version >= ruleset.LastAppliedDifficultyVersion));
             }
 
             public LazerImportCounts Run()
@@ -393,7 +362,8 @@ namespace osu.Game.Database
                 finally
                 {
                     // Also after a part of it. Otherwise, what gets deleted from that part would be back with the next import.
-                    updateRecord();
+                    importer.realm.Run(r => record.Update(source, r));
+                    record.Save(importer.storage);
                 }
 
                 Logger.Log($@"Imported from osu!lazer at {library.Path}: {counts}", LoggingTarget.Database);
@@ -520,43 +490,6 @@ namespace osu.Game.Database
                 }
             }
 
-            /// <summary>
-            /// Remember what is in both libraries now.
-            /// </summary>
-            private void updateRecord()
-            {
-                importer.realm.Run(r =>
-                {
-                    var localSets = r.All<BeatmapSetInfo>().Where(s => !s.DeletePending).AsEnumerable().Select(s => getKey(s.Hash, s.ID)).ToHashSet();
-
-                    foreach ((var item, string key) in getItems(source, @"BeatmapSet").Where(i => localSets.Contains(i.key)))
-                        record.BeatmapSets[key] = item.DynamicApi.Get<int>(nameof(BeatmapSetInfo.OnlineID));
-
-                    var localScores = r.All<ScoreInfo>().AsEnumerable().Select(s => getKey(s.Hash, s.ID)).ToHashSet();
-                    record.Scores.UnionWith(getItems(source, @"Score").Select(i => i.key).Where(localScores.Contains));
-
-                    var localSkins = r.All<SkinInfo>().AsEnumerable().Select(s => getKey(s.Hash, s.ID)).ToHashSet();
-                    record.Skins.UnionWith(getItems(source, @"Skin").Select(i => i.key).Where(localSkins.Contains));
-
-                    var localCollections = LazerImporter.getCollections(r.All<BeatmapCollection>().AsEnumerable().Select(c => (c.Name, (IEnumerable<string>)c.BeatmapMD5Hashes)));
-
-                    foreach (var item in source.DynamicApi.All(@"BeatmapCollection"))
-                    {
-                        string name = item.DynamicApi.Get<string>(nameof(BeatmapCollection.Name));
-
-                        if (!localCollections.TryGetValue(name, out var beatmaps))
-                            continue;
-
-                        if (!record.Collections.TryGetValue(name, out var known))
-                            record.Collections[name] = known = new HashSet<string>();
-
-                        known.UnionWith(item.DynamicApi.GetList<string>(nameof(BeatmapCollection.BeatmapMD5Hashes)).Where(beatmaps.Contains));
-                    }
-                });
-
-                record.Save(importer.storage);
-            }
-
             #region Files
 
             private static IEnumerable<string?> getFiles(IRealmObject item) =>
@@ -567,7 +500,7 @@ namespace osu.Game.Database
             {
                 foreach (string? hash in getFiles(item).ToArray())
                 {
-                    if (hash == null || !tryAddFile(hash))
+                    if (hash == null || !files.TryAdd(hash))
                     {
                         Logger.Log($@"Not importing {item.ObjectSchema!.Name} {item.DynamicApi.Get<Guid>(@"ID")} from osu!lazer, as file {hash} is missing.", LoggingTarget.Database);
                         return false;
@@ -575,79 +508,6 @@ namespace osu.Game.Database
                 }
 
                 return true;
-            }
-
-            private bool tryAddFile(string hash)
-            {
-                var original = new FileInfo(library.GetFilePath(hash));
-                var file = new FileInfo(importer.files.GetFullPath(new RealmFile { Hash = hash }.GetStoragePath()));
-
-                if (!original.Exists)
-                    return file.Exists;
-
-                if (file.Exists)
-                {
-                    if (file.Length == original.Length)
-                        return true;
-
-                    // Only a part of it was written.
-                    file.Delete();
-                }
-
-                file.Directory!.Create();
-
-                if (canLink != false && importer.TryLink(original.FullName, file.FullName))
-                {
-                    canLink = true;
-                    return true;
-                }
-
-                if (canLink == null)
-                {
-                    canLink = false;
-                    checkSpace();
-                }
-
-                string temporary = $@"{file.FullName}.tmp";
-
-                try
-                {
-                    original.CopyTo(temporary, true);
-                    File.Move(temporary, file.FullName, true);
-                }
-                catch
-                {
-                    File.Delete(temporary);
-                    throw;
-                }
-
-                return true;
-            }
-
-            /// <summary>
-            /// Make sure everything fits before copying anything.
-            /// </summary>
-            private void checkSpace()
-            {
-                long available = importer.GetAvailableSpace();
-                long needed = 0;
-
-                foreach (string? hash in sets.Select(s => s.Item).Concat(scores).Concat(skins).SelectMany(getFiles).Distinct())
-                {
-                    if (hash == null || importer.files.Exists(new RealmFile { Hash = hash }.GetStoragePath()))
-                        continue;
-
-                    var original = new FileInfo(library.GetFilePath(hash));
-
-                    if (original.Exists)
-                        needed += original.Length;
-                }
-
-                if (needed > available)
-                {
-                    throw new LazerImportException(
-                        $@"osu!lazer's library is on another drive, so its files have to be copied. This needs {needed.Bytes().Humanize(@"0.#")}, and only {available.Bytes().Humanize(@"0.#")} are free.");
-                }
             }
 
             #endregion

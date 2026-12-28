@@ -4,9 +4,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using osu.Game.Beatmaps;
+using osu.Game.Collections;
+using osu.Game.Scoring;
+using osu.Game.Skinning;
+using Realms;
 
 namespace osu.Game.Database
 {
@@ -51,6 +57,40 @@ namespace osu.Game.Database
             }
 
             return new LazerImportRecord();
+        }
+
+        /// <summary>
+        /// Add everything which is in both libraries.
+        /// </summary>
+        /// <param name="source">osu!lazer's library.</param>
+        /// <param name="destination">scosu's library.</param>
+        public void Update(Realm source, Realm destination)
+        {
+            var sets = destination.All<BeatmapSetInfo>().Where(s => !s.DeletePending).AsEnumerable().Select(s => LazerImporter.GetKey(s.Hash, s.ID)).ToHashSet();
+
+            foreach ((var item, string key) in LazerImporter.GetItems(source, @"BeatmapSet").Where(i => sets.Contains(i.key)))
+                BeatmapSets[key] = item.DynamicApi.Get<int>(nameof(BeatmapSetInfo.OnlineID));
+
+            var scores = destination.All<ScoreInfo>().AsEnumerable().Select(s => LazerImporter.GetKey(s.Hash, s.ID)).ToHashSet();
+            Scores.UnionWith(LazerImporter.GetItems(source, @"Score").Select(i => i.key).Where(scores.Contains));
+
+            var skins = destination.All<SkinInfo>().AsEnumerable().Select(s => LazerImporter.GetKey(s.Hash, s.ID)).ToHashSet();
+            Skins.UnionWith(LazerImporter.GetItems(source, @"Skin").Select(i => i.key).Where(skins.Contains));
+
+            var collections = LazerImporter.GetCollections(destination);
+
+            foreach (var item in source.DynamicApi.All(@"BeatmapCollection"))
+            {
+                string name = item.DynamicApi.Get<string>(nameof(BeatmapCollection.Name));
+
+                if (!collections.TryGetValue(name, out var beatmaps))
+                    continue;
+
+                if (!Collections.TryGetValue(name, out var known))
+                    Collections[name] = known = new HashSet<string>();
+
+                known.UnionWith(item.DynamicApi.GetList<string>(nameof(BeatmapCollection.BeatmapMD5Hashes)).Where(beatmaps.Contains));
+            }
         }
 
         public void Save(Storage storage)
