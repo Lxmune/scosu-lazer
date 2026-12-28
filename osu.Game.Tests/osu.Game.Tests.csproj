@@ -22,6 +22,6 @@
     <ProjectReference Include="..\osu.Game.Rulesets.Taiko\osu.Game.Rulesets.Taiko.csproj"/>
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Database/OfficialRealm52.txt" LogicalName="OfficialRealm52.txt" />
+    <EmbeddedResource Include="Database/OfficialRealm53.txt" LogicalName="OfficialRealm53.txt" />
   </ItemGroup>
 </Project>

@@ -67,6 +67,6 @@ namespace osu.Game.Beatmaps
         /// <summary>
         /// The offset in milliseconds applied to all beatmaps in the set via the website.
         /// </summary>
-        public short OnlineOffset { get; init; }
+        public short? OnlineOffset { get; init; }
     }
 }

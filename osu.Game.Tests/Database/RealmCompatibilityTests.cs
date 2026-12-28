@@ -6,14 +6,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Collections;
 using osu.Game.Database;
 using osu.Game.Models;
 using osu.Game.Scoring;
+using osu.Game.Tests.Resources;
 using Realms;
 using Realms.Exceptions;
-using Realms.Schema;
 
 namespace osu.Game.Tests.Database
 {
@@ -27,7 +28,7 @@ namespace osu.Game.Tests.Database
         [Test]
         public void TestMatchesOfficialRealmSchema()
         {
-            using var stream = typeof(RealmCompatibilityTests).Assembly.GetManifestResourceStream("OfficialRealm52.txt")!;
+            using var stream = typeof(RealmCompatibilityTests).Assembly.GetManifestResourceStream("OfficialRealm53.txt")!;
             using var reader = new StreamReader(stream);
             string[] expected = reader.ReadToEnd().ReplaceLineEndings("\n").TrimEnd().Split('\n');
 
@@ -59,33 +60,26 @@ namespace osu.Game.Tests.Database
         }
 
         /// <summary>
-        /// Released scosu 2026.1204.1 only opens schema 52. Whatever state the shared library was in,
-        /// the file scosu leaves behind must be stored at schema 52 exactly.
+        /// Whatever state the shared library was in, the file scosu leaves behind must be stored at osu!lazer's version exactly.
         /// </summary>
         [TestCase(null)]
         [TestCase("shared.realm")]
         [TestCase("shared_newer_version.realm")]
-        public void TestStoredDatabaseIsSchema52(string? officialSchema53File)
+        public void TestStoredDatabaseIsSchema53(string? officialSchema52File)
         {
             RunTestWithRealm((unused, storage) =>
             {
-                if (officialSchema53File != null)
+                if (officialSchema52File != null)
                 {
-                    var original = new RealmConfiguration(storage.GetFullPath(officialSchema53File)) { SchemaVersion = 52 };
-                    using (var realm = Realm.GetInstance(original))
-                        populate(realm);
-                    using (Realm.GetInstance(createNewerConfiguration(original)))
-                    {
-                    }
-
-                    Assert.That(storedSchemaVersion(storage.GetFullPath(officialSchema53File)), Is.EqualTo(53));
+                    copyOfficialLibrary52(storage, officialSchema52File);
+                    Assert.That(storedSchemaVersion(storage.GetFullPath(officialSchema52File)), Is.EqualTo(52));
                 }
 
                 using (var client = new RealmAccess(storage, filename))
                     client.Write(r => r.Add(new BeatmapCollection("Written by scosu")));
 
-                Assert.That(storedSchemaVersion(storage.GetFullPath(filename)), Is.EqualTo(52),
-                    "client.realm must stay at schema 52 so released scosu 2026.1204.1 can open it.");
+                Assert.That(storedSchemaVersion(storage.GetFullPath(filename)), Is.EqualTo(53),
+                    "client.realm must stay at the version of the released osu!lazer, or one of the two games sets the library aside.");
             });
         }
 
@@ -102,17 +96,13 @@ namespace osu.Game.Tests.Database
         }
 
         [Test]
-        public void TestSchema52RoundTrip()
+        public void TestOfficialRoundTrip()
         {
             RunTestWithRealm((unused, storage) =>
             {
-                var official = new RealmConfiguration(storage.GetFullPath(filename)) { SchemaVersion = 52 };
+                var official = new RealmConfiguration(storage.GetFullPath(filename)) { SchemaVersion = 53 };
                 using (var realm = Realm.GetInstance(official))
-                {
-                    Assert.That(realm.Schema.TryFindObjectSchema("BeatmapSet", out var table), Is.True);
-                    Assert.That(table!.TryFindProperty("OnlineOffset", out _), Is.False);
                     populate(realm);
-                }
 
                 using (var client = new RealmAccess(storage, filename))
                 {
@@ -123,6 +113,7 @@ namespace osu.Game.Tests.Database
                 using (var realm = Realm.GetInstance(official))
                 {
                     Assert.That(realm.All<BeatmapCollection>().Single().Name, Is.EqualTo("Changed in scosu"));
+                    Assert.That(realm.All<BeatmapSetInfo>().Single().OnlineOffset, Is.EqualTo(37));
                     realm.Write(() => realm.All<BeatmapCollection>().Single().Name = "Changed in osu!");
                 }
 
@@ -146,7 +137,7 @@ namespace osu.Game.Tests.Database
                 }
 
                 const string backup = "shared_newer_version.realm";
-                var recovery = new RealmConfiguration(storage.GetFullPath(backup)) { SchemaVersion = 52 };
+                var recovery = new RealmConfiguration(storage.GetFullPath(backup)) { SchemaVersion = 53 };
                 using (var realm = Realm.GetInstance(recovery))
                     populate(realm);
 
@@ -157,75 +148,50 @@ namespace osu.Game.Tests.Database
             });
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void TestExistingSchema53Library(bool useRecoveryFile)
+        /// <summary>
+        /// A library from before version 53, written by osu!lazer 2026.1124.0: upgraded in place, with the online offsets scosu kept next to it.
+        /// </summary>
+        [TestCase(false, "{}", 0)]
+        [TestCase(false, null, 0)]
+        [TestCase(false, "not json", 0)]
+        [TestCase(false, "offsets", -29)]
+        [TestCase(true, "offsets", -29)]
+        public void TestUpgradeFromSchema52(bool useRecoveryFile, string? offsets, int expectedOffset)
         {
             RunTestWithRealm((unused, storage) =>
             {
-                var official = new RealmConfiguration(storage.GetFullPath(filename)) { SchemaVersion = 52 };
                 string source = useRecoveryFile ? "shared_newer_version.realm" : filename;
-                var original = new RealmConfiguration(storage.GetFullPath(source)) { SchemaVersion = 52 };
-                using (var realm = Realm.GetInstance(original))
-                    populate(realm);
+                copyOfficialLibrary52(storage, source);
 
-                var newer = createNewerConfiguration(original);
-                using (var realm = Realm.GetInstance(newer))
-                    realm.Write(() => realm.DynamicApi.All("BeatmapSet").Single().DynamicApi.Set("OnlineOffset", -29));
+                Guid set;
+                using (var realm = Realm.GetInstance(new RealmConfiguration(storage.GetFullPath(source)) { IsDynamic = true, IsReadOnly = true }))
+                    set = realm.DynamicApi.All("BeatmapSet").Single().DynamicApi.Get<Guid>("ID");
 
-                if (useRecoveryFile)
+                if (offsets != null)
                 {
-                    using var empty = Realm.GetInstance(official);
+                    // Also a map which was deleted since.
+                    File.WriteAllText(storage.GetFullPath("shared.online-offsets.json"),
+                        offsets == "offsets" ? $@"{{""{Guid.NewGuid()}"":5,""{set}"":-29}}" : offsets);
                 }
 
                 using (var client = new RealmAccess(storage, filename))
                 {
-                    Assert.That(client.Run(r => r.All<BeatmapSetInfo>().Single().OnlineOffset), Is.EqualTo(-29));
-                    client.Write(r => r.All<BeatmapCollection>().Single().Name = "Converted");
+                    client.Run(r =>
+                    {
+                        Assert.That(r.All<BeatmapSetInfo>().Single().ID, Is.EqualTo(set));
+                        Assert.That(r.All<BeatmapSetInfo>().Single().OnlineOffset, Is.EqualTo(expectedOffset));
+                        Assert.That(r.All<BeatmapInfo>().Single().UserSettings.Offset, Is.EqualTo(12));
+                        Assert.That(r.All<ScoreInfo>().Single().TotalScore, Is.EqualTo(123));
+                        Assert.That(r.All<ScoreInfo>().Single().BeatmapInfo!.BeatmapSet!.ID, Is.EqualTo(set));
+                        Assert.That(r.All<BeatmapCollection>().Single().Name, Is.EqualTo("col"));
+                        Assert.That(r.All<BeatmapCollection>().Single().BeatmapMD5Hashes, Is.EqualTo(new[] { "m" }));
+                    });
+                    client.Write(r => r.All<BeatmapSetInfo>().Single().OnlineOffset = 40);
                 }
 
-                using (var realm = Realm.GetInstance(official))
-                {
-                    var set = realm.All<BeatmapSetInfo>().Single();
-                    var score = realm.All<ScoreInfo>().Single();
-                    Assert.That(set.Beatmaps.Select(b => b.DifficultyName), Is.EqualTo(new[] { "Easy", "Normal", "Hard", "Insane" }));
-                    Assert.That(set.Beatmaps.All(b => b.BeatmapSet!.ID == set.ID), Is.True);
-                    Assert.That(set.Beatmaps[0].Metadata.UserTags, Is.EqualTo(new[] { "aim", "tech" }));
-                    Assert.That(set.Beatmaps[0].UserSettings.Offset, Is.EqualTo(12));
-                    Assert.That(set.Files.Count, Is.EqualTo(12));
-                    Assert.That(set.Files[0].File.Usages.Count(), Is.EqualTo(2));
-                    Assert.That(score.BeatmapInfo!.ID, Is.EqualTo(set.Beatmaps[1].ID));
-                    Assert.That(score.RealmUser.Username, Is.EqualTo("player"));
-                    Assert.That(score.Pauses, Is.EqualTo(new[] { 3, 10 }));
-                    Assert.That(score.TotalScore, Is.EqualTo(123456));
-                    Assert.That(realm.All<BeatmapMetadata>().Count(), Is.EqualTo(1));
-                    var collection = realm.All<BeatmapCollection>().Single();
-                    Assert.That(collection.Name, Is.EqualTo("Converted"));
-                    Assert.That(collection.BeatmapMD5Hashes, Is.EqualTo(new[] { "hash-b", "hash-a" }));
-                }
-
-                string backup = storage.GetFiles(".").Single(file => file.EndsWith("_schema53.realm", StringComparison.Ordinal));
-                using var preserved = Realm.GetInstance(new RealmConfiguration(storage.GetFullPath(backup)) { IsDynamic = true, IsReadOnly = true });
-                Assert.That(preserved.DynamicApi.All("BeatmapSet").Single().DynamicApi.Get<short>("OnlineOffset"), Is.EqualTo(-29));
-                Assert.That(preserved.DynamicApi.All("BeatmapCollection").Single().DynamicApi.Get<string>("Name"), Is.EqualTo("Original"));
-            });
-        }
-
-        [TestCase(false)]
-        [TestCase(true)]
-        public void TestUnrecognisedSchema53IsLeftInPlace(bool recovery)
-        {
-            RunTestWithRealm((unused, storage) =>
-            {
-                string source = recovery ? "shared_newer_version.realm" : filename;
-                var config = new RealmConfiguration(storage.GetFullPath(source)) { SchemaVersion = 53 };
-                using (var realm = Realm.GetInstance(config))
-                    populate(realm);
-
-                Assert.Throws<InvalidDataException>(() => new RealmAccess(storage, filename));
-                Assert.That(storage.Exists(filename), Is.EqualTo(!recovery));
-                using var original = Realm.GetInstance(config);
-                Assert.That(original.All<BeatmapCollection>().Single().Name, Is.EqualTo("Original"));
+                // The file is only read for the upgrade.
+                using var reopened = new RealmAccess(storage, filename);
+                Assert.That(reopened.Run(r => r.All<BeatmapSetInfo>().Single().OnlineOffset), Is.EqualTo(40));
             });
         }
 
@@ -244,14 +210,11 @@ namespace osu.Game.Tests.Database
             });
         }
 
-        private static RealmConfiguration createNewerConfiguration(RealmConfiguration original)
+        private static void copyOfficialLibrary52(Storage storage, string target)
         {
-            var schema = original.Schema.GetBuilder();
-            var set = original.Schema.Single(t => t.Name == "BeatmapSet").GetBuilder();
-            set.Add(Property.Primitive("OnlineOffset", RealmValueType.Int, isNullable: false));
-            schema.Remove("BeatmapSet");
-            schema.Add(set);
-            return new RealmConfiguration(original.DatabasePath) { SchemaVersion = 53, Schema = schema.Build(), IsDynamic = true };
+            using var library = TestResources.OpenResource("official-library-52.realm");
+            using var output = storage.CreateFileSafely(target);
+            library.CopyTo(output);
         }
 
         private static void populate(Realm realm)

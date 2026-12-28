@@ -11,6 +11,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using osu.Framework.Allocation;
 using osu.Framework.Development;
 using osu.Framework.Extensions;
@@ -103,10 +104,9 @@ namespace osu.Game.Database
         /// 50   2025-07-11    Add UserTags to BeatmapMetadata.
         /// 51   2025-07-22    Add ScoreInfo.Pauses.
         /// 52   2026-07-28    Add RealmOnlineAsset.
+        /// 53   2026-11-27    Add BeatmapSetInfo.OnlineOffset.
         /// </summary>
-        private const int schema_version = 52;
-
-        private readonly BeatmapOnlineOffsets onlineOffsets;
+        private const int schema_version = 53;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.
@@ -227,8 +227,6 @@ namespace osu.Game.Database
             if (!DebugUtils.IsNUnitRunning)
                 applyFilenameSchemaSuffix(ref Filename);
 #endif
-
-            onlineOffsets = new BeatmapOnlineOffsets(storage, Filename);
 
             // `prepareFirstRealmAccess()` triggers the first `getRealmInstance` call, which will implicitly run realm migrations and bring the schema up-to-date.
             using (var realm = prepareFirstRealmAccess())
@@ -351,12 +349,6 @@ namespace osu.Game.Database
         {
             try
             {
-                return openRealmWithRetry(openRealm);
-            }
-            catch (RealmException e) when (e.Message.StartsWith("Provided schema version 52 is less than last set version 53.", StringComparison.Ordinal))
-            {
-                // Older scosu builds shipped the upstream online-offset column ahead of the official client.
-                RealmSchema53Compatibility.Convert(getConfiguration(filename));
                 return openRealmWithRetry(openRealm);
             }
             catch (RealmInvalidDatabaseException e) when (filename == Filename)
@@ -819,7 +811,7 @@ namespace osu.Game.Database
             }
         }
 
-        private ClientRealmConfiguration getConfiguration(string? filename = null)
+        private RealmConfiguration getConfiguration(string? filename = null)
         {
             // This is currently the only usage of temporary files at the osu! side.
             // If we use the temporary folder in more situations in the future, this should be moved to a higher level (helper method or OsuGameBase).
@@ -827,7 +819,7 @@ namespace osu.Game.Database
             if (!Directory.Exists(tempPathLocation))
                 Directory.CreateDirectory(tempPathLocation);
 
-            return new ClientRealmConfiguration(storage.GetFullPath(filename ?? Filename, true), onlineOffsets)
+            return new RealmConfiguration(storage.GetFullPath(filename ?? Filename, true))
             {
                 SchemaVersion = schema_version,
                 MigrationCallback = onMigration,
@@ -1329,9 +1321,41 @@ namespace osu.Game.Database
                         score.LegacyOnlineID = -1;
 
                     break;
+
+                case 53:
+                    importOnlineOffsets(migration.NewRealm);
+                    break;
             }
 
             Logger.Log($"Migration completed in {stopwatch.ElapsedMilliseconds}ms");
+        }
+
+        /// <summary>
+        /// Before version 53, scosu kept the online offsets in a file next to the library.
+        /// Without them, each offset would look like a new one, which resets the player's own offset.
+        /// </summary>
+        private void importOnlineOffsets(Realm realm)
+        {
+            string offsetsFilename = Path.ChangeExtension(Filename, @"online-offsets.json");
+
+            if (!storage.Exists(offsetsFilename))
+                return;
+
+            try
+            {
+                using var stream = storage.GetStream(offsetsFilename);
+                using var reader = new StreamReader(stream);
+
+                foreach ((Guid id, short offset) in JsonConvert.DeserializeObject<Dictionary<Guid, short>>(reader.ReadToEnd()) ?? new Dictionary<Guid, short>())
+                {
+                    if (realm.Find<BeatmapSetInfo>(id) is BeatmapSetInfo set)
+                        set.OnlineOffset = offset;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                Logger.Log($"Could not read the online beatmap offsets: {e.Message}", LoggingTarget.Database);
+            }
         }
 
         private string? getRulesetShortNameFromLegacyID(long rulesetId)

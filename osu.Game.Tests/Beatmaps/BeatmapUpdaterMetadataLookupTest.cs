@@ -49,11 +49,33 @@ namespace osu.Game.Tests.Beatmaps
             metadataLookup.Update(beatmapSet, preferOnlineFetch: false);
 
             Assert.That(beatmapSet.OnlineOffset, Is.EqualTo(25));
-            Assert.That(beatmap.UserSettings.Offset, Is.EqualTo(12));
+            // A new online offset replaces the one the player found by themselves, as in osu!lazer.
+            Assert.That(beatmap.UserSettings.Offset, Is.Zero);
             Assert.That(beatmap.Status, Is.EqualTo(BeatmapOnlineStatus.Ranked));
             Assert.That(beatmapSet.Status, Is.EqualTo(BeatmapOnlineStatus.Ranked));
             localCachedMetadataSourceMock.Verify(src => src.TryLookup(beatmap, out It.Ref<OnlineBeatmapMetadata>.IsAny!), Times.Once);
             apiMetadataSourceMock.Verify(src => src.TryLookup(It.IsAny<BeatmapInfo>(), out It.Ref<OnlineBeatmapMetadata>.IsAny!), Times.Never);
+        }
+
+        /// <summary>
+        /// scosu's server may not know the offset, which must not touch the one osu!lazer saved in the same library.
+        /// </summary>
+        [Test]
+        public void TestUnknownOnlineOffsetKeepsOffsets()
+        {
+            var result = new OnlineBeatmapMetadata { BeatmapID = 123456 };
+            localCachedMetadataSourceMock.Setup(src => src.Available).Returns(true);
+            localCachedMetadataSourceMock.Setup(src => src.TryLookup(It.IsAny<BeatmapInfo>(), out result)).Returns(true);
+
+            var beatmap = new BeatmapInfo { OnlineID = 123456 };
+            var beatmapSet = new BeatmapSetInfo(beatmap.Yield()) { OnlineOffset = 25 };
+            beatmap.BeatmapSet = beatmapSet;
+            beatmap.UserSettings.Offset = 12;
+
+            metadataLookup.Update(beatmapSet, preferOnlineFetch: false);
+
+            Assert.That(beatmapSet.OnlineOffset, Is.EqualTo(25));
+            Assert.That(beatmap.UserSettings.Offset, Is.EqualTo(12));
         }
 
         [Test]

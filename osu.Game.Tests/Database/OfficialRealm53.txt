@@ -1,4 +1,4 @@
-Schema 52 Realm 20.1.0.0
+Schema 53 Realm 20.1.0.0
 [Beatmap RealmObject]
 BPM 6 None
 BeatDivisor 0 None
@@ -58,6 +58,7 @@ Files 135 None -> RealmNamedFileUsage
 Hash 66 None
 ID 12 General PK
 OnlineID 0 General
+OnlineOffset 0 None
 Protected 1 None
 Status 0 None
 [BeatmapUserSettings EmbeddedObject]

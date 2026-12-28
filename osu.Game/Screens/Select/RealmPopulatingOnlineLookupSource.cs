@@ -283,8 +283,15 @@ namespace osu.Game.Screens.Select
                 if (dbBeatmapSet.Status != onlineBeatmapSet.Status && dbBeatmapSet.Status != BeatmapOnlineStatus.LocallyModified)
                     dbBeatmapSet.Status = onlineBeatmapSet.Status;
 
-                // Local offsets are shared with clients which do not use the online offset cache.
-                dbBeatmapSet.OnlineOffset = onlineBeatmapSet.OnlineOffset;
+                // osu!lazer shares this library, and resets the player's own offsets when the online one changes.
+                // scosu's server keeps ranked maps as it first got them, so what it says never replaces an offset which is already there.
+                if (dbBeatmapSet.OnlineOffset == 0 && onlineBeatmapSet.OnlineOffset != 0)
+                {
+                    dbBeatmapSet.OnlineOffset = onlineBeatmapSet.OnlineOffset;
+
+                    foreach (var dbBeatmap in dbBeatmapSet.Beatmaps)
+                        dbBeatmap.UserSettings.Offset = 0;
+                }
 
                 foreach (var dbBeatmap in dbBeatmapSet.Beatmaps)
                 {
