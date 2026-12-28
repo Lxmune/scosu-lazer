@@ -32,7 +32,6 @@ using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Mods;
-using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Scoring;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
@@ -394,7 +393,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 beatmap.BeatmapInfo.Difficulty.OverallDifficulty = 5;
                 beatmap.BeatmapInfo.OnlineID = 1234;
                 beatmap.BeatmapInfo.Status = BeatmapOnlineStatus.Ranked;
-                ((Beatmap<HitObject>)beatmap).HitObjects = new List<HitObject> { new Spinner { StartTime = 1000, Duration = 5000 } };
+                ((Beatmap<HitObject>)beatmap).HitObjects = new List<HitObject> { new ConvertSpinner { StartTime = 1000, Duration = 5000 } };
                 Beatmap.Value = CreateWorkingBeatmap(beatmap);
             });
             // 14 spins of 100 and 17 of 1100 (the server's stable_score tests have the same spinner).

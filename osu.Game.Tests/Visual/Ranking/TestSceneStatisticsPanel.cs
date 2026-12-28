@@ -179,9 +179,10 @@ namespace osu.Game.Tests.Visual.Ranking
                 }
             });
             AddUntilStep("overall ranking present", () => this.ChildrenOfType<OverallRanking>().Any());
+            // The panel shows its cards again when the score turns out to have no replay: the previous ones may still be fading out.
             AddUntilStep("loading spinner not visible",
-                () => this.ChildrenOfType<OverallRanking>().Single()
-                          .ChildrenOfType<LoadingLayer>().All(l => l.State.Value == Visibility.Hidden));
+                () => this.ChildrenOfType<OverallRanking>()
+                          .SelectMany(ranking => ranking.ChildrenOfType<LoadingLayer>()).All(l => l.State.Value == Visibility.Hidden));
         }
 
         [Test]
