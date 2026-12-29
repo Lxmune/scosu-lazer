@@ -183,6 +183,11 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString SubmittingScore => new TranslatableString(getKey(@"submitting_score"), @"Submitting score…");
 
+        /// <summary>
+        /// "Played on {0}"
+        /// </summary>
+        public static LocalisableString PlayedOn(LocalisableString date) => new TranslatableString(getKey(@"played_on"), @"Played on {0}", date);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

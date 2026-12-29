@@ -366,7 +366,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 // The server's week_end is exclusive (the next Monday, 00:00 UTC), so the last day of the week is the one before it.
                 LocalisableString? week = res.Period == @"week" && res.WeekStart.HasValue && res.WeekEnd.HasValue
-                    ? ScosuCollectionsStrings.WeeklyRange(res.WeekStart.Value.UtcDateTime.ToLocalisableString(@"MMM d"), res.WeekEnd.Value.UtcDateTime.AddDays(-1).ToLocalisableString(@"MMM d"))
+                    ? ScosuCollectionsStrings.WeeklyRange(ScosuTextFormatting.Day(res.WeekStart.Value.UtcDateTime), ScosuTextFormatting.Day(res.WeekEnd.Value.UtcDateTime.AddDays(-1)))
                     : (LocalisableString?)null;
 
                 if (res.Entries.Count > 0)

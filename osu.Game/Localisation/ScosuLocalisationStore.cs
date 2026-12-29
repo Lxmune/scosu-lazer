@@ -28,11 +28,12 @@ namespace osu.Game.Localisation
         private readonly ResourceManagerLocalisationStore osuStore;
         private readonly Lazy<Dictionary<string, string>> translations;
 
-        public CultureInfo EffectiveCulture => osuStore.EffectiveCulture;
+        public CultureInfo EffectiveCulture { get; }
 
         public ScosuLocalisationStore(string cultureCode)
         {
             osuStore = new ResourceManagerLocalisationStore(cultureCode);
+            EffectiveCulture = cultureCode == @"hi" ? HindiDates.CreateCulture(osuStore.EffectiveCulture) : osuStore.EffectiveCulture;
             // The stores of all languages are made at startup: read a language's texts when it is used.
             translations = new Lazy<Dictionary<string, string>>(() => EffectiveCulture.Name == @"en" ? new Dictionary<string, string>() : loadTranslations(EffectiveCulture.Name));
         }

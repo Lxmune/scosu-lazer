@@ -506,7 +506,7 @@ namespace osu.Game.Screens.Menu
                                 stat(ScosuEventStrings.FinalRank.ToUpper(), rank),
                                 stat(ScosuEventStrings.Played.ToUpper(), new OsuSpriteText
                                 {
-                                    Text = ScosuEventStrings.PlaysAndTime(recap.PlayCount.ToLocalisableString(@"N0"), recap.PlayTimeText),
+                                    Text = ScosuEventStrings.PlaysAndTime(recap.PlayCount.ToLocalisableString(@"N0"), ScosuTimeStrings.HoursAndMinutes(TimeSpan.FromSeconds(recap.PlayTime))),
                                     Font = ScosuMenuStyle.Body(14),
                                     Margin = new MarginPadding { Top = 3 },
                                 }),

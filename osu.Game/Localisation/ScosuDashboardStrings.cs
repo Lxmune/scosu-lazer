@@ -157,7 +157,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Daily challenge · {0} left"
         /// </summary>
-        public static LocalisableString DailyChallengeBadge(string left) => new TranslatableString(getKey(@"daily_challenge_badge"), @"Daily challenge · {0} left", left);
+        public static LocalisableString DailyChallengeBadge(LocalisableString left) => new TranslatableString(getKey(@"daily_challenge_badge"), @"Daily challenge · {0} left", left);
 
         /// <summary>
         /// "{0} players so far"

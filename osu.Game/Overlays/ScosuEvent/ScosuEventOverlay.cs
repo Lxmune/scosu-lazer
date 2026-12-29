@@ -298,8 +298,8 @@ namespace osu.Game.Overlays.ScosuEvent
             if (ev.Appearance.BannerUrl is string url)
                 banner.Add(EventDisplay.Picture(url, ev.Appearance.BannerDim));
 
-            var chips = new List<string> { $@"{EventDisplay.Day(ev.StartsAt)} – {EventDisplay.Day(ev.EndsAt)}" };
-            chips.AddRange(ev.Rules);
+            var chips = new List<LocalisableString> { LocalisableString.Interpolate($@"{EventDisplay.Day(ev.StartsAt)} – {EventDisplay.Day(ev.EndsAt)}") };
+            chips.AddRange(ev.Rules.Select(rule => (LocalisableString)rule));
 
             var title = new FillFlowContainer
             {
@@ -1386,7 +1386,7 @@ namespace osu.Game.Overlays.ScosuEvent
                     {
                         stat(ScosuEventStrings.FinalRank.ToUpper(), rank),
                         stat(ScosuEventStrings.Played.ToUpper(), value(ScosuEventStrings.Plays(recap.PlayCount.ToLocalisableString(@"N0")))),
-                        stat(ScosuEventStrings.TimePlayed.ToUpper(), value(recap.PlayTimeText)),
+                        stat(ScosuEventStrings.TimePlayed.ToUpper(), value(ScosuTimeStrings.HoursAndMinutes(TimeSpan.FromSeconds(recap.PlayTime)))),
                         stat(ScosuEventStrings.Objectives.ToUpper(), value($@"{recap.ObjectivesCompleted} / {recap.ObjectivesTotal}")),
                     },
                 },

@@ -150,7 +150,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Last played {0}"
         /// </summary>
-        public static LocalisableString LastPlayed(string when) => new TranslatableString(getKey(@"last_played"), @"Last played {0}", when);
+        public static LocalisableString LastPlayed(LocalisableString when) => new TranslatableString(getKey(@"last_played"), @"Last played {0}", when);
 
         /// <summary>
         /// "Show your profile"
@@ -170,7 +170,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "New tasks in {0}"
         /// </summary>
-        public static LocalisableString NewTasksIn(string duration) => new TranslatableString(getKey(@"new_tasks_in"), @"New tasks in {0}", duration);
+        public static LocalisableString NewTasksIn(LocalisableString duration) => new TranslatableString(getKey(@"new_tasks_in"), @"New tasks in {0}", duration);
 
         /// <summary>
         /// "Global rank {0} ({1})"

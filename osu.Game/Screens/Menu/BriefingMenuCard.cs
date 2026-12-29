@@ -245,7 +245,7 @@ namespace osu.Game.Screens.Menu
             {
                 header.Add(new OsuSpriteText
                 {
-                    Text = ScosuDailyStrings.LastPlayed(HumanizerUtils.Humanize(since)),
+                    Text = ScosuDailyStrings.LastPlayed(DrawableDate.Relative(since)),
                     Font = ScosuMenuStyle.Body(12),
                     Colour = ScosuMenuStyle.TEXT_DIM,
                 });
@@ -654,8 +654,8 @@ namespace osu.Game.Screens.Menu
                     flow.Add(new OsuSpriteText
                     {
                         Text = ScosuDailyStrings.NewTasksIn(untilReset.TotalHours >= 1
-                            ? $@"{(int)untilReset.TotalHours}h {untilReset.Minutes:00}m"
-                            : $@"{Math.Max(1, untilReset.Minutes)}m"),
+                            ? ScosuTimeStrings.HoursMinutes((int)untilReset.TotalHours, untilReset.Minutes)
+                            : ScosuTimeStrings.Minutes(Math.Max(1, untilReset.Minutes))),
                         Font = ScosuMenuStyle.Body(11),
                         Colour = ScosuMenuStyle.TEXT_DIM,
                     });

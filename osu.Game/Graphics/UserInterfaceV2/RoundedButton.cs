@@ -1,11 +1,13 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.EnumExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
@@ -16,6 +18,7 @@ using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osu.Game.Screens.Menu;
+using osuTK;
 using osuTK.Graphics;
 
 namespace osu.Game.Graphics.UserInterfaceV2
@@ -83,6 +86,18 @@ namespace osu.Game.Graphics.UserInterfaceV2
 
                 updateColours();
             }, true);
+        }
+
+        /// <summary>The space kept free on each side of a text too long for the button.</summary>
+        private const float min_text_margin = 5;
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            // The widths are made for English. A longer translation gets smaller rather than being cut.
+            if (!AutoSizeAxes.HasFlagFast(Axes.X) && SpriteText.DrawWidth > 0)
+                SpriteText.Scale = new Vector2(Math.Clamp((DrawWidth - 2 * min_text_margin) / SpriteText.DrawWidth, 0.6f, 1));
         }
 
         private void updateColours()

@@ -143,7 +143,7 @@ namespace osu.Game.Screens.Menu.Hub
                 return;
             }
 
-            string time = left.TotalDays >= 1 ? $@"{(int)left.TotalDays}d {left.Hours}h" : $@"{left.Hours}h {left.Minutes:00}m";
+            LocalisableString time = left.TotalDays >= 1 ? ScosuTimeStrings.DaysHours((int)left.TotalDays, left.Hours) : ScosuTimeStrings.HoursMinutes(left.Hours, left.Minutes);
             SetEyebrowDetail(ev.Status == ScosuEventStatus.Upcoming ? MenuHubStrings.StartsIn(time) : MenuHubStrings.EndsInTime(time));
         }
     }

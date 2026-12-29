@@ -11,6 +11,7 @@ using osu.Framework.Localisation;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osuTK.Graphics;
 
 namespace osu.Game.Screens.Ranking.Expanded
@@ -50,7 +51,7 @@ namespace osu.Game.Screens.Ranking.Expanded
             var timeText = time.ToLocalTime().ToLocalisableString(prefer24HourTime.Value ? @"d MMMM yyyy HH:mm" : @"d MMMM yyyy h:mm tt");
 
             if (withPrefix)
-                Text = LocalisableString.Format("Played on {0}", timeText);
+                Text = ScosuResultsStrings.PlayedOn(timeText);
             else
                 Text = timeText;
         }

@@ -271,12 +271,12 @@ namespace osu.Game.Screens.Menu
         /// <summary>
         /// The day's short name in the player's language ("Mo", "Tu"…).
         /// </summary>
-        public static string DayName(string day)
+        public static LocalisableString DayName(string day)
         {
             if (!DateTime.TryParseExact(day, @"yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
                 return string.Empty;
 
-            return CultureInfo.CurrentUICulture.DateTimeFormat.GetShortestDayName(date.DayOfWeek);
+            return ScosuTextFormatting.ShortestWeekday(date.DayOfWeek);
         }
 
         public static Color4 StateColour(SupporterWeekState state) => state switch

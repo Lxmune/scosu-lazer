@@ -109,7 +109,7 @@ namespace osu.Game.Tests.Visual.Online
                         Mode = "mania",
                         PlayerCount = 12_345,
                         PlayCount = 12_345,
-                        PlayTimeText = "123h 56m",
+                        PlayTime = 123 * 3600 + 56 * 60,
                         ObjectivesCompleted = 6,
                         ObjectivesTotal = 8,
                         Titles = new List<string> { "scosu!advent Grand Champion" },
@@ -252,7 +252,6 @@ namespace osu.Game.Tests.Visual.Online
                         RankedScore = 255_402_023,
                         PlayCount = 86,
                         PlayTime = 21_360,
-                        PlayTimeText = @"5h 56m",
                         ObjectivesCompleted = 6,
                         ObjectivesTotal = 8,
                         Best = new APIScosuEvent.BestPlay

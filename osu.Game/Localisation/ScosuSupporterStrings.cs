@@ -110,13 +110,13 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Do them all to make today a full day. New tasks in {0}."
         /// </summary>
-        public static LocalisableString TasksResetIn(string left) => new TranslatableString(getKey(@"tasks_reset_in"),
+        public static LocalisableString TasksResetIn(LocalisableString left) => new TranslatableString(getKey(@"tasks_reset_in"),
             @"Do them all to make today a full day. New tasks in {0}.", left);
 
         /// <summary>
         /// "Today is a full day. New tasks in {0}."
         /// </summary>
-        public static LocalisableString TasksFullDay(string left) => new TranslatableString(getKey(@"tasks_full_day"), @"Today is a full day. New tasks in {0}.", left);
+        public static LocalisableString TasksFullDay(LocalisableString left) => new TranslatableString(getKey(@"tasks_full_day"), @"Today is a full day. New tasks in {0}.", left);
 
         /// <summary>
         /// "TODAY"
@@ -151,12 +151,12 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "in {0}"
         /// </summary>
-        public static LocalisableString MondayIn(string left) => new TranslatableString(getKey(@"monday_in"), @"in {0}", left);
+        public static LocalisableString MondayIn(LocalisableString left) => new TranslatableString(getKey(@"monday_in"), @"in {0}", left);
 
         /// <summary>
         /// "New tasks in {0}"
         /// </summary>
-        public static LocalisableString NewTasksIn(string left) => new TranslatableString(getKey(@"new_tasks_in"), @"New tasks in {0}", left);
+        public static LocalisableString NewTasksIn(LocalisableString left) => new TranslatableString(getKey(@"new_tasks_in"), @"New tasks in {0}", left);
 
         /// <summary>
         /// "Full day"

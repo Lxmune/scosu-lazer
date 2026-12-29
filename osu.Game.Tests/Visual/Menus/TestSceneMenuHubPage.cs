@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Configuration;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -49,6 +50,9 @@ namespace osu.Game.Tests.Visual.Menus
 
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
+
+        [Resolved]
+        private FrameworkConfigManager frameworkConfig { get; set; } = null!;
 
         private static string lastMonday()
         {
@@ -349,6 +353,18 @@ namespace osu.Game.Tests.Visual.Menus
             AddUntilStep("other player listed", () => tileShows<HubOnlineTile>("Three"));
             AddAssert("two columns", () => this.ChildrenOfType<HubOnlineTile.OnlineRow>().All(r => r.Width == 0.5f));
             AddUntilStep("supporter hearts in their own tile", () => tileShows<HubSupporterTile>("Week kept") && tileShows<HubSupporterTile>("12 days left"));
+            foreach (string language in new[] { @"es", @"pt-BR", @"de" })
+            {
+                AddStep($"set language to {language}", () => frameworkConfig.SetValue(FrameworkSetting.Locale, language));
+                AddUntilStep("heading fits", () =>
+                {
+                    var heading = this.ChildrenOfType<HubSupporterTile>().Single().ChildrenOfType<Container>().First(c => c.Count == 2 && c.All(d => d is OsuSpriteText)).Children.Cast<OsuSpriteText>().Select(t => t.ScreenSpaceDrawQuad.AABBFloat).ToArray();
+                    return heading[0].Right < heading[1].Left;
+                });
+            }
+
+            AddStep("reset language", () => frameworkConfig.SetValue(FrameworkSetting.Locale, string.Empty));
+            AddUntilStep("back in English", () => tileShows<HubSupporterTile>("12 days left"));
             AddAssert("not under the tasks", () => !this.ChildrenOfType<HubTasksTile>().Single().ChildrenOfType<SupporterHeartsRow>().Any());
 
             AddUntilStep("profile stats shown", () => tileShows<HubProgressTile>("1,234") && tileShows<HubProgressTile>("98.45%") && tileShows<HubProgressTile>("#12"));

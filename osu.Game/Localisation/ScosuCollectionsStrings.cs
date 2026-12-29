@@ -1094,6 +1094,11 @@ namespace osu.Game.Localisation
         public static LocalisableString FieldAppearance => new TranslatableString(getKey(@"field_appearance"), @"appearance");
 
         /// <summary>
+        /// "tags"
+        /// </summary>
+        public static LocalisableString FieldTags => new TranslatableString(getKey(@"field_tags"), @"tags");
+
+        /// <summary>
         /// "AUTOMATION"
         /// </summary>
         public static LocalisableString Automation => new TranslatableString(getKey(@"automation"), @"AUTOMATION");

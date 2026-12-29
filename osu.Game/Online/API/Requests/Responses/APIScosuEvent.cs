@@ -306,9 +306,6 @@ namespace osu.Game.Online.API.Requests.Responses
             [JsonProperty("play_time")]
             public long PlayTime { get; set; }
 
-            [JsonProperty("play_time_text")]
-            public string PlayTimeText { get; set; } = string.Empty;
-
             [JsonProperty("objectives_completed")]
             public int ObjectivesCompleted { get; set; }
 

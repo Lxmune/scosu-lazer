@@ -11,6 +11,7 @@ using osu.Framework.Localisation;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 
 namespace osu.Game.Screens.Menu.Hub
@@ -186,7 +187,7 @@ namespace osu.Game.Screens.Menu.Hub
             });
 
             var latest = achievements.Max(a => a.AchievedAt);
-            SetFoot(FontAwesome.Solid.Award, MenuHubStrings.LatestMedal(latest.ToLocalTime().ToLocalisableString(@"d MMM yyyy")));
+            SetFoot(FontAwesome.Solid.Award, MenuHubStrings.LatestMedal(ScosuTextFormatting.Day(latest.LocalDateTime, withYear: true)));
             SetAction(() => Game?.ShowUser(Api.LocalUser.Value));
         }
     }

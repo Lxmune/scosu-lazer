@@ -50,7 +50,7 @@ namespace osu.Game.Screens.Menu.Hub
         /// <summary>
         /// "Ends in {0}"
         /// </summary>
-        public static LocalisableString EndsInTime(string time) => new TranslatableString(getKey(@"ends_in_time"), @"Ends in {0}", time);
+        public static LocalisableString EndsInTime(LocalisableString time) => new TranslatableString(getKey(@"ends_in_time"), @"Ends in {0}", time);
 
         /// <summary>
         /// "Friends"
@@ -135,7 +135,7 @@ namespace osu.Game.Screens.Menu.Hub
         /// <summary>
         /// "{0} starts in {1}"
         /// </summary>
-        public static LocalisableString EventStartsIn(string name, string time) => new TranslatableString(getKey(@"event_starts_in"), @"{0} starts in {1}", name, time);
+        public static LocalisableString EventStartsIn(LocalisableString name, string time) => new TranslatableString(getKey(@"event_starts_in"), @"{0} starts in {1}", name, time);
 
         /// <summary>
         /// "{0} ends in {1}"
@@ -215,12 +215,12 @@ namespace osu.Game.Screens.Menu.Hub
         /// <summary>
         /// "starts in {0}"
         /// </summary>
-        public static LocalisableString StartsIn(string time) => new TranslatableString(getKey(@"starts_in"), @"starts in {0}", time);
+        public static LocalisableString StartsIn(LocalisableString time) => new TranslatableString(getKey(@"starts_in"), @"starts in {0}", time);
 
         /// <summary>
         /// "ends in {0}"
         /// </summary>
-        public static LocalisableString EndsInLower(string time) => new TranslatableString(getKey(@"ends_in_lower"), @"ends in {0}", time);
+        public static LocalisableString EndsInLower(LocalisableString time) => new TranslatableString(getKey(@"ends_in_lower"), @"ends in {0}", time);
 
         /// <summary>
         /// "Friends: {0} of {1} online"

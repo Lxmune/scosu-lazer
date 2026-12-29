@@ -9,6 +9,7 @@ using osu.Framework.Graphics.Cursor;
 using osu.Game.Scoring;
 using osuTK;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Graphics;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.LocalisationExtensions;
@@ -137,8 +138,7 @@ namespace osu.Game.Online.Leaderboards
         {
             if (displayedScore != null)
             {
-                timestampLabel.Text = LocalisableString.Format("Played on {0}",
-                    displayedScore.Date.ToLocalTime().ToLocalisableString(prefer24HourTime.Value ? @"d MMMM yyyy HH:mm" : @"d MMMM yyyy h:mm tt"));
+                timestampLabel.Text = ScosuResultsStrings.PlayedOn(displayedScore.Date.ToLocalTime().ToLocalisableString(prefer24HourTime.Value ? @"d MMMM yyyy HH:mm" : @"d MMMM yyyy h:mm tt"));
             }
         }
 

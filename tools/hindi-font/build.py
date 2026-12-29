@@ -54,6 +54,7 @@ def collect_syllables():
     texts = ["क्ष त्र हिन्दी रैंक कॉम्बो स्क्रीन प्रोफ़ाइल वर्ष टूर्नामेंट क़ ख़ ग़ ज़ ड़ ढ़ फ़ य़"]
     for name in ("hi.json", "hi-osu.json"):
         texts.extend(json.loads((RESOURCES / "Localisation" / name).read_bytes()).values())
+    texts.append((RESOURCES.parent / "Localisation/HindiDates.cs").read_text(encoding="utf-8"))
 
     singles = [chr(i) for i in range(0x0900, 0x0980)]
     clusters = {s for text in texts for s in SYLLABLE_RE.findall(text) if len(s) > 1}

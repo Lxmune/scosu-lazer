@@ -37,7 +37,7 @@ namespace osu.Game.Overlays.Settings.Sections.Gameplay
                     HintText = ScosuCollectionsStrings.DelayHint,
                     Current = config.GetBindable<int>(OsuSetting.CollectionNextDelay),
                     KeyboardStep = 1,
-                    LabelFormat = v => v == 0 ? ScosuCollectionsStrings.Immediately : $@"{v}s",
+                    LabelFormat = v => v == 0 ? ScosuCollectionsStrings.Immediately : ScosuTimeStrings.Seconds(v),
                 })
                 {
                     Keywords = new[] { "collection", "auto", "next", "delay", "countdown" },

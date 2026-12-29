@@ -15,6 +15,7 @@ using osu.Framework.Localisation;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 
@@ -89,7 +90,7 @@ namespace osu.Game.Screens.Menu.Hub
             ShowContent();
 
             if (DateTime.TryParseExact(report.WeekStart, @"yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
-                SetEyebrowDetail(LocalisableString.Interpolate($@"{start.ToLocalisableString(@"MMM d")} – {start.AddDays(6).ToLocalisableString(@"MMM d")}"));
+                SetEyebrowDetail(LocalisableString.Interpolate($@"{ScosuTextFormatting.Day(start)} – {ScosuTextFormatting.Day(start.AddDays(6))}"));
 
             var highlights = ScosuMenuFormatting.PickHighlights(report);
             var highlight = highlights.FirstOrDefault();

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,6 +12,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering.Dummy;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.IO.Stores;
+using osu.Framework.Localisation;
 using osu.Framework.Text;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -53,6 +55,54 @@ namespace osu.Game.Tests.Localisation
             foreach (string cluster in syllables)
                 Assert.That(HindiText.Encode(cluster), Has.Length.EqualTo(1), $"Run tools/hindi-font/build.py for {cluster}");
         }
+
+        /// <summary>
+        /// The names .NET has for months and days would show as dots.
+        /// </summary>
+        [Test]
+        public void TestDates()
+        {
+            using var store = new ScosuLocalisationStore(@"hi");
+            Assert.That(store.EffectiveCulture.Name, Is.EqualTo(@"hi"));
+
+            for (int month = 1; month <= 12; month++)
+            {
+                var date = new DateTime(2026, month, month, 18, 5, 0);
+
+                foreach (string format in new[] { @"d MMMM yyyy h:mm tt", @"MMM ddd dddd", @"D", @"g" })
+                    assertDrawable(date.ToString(format, store.EffectiveCulture));
+
+                assertDrawable(localise(ScosuTextFormatting.Day(date, true, true), store));
+                assertDrawable(localise(ScosuTextFormatting.ShortestWeekday(date.DayOfWeek), store));
+            }
+
+            foreach (double seconds in new[] { 0, 5, 90, 7200, 90_000, 3_000_000, 60_000_000 })
+            {
+                assertDrawable(HindiDates.Relative(TimeSpan.FromSeconds(seconds)));
+                assertDrawable(HindiDates.Relative(TimeSpan.FromSeconds(-seconds)));
+            }
+
+            Assert.That(HindiDates.Relative(TimeSpan.FromHours(3.5)), Is.EqualTo(HindiText.Encode(@"3 घंटे पहले")));
+            Assert.That(HindiDates.Relative(TimeSpan.FromHours(-3.5)), Is.EqualTo(HindiText.Encode(@"3 घंटे में")));
+
+            static void assertDrawable(string text) => Assert.That(text, Does.Not.Match(@"[\u0900-\u097F]"));
+        }
+
+        [TestCase(@"en", @"28 Dec, 18:05")]
+        [TestCase(@"fr", @"28 déc., 18:05")]
+        [TestCase(@"ru", @"28 дек., 18:05")]
+        [TestCase(@"ja", @"12月28日 18:05")]
+        [TestCase(@"ko", @"12월 28일 18:05")]
+        [TestCase(@"zh", @"12月28日 18:05")]
+        public void TestDayFollowsLanguage(string culture, string expected)
+        {
+            using var store = new ScosuLocalisationStore(culture);
+            var day = ScosuTextFormatting.Day(new DateTime(2026, 12, 28, 18, 5, 0), withTime: true);
+            Assert.That(localise(day, store), Is.EqualTo(expected));
+        }
+
+        private static string localise(LocalisableString text, ILocalisationStore store)
+            => new CaseTransformableString(text, Casing.Default).GetLocalised(new LocalisationParameters(store, false));
 
         [TestCase(@"Regular")]
         [TestCase(@"SemiBold")]

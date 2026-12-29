@@ -7,6 +7,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Settings;
@@ -47,6 +48,22 @@ namespace osu.Game.Tests.Visual.UserInterface
         public void TestDisabled()
         {
             AddToggleStep("toggle disabled", disabled => enabled.Value = !disabled);
+        }
+
+        [TestCase("Save", false)]
+        [TestCase("Restore everything now", true)]
+        public void TestTextStaysInside(string text, bool shrinks)
+        {
+            RoundedButton button = null!;
+
+            AddStep("narrow button", () => Child = button = new RoundedButton { Width = 90, Text = text });
+            AddUntilStep("text inside", () =>
+            {
+                var shown = button.ChildrenOfType<OsuSpriteText>().Single().ScreenSpaceDrawQuad.AABBFloat;
+                var area = button.ScreenSpaceDrawQuad.AABBFloat;
+                return shown.Width > 0 && shown.Left > area.Left && shown.Right < area.Right;
+            });
+            AddAssert("smaller only if needed", () => button.ChildrenOfType<OsuSpriteText>().Single().Scale.X < 1, () => Is.EqualTo(shrinks));
         }
 
         [Test]

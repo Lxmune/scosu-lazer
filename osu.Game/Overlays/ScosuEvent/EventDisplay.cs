@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Globalization;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
@@ -74,28 +73,28 @@ namespace osu.Game.Overlays.ScosuEvent
         /// <summary>
         /// "3d 14h 22m", or "14m 07s" in the last hour.
         /// </summary>
-        public static string ShortCountdown(TimeSpan left)
+        public static LocalisableString ShortCountdown(TimeSpan left)
         {
             if (left < TimeSpan.Zero)
                 left = TimeSpan.Zero;
 
             if (left.TotalDays >= 1)
-                return $@"{(int)left.TotalDays}d {left.Hours}h {left.Minutes:00}m";
+                return ScosuTimeStrings.DaysHoursMinutes((int)left.TotalDays, left.Hours, left.Minutes);
             if (left.TotalHours >= 1)
-                return $@"{left.Hours}h {left.Minutes:00}m";
+                return ScosuTimeStrings.HoursMinutes(left.Hours, left.Minutes);
 
-            return $@"{left.Minutes}m {left.Seconds:00}s";
+            return ScosuTimeStrings.MinutesSeconds(left.Minutes, left.Seconds);
         }
 
         /// <summary>
         /// "15 Jul", in the user's time zone.
         /// </summary>
-        public static string Day(DateTimeOffset date) => date.ToLocalTime().ToString(@"d MMM", CultureInfo.CurrentCulture);
+        public static LocalisableString Day(DateTimeOffset date) => ScosuTextFormatting.Day(date.LocalDateTime);
 
         /// <summary>
         /// "15 Jul, 18:00", in the user's time zone.
         /// </summary>
-        public static string DayAndTime(DateTimeOffset date) => date.ToLocalTime().ToString(@"d MMM, HH:mm", CultureInfo.CurrentCulture);
+        public static LocalisableString DayAndTime(DateTimeOffset date) => ScosuTextFormatting.Day(date.LocalDateTime, withTime: true);
 
         /// <summary>
         /// The small pill telling whether the event is upcoming, live or over.

@@ -55,7 +55,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Ended on {0}"
         /// </summary>
-        public static LocalisableString EndedOn(string date) => new TranslatableString(getKey(@"ended_on"), @"Ended on {0}", date);
+        public static LocalisableString EndedOn(LocalisableString date) => new TranslatableString(getKey(@"ended_on"), @"Ended on {0}", date);
 
         /// <summary>
         /// "Days"
@@ -80,12 +80,12 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Started {0}"
         /// </summary>
-        public static LocalisableString Started(string date) => new TranslatableString(getKey(@"started"), @"Started {0}", date);
+        public static LocalisableString Started(LocalisableString date) => new TranslatableString(getKey(@"started"), @"Started {0}", date);
 
         /// <summary>
         /// "Ends {0}"
         /// </summary>
-        public static LocalisableString Ends(string date) => new TranslatableString(getKey(@"ends"), @"Ends {0}", date);
+        public static LocalisableString Ends(LocalisableString date) => new TranslatableString(getKey(@"ends"), @"Ends {0}", date);
 
         /// <summary>
         /// "Day {0} of {1}"
@@ -265,7 +265,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} plays · {1}"
         /// </summary>
-        public static LocalisableString PlaysAndTime(LocalisableString plays, string time) => new TranslatableString(getKey(@"plays_and_time"), @"{0} plays · {1}", plays, time);
+        public static LocalisableString PlaysAndTime(LocalisableString plays, LocalisableString time) => new TranslatableString(getKey(@"plays_and_time"), @"{0} plays · {1}", plays, time);
 
         /// <summary>
         /// "Time played"

@@ -8,6 +8,7 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Utils;
 
 namespace osu.Game.Graphics
@@ -73,7 +74,12 @@ namespace osu.Game.Graphics
             Scheduler.AddDelayed(updateTimeWithReschedule, timeUntilNextUpdate);
         }
 
-        protected virtual LocalisableString Format() => new LocalisableString(new HumanisedDate(Date));
+        protected virtual LocalisableString Format() => Relative(Date);
+
+        /// <summary>
+        /// "3 hours ago"
+        /// </summary>
+        public static LocalisableString Relative(DateTimeOffset date) => new LocalisableString(new HumanisedDate(date));
 
         private void updateTime() => Text = Format();
 
@@ -103,7 +109,9 @@ namespace osu.Game.Graphics
             /// </remarks>
             public bool Equals(ILocalisableStringData? other) => false;
 
-            public string GetLocalised(LocalisationParameters parameters) => HumanizerUtils.Humanize(Date);
+            public string GetLocalised(LocalisationParameters parameters) => parameters.Store?.EffectiveCulture.Name == @"hi"
+                ? HindiDates.Relative(DateTimeOffset.Now - Date)
+                : HumanizerUtils.Humanize(Date);
 
             public override string ToString() => GetLocalised(LocalisationParameters.DEFAULT);
         }

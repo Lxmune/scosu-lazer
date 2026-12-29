@@ -62,6 +62,9 @@ namespace osu.Game.Screens.Menu.Hub
         private readonly Container hoverOutline;
         private readonly Drawable foot;
         private readonly SpriteIcon footIcon;
+        /// <summary>The least space between the eyebrow and its detail.</summary>
+        private const float min_eyebrow_gap = 6;
+
         private readonly OsuSpriteText eyebrowDetail;
         private readonly OsuSpriteText footText;
         private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
@@ -273,6 +276,23 @@ namespace osu.Game.Screens.Menu.Hub
             var c = colour ?? ScosuMenuStyle.TEXT_DIM;
             footIcon.Colour = c;
             footText.Colour = c;
+        }
+
+        /// <summary>
+        /// Both ends of the heading get smaller when a language's words are too long for the tile.
+        /// </summary>
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            float wanted = Eyebrow.DrawWidth + eyebrowDetail.DrawWidth;
+
+            if (wanted <= 0 || Eyebrow.Parent == null)
+                return;
+
+            var scale = new Vector2(Math.Clamp((Eyebrow.Parent.ChildSize.X - min_eyebrow_gap) / wanted, 0.7f, 1));
+            Eyebrow.Scale = scale;
+            eyebrowDetail.Scale = scale;
         }
 
         /// <summary>

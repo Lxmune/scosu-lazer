@@ -353,7 +353,7 @@ namespace osu.Game.Screens.Menu.Hub
                 return;
             }
 
-            string left = EventDisplay.ShortCountdown(target - DateTimeOffset.Now);
+            LocalisableString left = EventDisplay.ShortCountdown(target - DateTimeOffset.Now);
 
             eventLine.Set(default, ev.Title, ev.Status == ScosuEventStatus.Upcoming ? MenuHubStrings.StartsIn(left) : MenuHubStrings.EndsInLower(left));
             eventItem.Wanted = true;

@@ -373,7 +373,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                             Anchor = Anchor.CentreRight,
                                             Origin = Anchor.CentreRight,
                                             Margin = new MarginPadding { Left = 8 },
-                                            Text = change.At.ToLocalTime().ToLocalisableString(@"MMM d, HH:mm"),
+                                            Text = ScosuTextFormatting.Day(change.At.LocalDateTime, withTime: true),
                                             Font = OsuFont.GetFont(size: 11),
                                             Colour = colourProvider.Content2,
                                         },
@@ -417,6 +417,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             @"description" => ScosuCollectionsStrings.FieldDescription,
             @"visibility" => ScosuCollectionsStrings.FieldVisibility,
             @"appearance" => ScosuCollectionsStrings.FieldAppearance,
+            @"tags" => ScosuCollectionsStrings.FieldTags,
             _ => field,
         };
 

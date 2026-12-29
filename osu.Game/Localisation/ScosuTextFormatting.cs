@@ -58,6 +58,46 @@ namespace osu.Game.Localisation
         }
 
         /// <summary>
+        /// "28 Dec", "28 Dec 2026", or "28 Dec, 18:00".
+        /// </summary>
+        public static LocalisableString Day(DateTime date, bool withYear = false, bool withTime = false) => new LocalisableString(new DayString(date, withYear, withTime));
+
+        private record DayString(DateTime Date, bool WithYear, bool WithTime) : ILocalisableStringData
+        {
+            public string GetLocalised(LocalisationParameters parameters)
+            {
+                var culture = parameters.Store?.EffectiveCulture ?? CultureInfo.InvariantCulture;
+                string format = culture.TwoLetterISOLanguageName switch
+                {
+                    @"ja" or @"zh" => $@"{(WithYear ? @"yyyy年" : string.Empty)}M月d日{(WithTime ? @" HH:mm" : string.Empty)}",
+                    @"ko" => $@"{(WithYear ? @"yyyy년 " : string.Empty)}M월 d일{(WithTime ? @" HH:mm" : string.Empty)}",
+                    _ => $@"d MMM{(WithYear ? @" yyyy" : string.Empty)}{(WithTime ? @", HH:mm" : string.Empty)}",
+                };
+
+                return Date.ToString(format, culture);
+            }
+
+            public bool Equals(ILocalisableStringData? other) => Equals(other as DayString);
+
+            public override string ToString() => GetLocalised(LocalisationParameters.DEFAULT);
+        }
+
+        /// <summary>
+        /// A weekday in one or two letters.
+        /// </summary>
+        public static LocalisableString ShortestWeekday(DayOfWeek day) => new LocalisableString(new WeekdayString(day));
+
+        private record WeekdayString(DayOfWeek Day) : ILocalisableStringData
+        {
+            public string GetLocalised(LocalisationParameters parameters)
+                => (parameters.Store?.EffectiveCulture ?? CultureInfo.InvariantCulture).DateTimeFormat.GetShortestDayName(Day);
+
+            public bool Equals(ILocalisableStringData? other) => Equals(other as WeekdayString);
+
+            public override string ToString() => GetLocalised(LocalisationParameters.DEFAULT);
+        }
+
+        /// <summary>
         /// A short date and time, as the language in use writes them.
         /// </summary>
         public static LocalisableString ShortDateTime(DateTime date) => new LocalisableString(new ShortDateTimeString(date));

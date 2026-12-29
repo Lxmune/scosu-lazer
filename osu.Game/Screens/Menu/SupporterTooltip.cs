@@ -249,7 +249,7 @@ namespace osu.Game.Screens.Menu
             if (state != SupporterWeekState.Lost && status.IfKept.DaysLost > 0)
                 mondayBody.Add(text(ScosuSupporterStrings.OverCeiling(status.IfKept.DaysLost, status.CeilingDays), ScosuMenuStyle.Body(11), ScosuMenuStyle.TEXT_DIM));
 
-            string untilMonday = EventDisplay.ShortCountdown(status.Week.EndsAt - DateTimeOffset.Now);
+            LocalisableString untilMonday = EventDisplay.ShortCountdown(status.Week.EndsAt - DateTimeOffset.Now);
 
             // The rail out of a finished step carries its colour into the next; out of an unfinished one it fades.
             ColourInfo railFrom(StepState step, Color4 from, Color4 to) => step == StepState.Done || step == StepState.Failed
@@ -504,7 +504,7 @@ namespace osu.Game.Screens.Menu
             bool timed = !status.Tag && status.DaysLeft > 0;
 
             LocalisableString time = timed && status.RunningUntil is { } until
-                ? ScosuSupporterStrings.Until(until.ToLocalTime().ToLocalisableString(@"d MMM"))
+                ? ScosuSupporterStrings.Until(ScosuTextFormatting.Day(until.LocalDateTime))
                 : SupporterHeartsRow.TimeText(status);
             LocalisableString subtitle = LocalisableString.Interpolate($@"{ScosuSupporterStrings.Level(status.Hearts, status.MaxHearts)} · {time}");
 

@@ -149,7 +149,7 @@ namespace osu.Game.Utils
                     && LanguageExtensions.TryParseCultureCode(cultureCode, out var language)
                     && format_mapping.TryGetValue(language, out string? format))
                 {
-                    return Date.ToString(format);
+                    return Date.ToString(format, parameters.Store!.EffectiveCulture);
                 }
 
                 return Date.ToString(@"d MMM yyyy");
