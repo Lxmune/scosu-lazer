@@ -7,6 +7,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -190,7 +191,7 @@ namespace osu.Game.Overlays.Dashboard.Now
             board = NowDisplay.SelectedLeaderboard(ruleset.Value, mods.Value, api);
 
             var scope = country.Value ? ScosuDashboardStrings.LadderCountry : ScosuDashboardStrings.LadderGlobal;
-            heading.Text = $@"{scope} · {board.Name}".ToUpperInvariant();
+            heading.Text = LocalisableString.Interpolate($@"{scope} · {board.Name}").ToUpper();
 
             // The user's own statistics are those of the mode on their profile, which may be another one.
             var stats = statisticsProvider == null ? api.LocalUser.Value.Statistics : statisticsProvider.GetStatisticsFor(board);
@@ -581,7 +582,7 @@ namespace osu.Game.Overlays.Dashboard.Now
 
             var board = NowDisplay.SelectedLeaderboard(ruleset.Value, mods.Value, api);
             shownLeaderboard = board.ShortName;
-            heading.Text = $@"{ScosuDashboardStrings.WeekFriends} · {board.Name}".ToUpperInvariant();
+            heading.Text = LocalisableString.Interpolate($@"{ScosuDashboardStrings.WeekFriends} · {board.Name}").ToUpper();
 
             var req = request = new GetGainedRankingsRequest(board, GainedRankingsPeriod.Week, RankingsSortCriteria.Friends);
             req.Success += response =>
@@ -616,15 +617,15 @@ namespace osu.Game.Overlays.Dashboard.Now
             bar.ResizeWidthTo((float)mine / top, 300, Easing.OutQuint);
         }
 
-        private static string ordinal(int n) => (n % 100) switch
+        private static LocalisableString ordinal(int n) => (n % 100) switch
         {
-            11 or 12 or 13 => $@"{n}th",
+            11 or 12 or 13 => ScosuDashboardStrings.OrdinalTh(n),
             _ => (n % 10) switch
             {
-                1 => $@"{n}st",
-                2 => $@"{n}nd",
-                3 => $@"{n}rd",
-                _ => $@"{n}th",
+                1 => ScosuDashboardStrings.OrdinalSt(n),
+                2 => ScosuDashboardStrings.OrdinalNd(n),
+                3 => ScosuDashboardStrings.OrdinalRd(n),
+                _ => ScosuDashboardStrings.OrdinalTh(n),
             },
         };
 

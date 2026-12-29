@@ -15,12 +15,12 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "This session: {0}"
         /// </summary>
-        public static LocalisableString Summary(string parts) => new TranslatableString(getKey(@"summary"), @"This session: {0}", parts);
+        public static LocalisableString Summary(LocalisableString parts) => new TranslatableString(getKey(@"summary"), @"This session: {0}", parts);
 
         /// <summary>
         /// "This session: {0}. Best: {1}, {2}"
         /// </summary>
-        public static LocalisableString SummaryWithBest(string parts, string map, string accuracy)
+        public static LocalisableString SummaryWithBest(LocalisableString parts, string map, LocalisableString accuracy)
             => new TranslatableString(getKey(@"summary_with_best"), @"This session: {0}. Best: {1}, {2}", parts, map, accuracy);
 
         /// <summary>

@@ -238,7 +238,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "until {0}"
         /// </summary>
-        public static LocalisableString Until(string date) => new TranslatableString(getKey(@"until"), @"until {0}", date);
+        public static LocalisableString Until(LocalisableString date) => new TranslatableString(getKey(@"until"), @"until {0}", date);
 
         /// <summary>
         /// "A full day: every daily task done. {0} full days keep a week (Monday to Monday, UTC): +1 heart, a missed week takes 2. Supporter time never goes past {1} days."

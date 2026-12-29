@@ -222,13 +222,13 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "You are silenced until {0}: {1}. Click to see your account standing."
         /// </summary>
-        public static LocalisableString Silenced(string until, string reason)
+        public static LocalisableString Silenced(LocalisableString until, string reason)
             => new TranslatableString(getKey(@"silenced"), @"You are silenced until {0}: {1}. Click to see your account standing.", until, reason);
 
         /// <summary>
         /// "You are silenced until {0}. Click to see your account standing."
         /// </summary>
-        public static LocalisableString SilencedNoReason(string until)
+        public static LocalisableString SilencedNoReason(LocalisableString until)
             => new TranslatableString(getKey(@"silenced_no_reason"), @"You are silenced until {0}. Click to see your account standing.", until);
 
         /// <summary>

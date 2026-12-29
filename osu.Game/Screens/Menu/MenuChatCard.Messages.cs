@@ -76,7 +76,7 @@ namespace osu.Game.Screens.Menu
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
-                        Text = "Choose a chat with +",
+                        Text = ScosuMenuStrings.MenuChatChooseWithPlus,
                         Font = OsuFont.GetFont(size: 11.5f, weight: FontWeight.Regular),
                         Colour = Color4.White.Opacity(0.45f),
                     },
@@ -100,7 +100,7 @@ namespace osu.Game.Screens.Menu
                             new OsuSpriteText
                             {
                                 Margin = new MarginPadding { Horizontal = 10, Vertical = 3 },
-                                Text = @"↓ Latest",
+                                Text = ScosuMenuStrings.MenuChatJumpToLatest,
                                 Font = OsuFont.GetFont(size: 10.5f, weight: FontWeight.SemiBold),
                                 Colour = Color4.White,
                             },
@@ -135,7 +135,7 @@ namespace osu.Game.Screens.Menu
                 }
 
                 channel = newChannel;
-                emptyState.Text = channel == null ? "Choose a chat with +" : ScosuMenuStrings.MenuChatEmpty;
+                emptyState.Text = channel == null ? ScosuMenuStrings.MenuChatChooseWithPlus : ScosuMenuStrings.MenuChatEmpty;
 
                 if (channel != null)
                 {

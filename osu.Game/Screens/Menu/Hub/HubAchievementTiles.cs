@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Globalization;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -187,7 +186,7 @@ namespace osu.Game.Screens.Menu.Hub
             });
 
             var latest = achievements.Max(a => a.AchievedAt);
-            SetFoot(FontAwesome.Solid.Award, MenuHubStrings.LatestMedal(latest.ToLocalTime().ToString(@"d MMM yyyy", CultureInfo.CurrentCulture)));
+            SetFoot(FontAwesome.Solid.Award, MenuHubStrings.LatestMedal(latest.ToLocalTime().ToLocalisableString(@"d MMM yyyy")));
             SetAction(() => Game?.ShowUser(Api.LocalUser.Value));
         }
     }

@@ -6,6 +6,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 
 namespace osu.Game.Overlays.Settings.Sections.Gameplay
 {
@@ -14,7 +15,7 @@ namespace osu.Game.Overlays.Settings.Sections.Gameplay
     /// </summary>
     public partial class CollectionPlaySettings : SettingsSubsection
     {
-        protected override LocalisableString Header => @"Collection play";
+        protected override LocalisableString Header => ScosuCollectionsStrings.CollectionPlay;
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
@@ -23,8 +24,8 @@ namespace osu.Game.Overlays.Settings.Sections.Gameplay
             {
                 new SettingsItemV2(new FormCheckBox
                 {
-                    Caption = @"Skip results between maps",
-                    HintText = @"After passing a map in a collection, go straight to the next one. Scores are still saved and submitted, and the collection's total results are shown at the end.",
+                    Caption = ScosuCollectionsStrings.SkipResultsBetweenMaps,
+                    HintText = ScosuCollectionsStrings.SkipResultsHint,
                     Current = config.GetBindable<bool>(OsuSetting.CollectionSkipResults),
                 })
                 {
@@ -32,11 +33,11 @@ namespace osu.Game.Overlays.Settings.Sections.Gameplay
                 },
                 new SettingsItemV2(new FormSliderBar<int>
                 {
-                    Caption = @"Delay before the next map",
-                    HintText = @"How long the ""Up next"" screen waits after a pass before starting the next map. 0 starts it immediately.",
+                    Caption = ScosuCollectionsStrings.DelayBeforeTheNextMap,
+                    HintText = ScosuCollectionsStrings.DelayHint,
                     Current = config.GetBindable<int>(OsuSetting.CollectionNextDelay),
                     KeyboardStep = 1,
-                    LabelFormat = v => v == 0 ? @"Immediately" : $@"{v}s",
+                    LabelFormat = v => v == 0 ? ScosuCollectionsStrings.Immediately : $@"{v}s",
                 })
                 {
                     Keywords = new[] { "collection", "auto", "next", "delay", "countdown" },

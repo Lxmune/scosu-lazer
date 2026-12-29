@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
@@ -171,7 +172,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                 new TruncatingSpriteText
                                 {
                                     RelativeSizeAxes = Axes.X,
-                                    Text = $@"{OnlineCollectionDetailStrings.SessionTitle} · {Queue.CollectionName}",
+                                    Text = LocalisableString.Interpolate($@"{OnlineCollectionDetailStrings.SessionTitle} · {Queue.CollectionName}"),
                                     Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                                     Colour = colourProvider.Content2,
                                 },

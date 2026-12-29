@@ -12,10 +12,12 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Localisation;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osuTK;
 using osuTK.Graphics;
@@ -244,7 +246,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             {
                 new Drawable[]
                 {
-                    lengthStat = new Stat(@"Length"),
+                    lengthStat = new Stat(ScosuSmartPicksStrings.Length),
                     bpmStat = new Stat(@"BPM"),
                     arStat = new Stat(@"AR"),
                     // The last column hugs the right edge, like the gain-per-minute figure below it.
@@ -265,7 +267,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                     Direction = FillDirection.Vertical,
                     Children = new Drawable[]
                     {
-                        createLabel(@"Estimated gain"),
+                        createLabel(ScosuSmartPicksStrings.EstimatedGain),
                         gainValueText = new OsuSpriteText
                         {
                             Font = OsuFont.GetFont(size: 32, weight: FontWeight.Bold),
@@ -283,7 +285,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                     Margin = new MarginPadding { Bottom = 5 },
                     Children = new Drawable[]
                     {
-                        createLabel(@"Gain per minute", Anchor.TopRight),
+                        createLabel(ScosuSmartPicksStrings.GainPerMinute, Anchor.TopRight),
                         gainRateText = new OsuSpriteText
                         {
                             Anchor = Anchor.TopRight,
@@ -348,7 +350,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                         {
                             new OsuSpriteText
                             {
-                                Text = @"Best combo",
+                                Text = ScosuSmartPicksStrings.BestCombo,
                                 Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                                 Colour = fade_colour,
                             },
@@ -415,7 +417,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             }
         };
 
-        private static OsuSpriteText createLabel(string text, Anchor anchor = Anchor.TopLeft) => new OsuSpriteText
+        private static OsuSpriteText createLabel(LocalisableString text, Anchor anchor = Anchor.TopLeft) => new OsuSpriteText
         {
             Anchor = anchor,
             Origin = anchor,
@@ -447,9 +449,9 @@ namespace osu.Game.Screens.Select.SmartPicks
             kindChip.SetKind(kind);
             coverFallback.Colour = ColourInfo.GradientVertical(SmartPicksFormatting.GetKindColour(kind).Opacity(0.28f), card_bg);
             titleText.Text = pick.Title;
-            subtitleText.Text = $@"{pick.Artist}  ·  mapped by {pick.Creator}";
+            subtitleText.Text = ScosuSmartPicksStrings.MappedBy(pick.Artist, pick.Creator);
             starPill.SetStars(pick.Stars, colours);
-            difficultyText.Text = $@"{pick.Difficulty}  ·  {SmartPicksFormatting.FormatStatus(pick.Status)}";
+            difficultyText.Text = LocalisableString.Interpolate($@"{pick.Difficulty}  ·  {SmartPicksFormatting.FormatStatusText(pick.Status)}");
 
             lengthStat.Value = SmartPicksFormatting.FormatLength(pick.LengthSeconds);
             bpmStat.Value = pick.BPM.ToString(@"0.#", CultureInfo.InvariantCulture);
@@ -465,8 +467,8 @@ namespace osu.Game.Screens.Select.SmartPicks
             string accuracy = pick.Accuracy.ToString(@"0.##", CultureInfo.InvariantCulture);
             string target = formatScore(pick.TargetScore);
             scoreBar.SetProgress(pick.TargetScore > 0 ? (float)Math.Clamp((double)pick.BestScore / pick.TargetScore, 0, 1) : 0);
-            bestScoreText.Text = pick.BestScore > 0 ? $@"Best · {formatScore(pick.BestScore)}" : @"Unplayed";
-            targetScoreText.Text = pick.Accuracy > 0 ? $@"Target · {target} at {accuracy}% FC" : $@"Target · {target}";
+            bestScoreText.Text = pick.BestScore > 0 ? ScosuSmartPicksStrings.BestScore(formatScore(pick.BestScore)) : ScosuSmartPicksStrings.Unplayed;
+            targetScoreText.Text = pick.Accuracy > 0 ? ScosuSmartPicksStrings.TargetAccuracy(target, accuracy) : ScosuSmartPicksStrings.Target(target);
 
             bool hasCombo = pick.MaxCombo > 0 && pick.Combo > 0;
             comboSection.Alpha = hasCombo ? 1 : 0;
@@ -476,8 +478,8 @@ namespace osu.Game.Screens.Select.SmartPicks
                 comboText.Text = SmartPicksFormatting.FormatCombo(pick.Combo, pick.MaxCombo);
             }
 
-            string reason = string.IsNullOrWhiteSpace(pick.Reason) ? SmartPicksFormatting.FormatKind(kind) : pick.Reason.Trim();
-            reasonText.Text = $@"Why this map?  ·  {reason}";
+            LocalisableString reason = string.IsNullOrWhiteSpace(pick.Reason) ? SmartPicksFormatting.FormatKindText(kind) : pick.Reason.Trim();
+            reasonText.Text = ScosuSmartPicksStrings.Reason(reason);
             explanationFlow.Text = string.IsNullOrWhiteSpace(pick.Explanation) ? fallbackExplanation(pick, accuracy) : pick.Explanation;
 
             string tags = string.Join(@"  ·  ", pick.Tags.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()));
@@ -490,14 +492,14 @@ namespace osu.Game.Screens.Select.SmartPicks
         /// <summary>
         /// For servers that send no explanation: what the numbers above already say, in a sentence.
         /// </summary>
-        private static string fallbackExplanation(APISmartPick pick, string accuracy)
+        private static LocalisableString fallbackExplanation(APISmartPick pick, string accuracy)
         {
             string gain = SmartPicksFormatting.FormatGain(pick.EstimatedGain).TrimStart('+');
-            string fc = pick.Accuracy > 0 ? $@"a full combo at {accuracy}% accuracy" : @"a full combo";
+
 
             return pick.BestScore > 0
-                ? $@"Your best run leaves {gain} on the table. Try {fc}."
-                : $@"Starter estimate based on {fc}. One pass unlocks personal estimates.";
+                ? pick.Accuracy > 0 ? ScosuSmartPicksStrings.ImproveEstimateAccuracy(gain, accuracy) : ScosuSmartPicksStrings.ImproveEstimate(gain)
+                : pick.Accuracy > 0 ? ScosuSmartPicksStrings.StarterEstimateAccuracy(accuracy) : ScosuSmartPicksStrings.StarterEstimate;
         }
 
         /// <summary>
@@ -550,7 +552,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                 set => valueText.Text = value;
             }
 
-            public Stat(string label, bool alignRight = false)
+            public Stat(LocalisableString label, bool alignRight = false)
             {
                 Anchor anchor = alignRight ? Anchor.TopRight : Anchor.TopLeft;
 
@@ -615,7 +617,7 @@ namespace osu.Game.Screens.Select.SmartPicks
         public void SetKind(string kind)
         {
             background.Colour = SmartPicksFormatting.GetKindColour(kind);
-            label.Text = SmartPicksFormatting.FormatKind(kind);
+            label.Text = SmartPicksFormatting.FormatKindText(kind);
         }
     }
 

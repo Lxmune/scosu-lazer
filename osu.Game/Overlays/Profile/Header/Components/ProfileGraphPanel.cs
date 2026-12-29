@@ -9,6 +9,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osuTK;
 using osuTK.Graphics;
 
@@ -71,7 +72,7 @@ namespace osu.Game.Overlays.Profile.Header.Components
                                 {
                                     Anchor = Anchor.BottomLeft,
                                     Origin = Anchor.BottomLeft,
-                                    Text = @"90 days",
+                                    Text = ScosuProfileStrings.NinetyDays,
                                     Font = OsuFont.GetFont(size: 11),
                                     Colour = colourProvider.Foreground1,
                                 },

@@ -4,6 +4,7 @@
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Select.SmartPicks;
@@ -22,7 +23,7 @@ namespace osu.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load()
         {
-            Text = @"Smart picks";
+            Text = ScosuSmartPicksStrings.SmartPicks;
             Icon = FontAwesome.Solid.Star;
             updateAccentColour();
         }

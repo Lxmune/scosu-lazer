@@ -165,7 +165,7 @@ namespace osu.Game.Overlays.FirstRunSetup
                     foreach (var checkbox in checkboxes)
                         checkbox.SetCount(null);
 
-                    information.Text = t.Exception?.InnerException is LazerImportException e ? e.Message : ScosuImportStrings.Failed;
+                    information.Text = t.Exception?.InnerException is LazerImportException e ? e.LocalisableMessage : ScosuImportStrings.Failed;
                 }
             }));
         }

@@ -23,6 +23,32 @@ namespace osu.Game.Localisation
         public static LocalisableString RestrictedHint(string username)
             => new TranslatableString(getKey(@"restricted_hint"), @"{0} broke the rules: this account is left out of rankings and leaderboards.", username);
 
+        /// <summary>
+        /// "90 days"
+        /// </summary>
+        public static LocalisableString NinetyDays => new TranslatableString(getKey(@"ninety_days"), @"90 days");
+
+        /// <summary>
+        /// "no change"
+        /// </summary>
+        public static LocalisableString NoChange => new TranslatableString(getKey(@"no_change"), @"no change");
+
+        /// <summary>
+        /// "now"
+        /// </summary>
+        public static LocalisableString GraphNow => new TranslatableString(getKey(@"graph_now"), @"now");
+
+        /// <summary>
+        /// "{0} day ago|{0} days ago"
+        /// </summary>
+        public static LocalisableString GraphDaysAgo(int days)
+            => new PluralisableString(new TranslatableString(getKey(@"graph_days_ago"), @"{0} day ago|{0} days ago", days), days, '|');
+
+        /// <summary>
+        /// "Recent Plays"
+        /// </summary>
+        public static LocalisableString RecentPlays => new TranslatableString(getKey(@"recent_plays"), @"Recent Plays");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

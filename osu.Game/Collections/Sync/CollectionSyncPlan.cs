@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using osu.Framework.Localisation;
+using osu.Game.Localisation;
 
 namespace osu.Game.Collections.Sync
 {
@@ -14,9 +16,9 @@ namespace osu.Game.Collections.Sync
     {
         public string Label { get; init; } = string.Empty;
 
-        public string DisplayName => Label.Length > 0 ? Label
-            : BeatmapId > 0 ? $"Beatmap #{BeatmapId}"
-            : $"Unknown map {Md5[..Math.Min(8, Md5.Length)]}";
+        public LocalisableString DisplayName => Label.Length > 0 ? Label
+            : BeatmapId > 0 ? ScosuCollectionPicksStrings.BeatmapId(BeatmapId)
+            : ScosuCollectionLibraryStrings.UnknownMap(Md5[..Math.Min(8, Md5.Length)]);
     }
 
     /// <summary>

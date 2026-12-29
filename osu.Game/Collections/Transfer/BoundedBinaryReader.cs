@@ -5,6 +5,8 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.Text;
+using osu.Framework.Localisation;
+using osu.Game.Localisation;
 
 namespace osu.Game.Collections.Transfer
 {
@@ -35,15 +37,15 @@ namespace osu.Game.Collections.Transfer
         /// <summary>
         /// Reads an element count, rejecting values which the rest of the file could not possibly hold.
         /// </summary>
-        public int ReadCount(int maximum, int minimumElementBytes, string what)
+        public int ReadCount(int maximum, int minimumElementBytes, Func<int, LocalisableString> outOfRange, Func<int, LocalisableString> truncated)
         {
             int count = ReadInt32();
 
             if (count < 0 || count > maximum)
-                throw new CollectionFileException($"The file claims {count} {what}, outside the supported range.");
+                throw new CollectionFileException(outOfRange(count));
 
             if ((long)count * minimumElementBytes > Remaining)
-                throw new CollectionFileException($"The file is truncated: it claims {count} {what}.");
+                throw new CollectionFileException(truncated(count));
 
             return count;
         }
@@ -58,13 +60,13 @@ namespace osu.Game.Collections.Transfer
             for (int shift = 0;; shift += 7)
             {
                 if (shift > 28)
-                    throw new CollectionFileException("The file contains a malformed string length.");
+                    throw new CollectionFileException(ScosuCollectionErrorStrings.FileMalformedString);
 
                 byte b = ReadByte();
 
                 // A fifth byte can only supply the top three bits of a positive length; anything more would be silently lost.
                 if (shift == 28 && (b & 0x7F) > 0x07)
-                    throw new CollectionFileException("The file contains a malformed string length.");
+                    throw new CollectionFileException(ScosuCollectionErrorStrings.FileMalformedString);
 
                 length |= (b & 0x7F) << shift;
 
@@ -73,7 +75,7 @@ namespace osu.Game.Collections.Transfer
             }
 
             if (length < 0 || length > maximumBytes)
-                throw new CollectionFileException("The file contains a string longer than supported.");
+                throw new CollectionFileException(ScosuCollectionErrorStrings.FileStringTooLong);
 
             return Encoding.UTF8.GetString(take(length));
         }
@@ -92,14 +94,14 @@ namespace osu.Game.Collections.Transfer
                     return ReadString(maximumBytes);
 
                 default:
-                    throw new CollectionFileException("The file is not a valid osu! collection database.");
+                    throw new CollectionFileException(ScosuCollectionErrorStrings.FileInvalidDatabase);
             }
         }
 
         private ReadOnlySpan<byte> take(int count)
         {
             if (count > Remaining)
-                throw new CollectionFileException("The file ends unexpectedly (truncated or damaged).");
+                throw new CollectionFileException(ScosuCollectionErrorStrings.FileEndsUnexpectedly);
 
             var span = new ReadOnlySpan<byte>(data, position, count);
             position += count;

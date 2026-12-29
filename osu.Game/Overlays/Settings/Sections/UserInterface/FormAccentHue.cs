@@ -17,6 +17,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Screens.Menu;
 using osuTK;
 using osuTK.Graphics;
@@ -195,7 +196,7 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 : ScosuMenuStyle.HueColour(wrapped, 0.9f, 0.68f);
 
             valueLabel.Text = wrapped == ScosuMenuStyle.DEFAULT_HUE
-                ? $@"Default ({wrapped}°)"
+                ? ScosuMenuStrings.AccentHueDefault(wrapped)
                 : $@"{wrapped}°";
             valueLabel.Colour = colourProvider.Content2;
             captionText.Colour = current.Disabled ? colourProvider.Background1 : colourProvider.Content2;

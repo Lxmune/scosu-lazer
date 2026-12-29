@@ -25,6 +25,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -276,7 +277,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                         Width = 110,
                                         Height = 32,
                                         BackgroundColour = colourProvider.Background3,
-                                        Text = @"Edit rules",
+                                        Text = ScosuCollectionDetailStrings.EditRules,
                                         Action = () => EditRulesRequested?.Invoke(this),
                                     } : Empty(),
                                 },
@@ -513,7 +514,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                            && FilterState.ActiveFilterCount <= (FilterState.InstalledFilter == CollectionInstalledFilter.InstalledOnly ? 1 : 0);
                 filterEmptyText.Text = installedOnlyActive
                     ? OnlineCollectionDetailStrings.NoInstalledMaps
-                    : @"No maps match the current filters.";
+                    : ScosuCollectionDetailStrings.NoMatches;
                 filterEmptyText.Alpha = anyFilter && visible == 0 && rows.Count > 0 ? 1 : 0;
             }
 
@@ -669,13 +670,13 @@ namespace osu.Game.Overlays.BeatmapCollections
                 subscribeInFlight = false;
                 detail.IsSubscribed = wasSubscribed;
                 updateSubscribeButton();
-                showStatus(OnlineBeatmapCollectionStrings.DescribeFailure(req, error, @"Couldn't update subscription. Try again."));
+                showStatus(OnlineBeatmapCollectionStrings.DescribeFailure(req, error, ScosuCollectionDetailStrings.UpdateSubscriptionFailed));
             });
             api.Queue(req);
         }
 
-        private static string updatesTabLabel(APIBeatmapCollectionDetail detail)
-            => detail.UnseenChanges is > 0 ? $@"Updates (+{detail.UnseenChanges.Value:N0})" : @"Updates";
+        private static LocalisableString updatesTabLabel(APIBeatmapCollectionDetail detail)
+            => detail.UnseenChanges is > 0 ? ScosuCollectionDetailStrings.UpdatesCount(detail.UnseenChanges.Value) : ScosuCollectionDetailStrings.Updates;
 
         private void updateUpdatesTabLabel()
         {
@@ -694,7 +695,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             if (subscribeButton == null || Detail == null)
                 return;
 
-            subscribeButton.SetText(Detail.IsSubscribed ? @"Subscribed" : @"Subscribe");
+            subscribeButton.SetText(Detail.IsSubscribed ? ScosuCollectionDetailStrings.Subscribed : ScosuCollectionDetailStrings.Subscribe);
             subscribeButton.SetActive(Detail.IsSubscribed);
             subscribeButton.Enabled.Value = api.IsLoggedIn && !subscribeInFlight;
         }
@@ -746,10 +747,10 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 if (Progress != null && Progress.Total > 0)
                 {
-                    string rankedPart = Progress.RankedScore > 0
-                        ? $@" · {OnlineCollectionFilterEngine.FormatCompactScore(Progress.RankedScore)} score"
-                        : string.Empty;
-                    progressSummaryText.Text = $@"{Progress.Passed}/{Progress.Total} passed · {Progress.FullCombos} FC · {Progress.Ss} SS{rankedPart}";
+                    var progress = ScosuCollectionDetailStrings.Progress(Progress.Passed, Progress.Total, Progress.FullCombos, Progress.Ss);
+                    progressSummaryText.Text = Progress.RankedScore > 0
+                        ? LocalisableString.Interpolate($@"{progress} · {ScosuCollectionDetailStrings.RankedScore(OnlineCollectionFilterEngine.FormatCompactScore(Progress.RankedScore))}")
+                        : progress;
                     progressSummaryText.Alpha = 1;
                 }
                 else
@@ -801,7 +802,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Text = @"Up next:",
+                        Text = ScosuCollectionDetailStrings.UpNext,
                         Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
                         Colour = colourProvider.Content2,
                     },
@@ -818,7 +819,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Text = $@"· {pick.Reason}",
+                        Text = LocalisableString.Interpolate($@"· {pick.ReasonText}"),
                         Font = OsuFont.GetFont(size: 11),
                         Colour = colourProvider.Content2,
                     },
@@ -864,7 +865,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     Width = 86,
                                     Height = 22,
                                     BackgroundColour = colourProvider.Background3,
-                                    Text = pick.IsInstalled ? @"Continue" : @"Download",
+                                    Text = pick.IsInstalled ? ScosuCollectionDetailStrings.Continue : ScosuCollectionDetailStrings.Download,
                                     Action = PlayNextSuggested,
                                 },
                             },
@@ -962,13 +963,13 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     Action = ToggleFavourite,
                                     Enabled = { Value = api.IsLoggedIn },
                                 },
-                                subscribeButton = new CollectionPillButton(detail.IsSubscribed ? @"Subscribed" : @"Subscribe")
+                                subscribeButton = new CollectionPillButton(detail.IsSubscribed ? ScosuCollectionDetailStrings.Subscribed : ScosuCollectionDetailStrings.Subscribe)
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
                                     Action = ToggleSubscription,
                                 },
-                                new CollectionPillButton(@"Save / sync")
+                                new CollectionPillButton(ScosuCollectionDetailStrings.SaveSync)
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
@@ -1008,7 +1009,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         Origin = Anchor.CentreLeft,
                         Text = IsDynamic
                             ? DynamicEvaluation?.Truncated == true
-                                ? $@"{OnlineBeatmapCollectionStrings.BeatmapCount(detail.BeatmapCount)} (rule limit reached)"
+                                ? ScosuCollectionDetailStrings.RuleLimitReached(detail.BeatmapCount)
                                 : OnlineBeatmapCollectionStrings.BeatmapCount(detail.BeatmapCount)
                             : OnlineBeatmapCollectionStrings.BeatmapCountOfMax(detail.BeatmapCount),
                         Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
@@ -1181,7 +1182,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
-                        Text = IsDynamic ? @"No maps match these rules." : OnlineBeatmapCollectionStrings.EmptyCollectionBeatmaps,
+                        Text = IsDynamic ? ScosuCollectionDetailStrings.NoRuleMatches : OnlineBeatmapCollectionStrings.EmptyCollectionBeatmaps,
                         Font = OsuFont.GetFont(size: 15),
                         Colour = colourProvider.Content2,
                     },
@@ -1227,14 +1228,14 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Spacing = new Vector2(4, 0),
             };
 
-            detailTabButtons.Add(new OnlineCollectionDetailTabButton(OnlineCollectionDetailTab.Maps, @"Maps", FontAwesome.Solid.List));
+            detailTabButtons.Add(new OnlineCollectionDetailTabButton(OnlineCollectionDetailTab.Maps, ScosuCollectionDetailStrings.Maps, FontAwesome.Solid.List));
             if (!IsDynamic)
             {
-                detailTabButtons.Add(new OnlineCollectionDetailTabButton(OnlineCollectionDetailTab.Leaderboard, @"Leaderboard", FontAwesome.Solid.Trophy));
-                detailTabButtons.Add(new OnlineCollectionDetailTabButton(OnlineCollectionDetailTab.SmartPicks, @"Smart Picks"));
+                detailTabButtons.Add(new OnlineCollectionDetailTabButton(OnlineCollectionDetailTab.Leaderboard, ScosuCollectionDetailStrings.Leaderboard, FontAwesome.Solid.Trophy));
+                detailTabButtons.Add(new OnlineCollectionDetailTabButton(OnlineCollectionDetailTab.SmartPicks, ScosuCollectionDetailStrings.SmartPicks));
             }
 
-            detailTabButtons.Add(new OnlineCollectionDetailTabButton(OnlineCollectionDetailTab.Stats, @"Stats"));
+            detailTabButtons.Add(new OnlineCollectionDetailTabButton(OnlineCollectionDetailTab.Stats, ScosuCollectionDetailStrings.Stats));
             if (!IsDynamic)
                 detailTabButtons.Add(new OnlineCollectionDetailTabButton(OnlineCollectionDetailTab.Updates, updatesTabLabel(detail)));
 
@@ -2473,7 +2474,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                     Anchor = Anchor.CentreLeft,
                                                     Origin = Anchor.CentreLeft,
                                                     Text = Beatmap is APIDynamicCollectionBeatmap dynamicBeatmap
-                                                        ? string.Join(@" · ", new[] { $@"[{Beatmap.Difficulty}]" }.Concat(OnlineDynamicCollectionView.FormatEvaluationMetrics(dynamicBeatmap)))
+                                                        ? ScosuTextFormatting.Join(new LocalisableString[] { $@"[{Beatmap.Difficulty}]" }.Concat(OnlineDynamicCollectionView.FormatEvaluationMetrics(dynamicBeatmap)))
                                                         : $@"[{Beatmap.Difficulty}]",
                                                     Font = OsuFont.GetFont(size: 12),
                                                     Colour = colourProvider.Content2,

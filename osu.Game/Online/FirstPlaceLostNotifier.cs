@@ -6,6 +6,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Notifications.WebSocket;
@@ -87,7 +88,7 @@ namespace osu.Game.Online
             private readonly int beatmapId;
 
             public FirstPlaceLostNotification(APIUser sniper, FirstPlaceLost details)
-                : base(sniper, $"{sniper.Username} took your #1 on {details.Title}")
+                : base(sniper, ScosuNotificationStrings.FirstPlaceLost(sniper.Username, details.Title))
             {
                 beatmapId = details.BeatmapId;
             }

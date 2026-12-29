@@ -130,7 +130,12 @@ namespace osu.Game.Database
                         Logger.Log($"{importer.HumanisedModelName.Titleize()} download unavailable (404 NotFound).", LoggingTarget.Network);
                         PostNotification?.Invoke(new SimpleNotification
                         {
-                            Text = $"{importer.HumanisedModelName.Titleize()} is not available on the server.",
+                            Text = importer.HumanisedModelName switch
+                            {
+                                @"beatmap" => ScosuNotificationStrings.BeatmapNotAvailableOnServer,
+                                @"score" => ScosuNotificationStrings.ScoreNotAvailableOnServer,
+                                _ => ScosuNotificationStrings.ModelNotAvailableOnServer(importer.HumanisedModelName.Titleize()),
+                            },
                             Icon = FontAwesome.Solid.ExclamationTriangle,
                         });
                     }

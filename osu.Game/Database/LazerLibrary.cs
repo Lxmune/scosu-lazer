@@ -11,6 +11,7 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Configuration;
 using osu.Game.IO;
+using osu.Game.Localisation;
 using Realms;
 using Realms.Schema;
 
@@ -240,7 +241,7 @@ namespace osu.Game.Database
             }
             catch (Exception e) when (e is not LazerImportException)
             {
-                throw new LazerImportException(@"osu!lazer's library could not be opened. Close osu!lazer, then try again.", e);
+                throw new LazerImportException(ScosuImportStrings.LibraryCouldNotBeOpened, e);
             }
         }
 
@@ -252,16 +253,16 @@ namespace osu.Game.Database
             using (var stream = new FileStream(DatabasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
                 if (stream.ReadAtLeast(header, header.Length, false) < header.Length || Encoding.ASCII.GetString(header, 16, 4) != @"T-DB")
-                    throw new LazerImportException(@"osu!lazer's library is damaged. Start osu!lazer to have it repaired, then try again.");
+                    throw new LazerImportException(ScosuImportStrings.LibraryDamaged);
             }
 
             byte format = header[20 + (header[23] & 1)];
 
             if (format < file_format)
-                throw new LazerImportException(@"osu!lazer's library is from an old version. Update osu!lazer and start it once, then try again.");
+                throw new LazerImportException(ScosuImportStrings.LibraryOldVersion);
 
             if (format > file_format)
-                throw new LazerImportException(@"osu!lazer's library is from a newer version. It can be imported once scosu has been updated.");
+                throw new LazerImportException(ScosuImportStrings.LibraryNewerVersion);
         }
 
         private static void checkLayout(RealmSchema stored)
@@ -297,7 +298,7 @@ namespace osu.Game.Database
                 return;
 
             Logger.Log($@"osu!lazer's library can't be imported because of {string.Join(@", ", problems)}.", LoggingTarget.Database);
-            throw new LazerImportException(@"osu!lazer's library is from a version which scosu can't import. Update both games, then try again.");
+            throw new LazerImportException(ScosuImportStrings.LibraryUnsupportedVersion);
         }
     }
 }

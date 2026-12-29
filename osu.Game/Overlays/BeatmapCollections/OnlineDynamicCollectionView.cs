@@ -21,6 +21,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -45,6 +46,9 @@ namespace osu.Game.Overlays.BeatmapCollections
         public Action<long>? Deleted { get; init; }
         public Action<APIBeatmapCollectionDetail>? FrozenToStatic { get; init; }
         public Action<APIBeatmapCollectionBeatmap>? Navigate { get; init; }
+
+        [Resolved]
+        private LocalisationManager localisation { get; set; } = null!;
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -113,36 +117,36 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Spacing = new Vector2(5, 4),
                 Children = new Drawable[]
                 {
-                    makeTemplatePill(@"1-Miss Chokes", @"One-Miss Chokes", r =>
+                    makeTemplatePill(ScosuDynamicCollectionsStrings.Chokes, ScosuDynamicCollectionsStrings.ChokesName, r =>
                     {
                         r.State = @"passed";
                         r.MinMisses = 1;
                         r.MaxMisses = 1;
                         r.Sort = @"headroom";
                     }),
-                    makeTemplatePill(@"5-6★ Range", @"5-6★ Collection", r =>
+                    makeTemplatePill(ScosuDynamicCollectionsStrings.StarRangeTemplate, ScosuDynamicCollectionsStrings.StarRangeName, r =>
                     {
                         r.MinStars = 5;
                         r.MaxStars = 6;
                         r.Sort = @"stars";
                     }),
-                    makeTemplatePill(@"New Maps (14d)", @"New Ranked (14d)", r =>
+                    makeTemplatePill(ScosuDynamicCollectionsStrings.Recent, ScosuDynamicCollectionsStrings.RecentName, r =>
                     {
                         r.NewDays = 14;
                         r.Sort = @"newest";
                     }),
-                    makeTemplatePill(@"Short (<120s)", @"Short Maps", r =>
+                    makeTemplatePill(ScosuDynamicCollectionsStrings.Short, ScosuDynamicCollectionsStrings.ShortName, r =>
                     {
                         r.MaxLength = 120;
                         r.Sort = @"length";
                     }),
-                    makeTemplatePill(@"Low Acc (<95%)", @"Low Accuracy Fixes", r =>
+                    makeTemplatePill(ScosuDynamicCollectionsStrings.LowAccuracy, ScosuDynamicCollectionsStrings.LowAccuracyName, r =>
                     {
                         r.State = @"passed";
                         r.MaxAccuracy = 95;
                         r.Sort = @"accuracy";
                     }),
-                    makeTemplatePill(@"High Value (20M+)", @"High Score Value", r =>
+                    makeTemplatePill(ScosuDynamicCollectionsStrings.HighValue, ScosuDynamicCollectionsStrings.HighValueName, r =>
                     {
                         r.MinValue = 20_000_000;
                         r.Sort = @"headroom";
@@ -165,16 +169,16 @@ namespace osu.Game.Overlays.BeatmapCollections
             var sortFlow = new FillFlowContainer { AutoSizeAxes = Axes.Both, Direction = FillDirection.Horizontal, Spacing = new Vector2(4, 0) };
             foreach (var (s, lbl) in new[]
             {
-                (@"headroom", @"Headroom"),
-                (@"newest", @"Newest"),
-                (@"stars", @"Stars"),
-                (@"accuracy", @"Accuracy"),
-                (@"length", @"Length"),
+                (@"headroom", ScosuDynamicCollectionsStrings.Headroom),
+                (@"newest", ScosuDynamicCollectionsStrings.Newest),
+                (@"stars", ScosuDynamicCollectionsStrings.Stars),
+                (@"accuracy", ScosuDynamicCollectionsStrings.Accuracy),
+                (@"length", ScosuDynamicCollectionsStrings.Length),
             })
             {
                 var btn = new CollectionPillButton(lbl)
                 {
-                    TooltipText = s == @"headroom" ? @"Headroom: the map's max possible score minus your best." : default(LocalisableString),
+                    TooltipText = s == @"headroom" ? ScosuDynamicCollectionsStrings.HeadroomHint : default(LocalisableString),
                     Action = () => { rules.Sort = s; updatePills(); queuePreview(); },
                 };
                 sortPills.Add((s, btn));
@@ -231,7 +235,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                             Width = 70,
                                                             Height = 26,
                                                             BackgroundColour = colourProvider.Background3,
-                                                            Text = @"Back",
+                                                            Text = ScosuDynamicCollectionsStrings.Back,
                                                             Action = () => Back?.Invoke(),
                                                         },
                                                         nameBox = new OsuTextBox
@@ -240,7 +244,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                             Height = 26,
                                                             Margin = new MarginPadding { Horizontal = 8 },
                                                             FontSize = 13,
-                                                            PlaceholderText = @"Dynamic collection name...",
+                                                            PlaceholderText = ScosuDynamicCollectionsStrings.NamePlaceholder,
                                                             Text = existing?.Name ?? string.Empty,
                                                         },
                                                         new FillFlowContainer
@@ -255,7 +259,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                                     Width = 76,
                                                                     Height = 26,
                                                                     BackgroundColour = colourProvider.Background3,
-                                                                    Text = @"Preview",
+                                                                    Text = ScosuDynamicCollectionsStrings.Preview,
                                                                     Action = EvaluatePreview,
                                                                 },
                                                                 saveButton = new RoundedButton
@@ -263,7 +267,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                                     Width = 70,
                                                                     Height = 26,
                                                                     BackgroundColour = colourProvider.Colour3,
-                                                                    Text = @"Save",
+                                                                    Text = ScosuDynamicCollectionsStrings.Save,
                                                                     Action = Save,
                                                                 },
                                                                 freezeButton = new RoundedButton
@@ -271,7 +275,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                                     Width = 76,
                                                                     Height = 26,
                                                                     BackgroundColour = colourProvider.Background3,
-                                                                    Text = @"Freeze",
+                                                                    Text = ScosuDynamicCollectionsStrings.Freeze,
                                                                     Enabled = { Value = false },
                                                                     Action = FreezeToStaticCollection,
                                                                 },
@@ -279,7 +283,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                                 {
                                                                     Icon = FontAwesome.Solid.Trash,
                                                                     IconScale = new Vector2(0.8f),
-                                                                    TooltipText = @"Delete dynamic collection",
+                                                                    TooltipText = ScosuDynamicCollectionsStrings.DeleteDynamicCollection,
                                                                     Alpha = existing != null ? 1 : 0,
                                                                     Action = ConfirmDelete,
                                                                 },
@@ -310,13 +314,13 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                 Spacing = new Vector2(6, 4),
                                                 Children = new Drawable[]
                                                 {
-                                                    makeField(@"New(d)", out newDaysBox, @"days", 46, new_tooltip),
-                                                    makeField(@"Len(s)", out minLenBox, @"min", 44, length_tooltip),
-                                                    makeField(@"–", out maxLenBox, @"max", 44, length_tooltip),
-                                                    makeField(@"Miss", out minMissBox, @"min", 40, miss_tooltip),
-                                                    makeField(@"–", out maxMissBox, @"max", 40, miss_tooltip),
-                                                    makeField(@"Acc≤%", out maxAccBox, @"95", 44, accuracy_tooltip),
-                                                    makeField(@"Val≥", out minValueBox, @"score", 68, value_tooltip),
+                                                    makeField(ScosuDynamicCollectionsStrings.NewDays, out newDaysBox, ScosuDynamicCollectionsStrings.Days, 46, new_tooltip),
+                                                    makeField(ScosuDynamicCollectionsStrings.LengthSeconds, out minLenBox, ScosuDynamicCollectionsStrings.Min, 44, length_tooltip),
+                                                    makeField(@"–", out maxLenBox, ScosuDynamicCollectionsStrings.Max, 44, length_tooltip),
+                                                    makeField(ScosuDynamicCollectionsStrings.Miss, out minMissBox, ScosuDynamicCollectionsStrings.Min, 40, miss_tooltip),
+                                                    makeField(@"–", out maxMissBox, ScosuDynamicCollectionsStrings.Max, 40, miss_tooltip),
+                                                    makeField(ScosuDynamicCollectionsStrings.MaxAccuracyLabel, out maxAccBox, @"95", 44, accuracy_tooltip),
+                                                    makeField(ScosuDynamicCollectionsStrings.MinValueLabel, out minValueBox, ScosuDynamicCollectionsStrings.Score, 68, value_tooltip),
                                                 },
                                             },
                                         },
@@ -348,7 +352,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                                     RelativeSizeAxes = Axes.X,
                                                     Font = OsuFont.GetFont(size: 12),
                                                     Colour = colourProvider.Content2,
-                                                    Text = @"Pick a template or set rules, then Preview or Save.",
+                                                    Text = ScosuDynamicCollectionsStrings.TemplateHint,
                                                 },
                                                 previewFlow = new FillFlowContainer
                                                 {
@@ -398,7 +402,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 evaluateSaved(existing.Id);
         }
 
-        private CollectionPillButton makeTemplatePill(string label, string defaultName, Action<APIDynamicCollectionRules> apply)
+        private CollectionPillButton makeTemplatePill(LocalisableString label, LocalisableString defaultName, Action<APIDynamicCollectionRules> apply)
         {
             var btn = new CollectionPillButton(label)
             {
@@ -406,7 +410,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 {
                     resetNumericRules(rules);
                     apply(rules);
-                    if (string.IsNullOrWhiteSpace(nameBox.Text)) nameBox.Text = defaultName;
+                    if (string.IsNullOrWhiteSpace(nameBox.Text)) nameBox.Text = localisation.GetLocalisedString(defaultName);
                     syncFieldsFromRules();
                     updatePills();
                     queuePreview();
@@ -454,11 +458,11 @@ namespace osu.Game.Overlays.BeatmapCollections
             r.State = null;
         }
 
-        private const string new_tooltip = @"Ranked in the last N days.";
-        private const string length_tooltip = @"Length range in seconds.";
-        private const string miss_tooltip = @"Misses on your best score.";
-        private const string accuracy_tooltip = @"Your best accuracy is at most this.";
-        private const string value_tooltip = @"The map's max possible score is at least this.";
+        private static readonly LocalisableString new_tooltip = ScosuDynamicCollectionsStrings.NewTooltip;
+        private static readonly LocalisableString length_tooltip = ScosuDynamicCollectionsStrings.LengthTooltip;
+        private static readonly LocalisableString miss_tooltip = ScosuDynamicCollectionsStrings.MissTooltip;
+        private static readonly LocalisableString accuracy_tooltip = ScosuDynamicCollectionsStrings.AccuracyTooltip;
+        private static readonly LocalisableString value_tooltip = ScosuDynamicCollectionsStrings.ValueTooltip;
 
         /// <summary>
         /// A labelled rule field which explains what it filters on hover.
@@ -468,7 +472,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             public LocalisableString TooltipText { get; init; }
         }
 
-        private Drawable makeField(string label, out OsuTextBox box, string placeholder, float width, string tooltip)
+        private Drawable makeField(LocalisableString label, out OsuTextBox box, LocalisableString placeholder, float width, LocalisableString tooltip)
         {
             box = new OsuTextBox
             {
@@ -537,7 +541,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         private void evaluateSaved(long id)
         {
             spinner.Show();
-            statusText.Text = @"Evaluating live dynamic collection...";
+            statusText.Text = ScosuDynamicCollectionsStrings.Evaluating;
 
             var req = new GetDynamicCollectionRequest(id);
             req.Success += res => Schedule(() =>
@@ -551,7 +555,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 if (disposed || previewGeneration != 0) return;
                 spinner.Hide();
-                statusText.Text = DescribeEvaluationFailure(req, ex, @"Couldn't evaluate this dynamic collection.");
+                statusText.Text = DescribeEvaluationFailure(req, ex, ScosuDynamicCollectionsStrings.EvaluationFailed);
             });
             api.Queue(req);
         }
@@ -582,7 +586,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             readFieldsIntoRules();
             spinner.Show();
             previewFlow.Clear();
-            statusText.Text = @"Evaluating preview...";
+            statusText.Text = ScosuDynamicCollectionsStrings.Previewing;
             previewButton.Enabled.Value = false;
 
             // The old results no longer match the rules, so they can't be frozen.
@@ -603,14 +607,14 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (disposed || generation != previewGeneration) return;
                 spinner.Hide();
                 previewButton.Enabled.Value = true;
-                statusText.Text = DescribeEvaluationFailure(req, ex, @"Couldn't preview these dynamic rules.");
+                statusText.Text = DescribeEvaluationFailure(req, ex, ScosuDynamicCollectionsStrings.PreviewFailed);
             });
             api.Queue(req);
         }
 
         internal static LocalisableString DescribeEvaluationFailure(APIRequest request, Exception error, LocalisableString fallback)
             => APIRequestBackoff.ExtractStatusCode(request.ResponseStatusCode, error) == HttpStatusCode.ServiceUnavailable
-                ? @"Rules are too broad to evaluate in time. Narrow your filters."
+                ? ScosuDynamicCollectionsStrings.TooBroad
                 : OnlineBeatmapCollectionStrings.DescribeFailure(request, error, fallback);
 
         public void Save()
@@ -621,13 +625,13 @@ namespace osu.Game.Overlays.BeatmapCollections
             string name = APIBeatmapCollection.NormaliseName(nameBox.Text);
             if (!APIBeatmapCollection.IsValidName(name))
             {
-                statusText.Text = @"Enter a valid collection name (1–80 characters).";
+                statusText.Text = ScosuDynamicCollectionsStrings.NameError;
                 return;
             }
 
             busy = true;
             saveButton.Enabled.Value = false;
-            statusText.Text = @"Saving dynamic collection...";
+            statusText.Text = ScosuDynamicCollectionsStrings.Saving;
 
             if (existing != null)
             {
@@ -637,7 +641,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     if (disposed) return;
                     busy = false;
                     saveButton.Enabled.Value = true;
-                    statusText.Text = @"Saved dynamic collection.";
+                    statusText.Text = ScosuDynamicCollectionsStrings.Saved;
                     Saved?.Invoke(updated);
                 });
                 req.Failure += ex => Schedule(() =>
@@ -645,7 +649,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     if (disposed) return;
                     busy = false;
                     saveButton.Enabled.Value = true;
-                    statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't save dynamic collection.");
+                    statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuDynamicCollectionsStrings.SaveFailed);
                 });
                 api.Queue(req);
             }
@@ -657,7 +661,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     if (disposed) return;
                     busy = false;
                     saveButton.Enabled.Value = true;
-                    statusText.Text = @"Created dynamic collection.";
+                    statusText.Text = ScosuDynamicCollectionsStrings.Created;
                     Saved?.Invoke(created);
                 });
                 req.Failure += ex => Schedule(() =>
@@ -665,7 +669,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     if (disposed) return;
                     busy = false;
                     saveButton.Enabled.Value = true;
-                    statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't create dynamic collection.");
+                    statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuDynamicCollectionsStrings.CreateFailed);
                 });
                 api.Queue(req);
             }
@@ -701,7 +705,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (disposed) return;
                 busy = false;
                 deleteButton.Enabled.Value = true;
-                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't delete dynamic collection.");
+                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuDynamicCollectionsStrings.DeleteFailed);
             });
             api.Queue(req);
         }
@@ -713,7 +717,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             busy = true;
             freezeButton.Enabled.Value = false;
-            statusText.Text = @"Freezing to static collection...";
+            statusText.Text = ScosuDynamicCollectionsStrings.Freezing;
 
             var req = CreateFreezeRequest(nameBox.Text, currentBeatmaps);
             req.Success += created => Schedule(() =>
@@ -728,7 +732,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (disposed) return;
                 busy = false;
                 freezeButton.Enabled.Value = true;
-                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't freeze to static collection.");
+                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuDynamicCollectionsStrings.FreezeFailed);
             });
             api.Queue(req);
         }
@@ -750,14 +754,14 @@ namespace osu.Game.Overlays.BeatmapCollections
             return $@"{ruleset} · {stars} · Sort by {rules.Sort ?? @"headroom"}";
         }
 
-        internal static IEnumerable<string> FormatEvaluationMetrics(APIDynamicCollectionBeatmap map)
+        internal static IEnumerable<LocalisableString> FormatEvaluationMetrics(APIDynamicCollectionBeatmap map)
         {
             if (map.Misses.HasValue)
-                yield return OnlineBeatmapCollectionStrings.Plural(map.Misses.Value, @"miss", @"misses");
+                yield return ScosuDynamicCollectionsStrings.Misses(map.Misses.Value);
             if (map.Accuracy.HasValue)
                 yield return OnlineCollectionFilterEngine.FormatAccuracy(map.Accuracy.Value);
             if (map.Value is > 0)
-                yield return $@"val {OnlineCollectionFilterEngine.FormatCompactScore(map.Value.Value)}";
+                yield return ScosuDynamicCollectionsStrings.MapValue(OnlineCollectionFilterEngine.FormatCompactScore(map.Value.Value));
         }
 
         private void renderEvaluation(APIDynamicCollectionEvaluation eval)
@@ -767,8 +771,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             previewFlow.Clear();
 
             freezeButton.Enabled.Value = currentBeatmaps.Count > 0;
-            string truncNote = eval.Truncated ? @" (showing the first ones)" : string.Empty;
-            statusText.Text = $@"{OnlineBeatmapCollectionStrings.Plural(eval.Total, @"matching map")}{truncNote}. Updates as your scores and new maps come in.";
+            statusText.Text = eval.Truncated ? ScosuDynamicCollectionsStrings.Truncated(eval.Total) : ScosuDynamicCollectionsStrings.Matches(eval.Total);
 
             if (eval.Beatmaps.Count == 0)
                 previewFlow.Add(createEmptyHint());
@@ -776,7 +779,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             foreach (var map in eval.Beatmaps)
             {
                 var captured = map;
-                var metaParts = new[] { $@"{map.Stars:0.00}★" }.Concat(FormatEvaluationMetrics(map));
+                var metaParts = new LocalisableString[] { $@"{map.Stars:0.00}★" }.Concat(FormatEvaluationMetrics(map));
 
                 previewFlow.Add(new PreviewRow
                 {
@@ -813,7 +816,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                         Anchor = Anchor.CentreRight,
                                         Origin = Anchor.CentreRight,
                                         Margin = new MarginPadding { Left = 8 },
-                                        Text = string.Join(@" · ", metaParts),
+                                        Text = ScosuTextFormatting.Join(metaParts),
                                         Font = OsuFont.GetFont(size: 11, weight: FontWeight.SemiBold),
                                         Colour = OnlineCollectionFilterEngine.MINT_GAIN_COLOUR,
                                     },
@@ -842,8 +845,8 @@ namespace osu.Game.Overlays.BeatmapCollections
                 AutoSizeAxes = Axes.Y,
                 Margin = new MarginPadding { Top = 12 },
                 Text = needsScore
-                    ? @"No maps match. Miss and accuracy rules only match maps where you have a score on this server. Play some maps here, or loosen a rule."
-                    : @"No maps match. Try a wider star, length or day range, or another ruleset.",
+                    ? ScosuDynamicCollectionsStrings.NoMapsWithScore
+                    : ScosuDynamicCollectionsStrings.NoMaps,
             };
         }
 

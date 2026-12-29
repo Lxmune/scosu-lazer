@@ -15,6 +15,8 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using osu.Framework.Localisation;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.Multiplayer;
 using osu.Game.Online.Rooms;
@@ -238,7 +240,7 @@ namespace osu.Game.Online.Solo
                     if (now - schedule.CreatedAt > GIVE_UP_AFTER)
                     {
                         Remove(schedule.Token);
-                        notifyFailure(schedule, "The play is too old to be submitted.");
+                        notifyFailure(schedule, ScosuNotificationStrings.PlayTooOldToSubmit);
                         continue;
                     }
 
@@ -307,7 +309,7 @@ namespace osu.Game.Online.Solo
                 Remove(submission.Token);
                 Schedule(() => notifications?.Post(new SimpleNotification
                 {
-                    Text = $"Your play on {submission.BeatmapTitle} was submitted.",
+                    Text = ScosuNotificationStrings.PlaySubmitted(submission.BeatmapTitle),
                     Icon = FontAwesome.Solid.Check,
                 }));
                 return true;
@@ -360,8 +362,8 @@ namespace osu.Game.Online.Solo
         private static TimeSpan retryDelay(int attempts) =>
             TimeSpan.FromSeconds(Math.Min(30 * Math.Pow(2, attempts - 1), max_retry_delay.TotalSeconds));
 
-        private void notifyFailure(PendingScoreSubmission submission, string reason) =>
-            Schedule(() => notifications?.Post(new ScoreSubmissionFailureNotification($"Play on {submission.BeatmapTitle} not submitted", reason)));
+        private void notifyFailure(PendingScoreSubmission submission, LocalisableString reason) =>
+            Schedule(() => notifications?.Post(new ScoreSubmissionFailureNotification(ScosuNotificationStrings.PlayNotSubmitted(submission.BeatmapTitle), reason)));
 
         /// <summary>
         /// Streams the submission to disk, rather than first making one string of it (with its replay, it can be large).

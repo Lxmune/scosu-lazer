@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.Screens;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
+using osu.Game.Localisation;
 using osuTK;
 using osuTK.Graphics;
 
@@ -119,9 +120,9 @@ namespace osu.Game.Screens.Menu
             textFlow.NewParagraph();
             textFlow.NewParagraph();
 
-            textFlow.AddText("rankings and leaderboards go by score, not pp.", formatRegular);
+            textFlow.AddText(ScosuMenuStrings.DisclaimerScoreOnly, formatRegular);
             textFlow.NewParagraph();
-            textFlow.AddText("relax and autopilot have leaderboards of their own.", formatRegular);
+            textFlow.AddText(ScosuMenuStrings.DisclaimerRelaxLeaderboards, formatRegular);
 
             // The logo has its own colours, so it isn't tinted.
             iconColour = Color4.White;
@@ -136,12 +137,12 @@ namespace osu.Game.Screens.Menu
 
                 Schedule(() => warning?.FlashColour(Color4.White, 750, Easing.OutQuint).Loop());
             });
-            headsUpFlow.AddText("heads up: ", t =>
+            headsUpFlow.AddText(ScosuMenuStrings.DisclaimerHeadsUp, t =>
             {
                 formatSemiBold(t);
                 t.Colour = colours.Yellow;
             });
-            headsUpFlow.AddText("scosu is unofficial and not affiliated with ppy. sign in with a scosu account, not your osu! one.", formatSemiBold);
+            headsUpFlow.AddText(ScosuMenuStrings.DisclaimerUnofficial, formatSemiBold);
         }
 
         protected override void LoadComplete()

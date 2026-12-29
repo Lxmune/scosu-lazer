@@ -254,7 +254,7 @@ namespace osu.Game.Overlays.Profile.Header.Components
             else if (climbed < 0)
                 rankGraphPanel.SetSummary((-climbed).ToLocalisableString(@"N0"), colours.Red1, FontAwesome.Solid.CaretDown);
             else
-                rankGraphPanel.SetSummary(@"no change", colourProvider.Foreground1);
+                rankGraphPanel.SetSummary(Localisation.ScosuProfileStrings.NoChange, colourProvider.Foreground1);
         }
 
         /// <summary>
@@ -267,7 +267,7 @@ namespace osu.Game.Overlays.Profile.Header.Components
             if (gained > 0)
                 rankedScoreGraphPanel.SetSummary(LocalisableString.Interpolate($"+{gained.ToLocalisableString(@"N0")}"), colours.Lime1);
             else
-                rankedScoreGraphPanel.SetSummary(@"no change", colourProvider.Foreground1);
+                rankedScoreGraphPanel.SetSummary(Localisation.ScosuProfileStrings.NoChange, colourProvider.Foreground1);
         }
 
         private static LocalisableString getCountryRankTooltipText(APIUser? user)

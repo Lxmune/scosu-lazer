@@ -16,6 +16,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
 using osu.Framework.Utils;
@@ -28,6 +29,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -83,9 +85,9 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         public int SelectedIndex => selectedIndex;
 
-        public string StatusTitle => statusTitleText.Text.ToString();
+        public string StatusTitle => statusTitleText.Text.ToEnglish();
 
-        public string StatusSubtitle => statusSubtitleText.Text.ToString();
+        public string StatusSubtitle => statusSubtitleText.Text.ToEnglish();
 
         public bool RetryAvailable => retryButton.Alpha > 0;
 
@@ -310,7 +312,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    Text = @"Song select",
+                                    Text = ScosuSmartPicksStrings.SongSelect,
                                     Font = OsuFont.GetFont(size: 20, weight: FontWeight.Bold, italics: true),
                                     Colour = Color4.White,
                                 },
@@ -326,7 +328,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    Text = @"Smart picks",
+                                    Text = ScosuSmartPicksStrings.SmartPicks,
                                     Font = OsuFont.GetFont(size: 17, weight: FontWeight.Bold),
                                     Colour = fade_colour,
                                 },
@@ -458,7 +460,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                 tabs.Add(button);
             }
 
-            tabs.Add(savedTab = new CategoryTabButton(@"Saved") { Action = ShowSaved });
+            tabs.Add(savedTab = new CategoryTabButton(ScosuSmartPicksStrings.Saved) { Action = ShowSaved });
             return new FillFlowContainer
             {
                 RelativeSizeAxes = Axes.X,
@@ -484,9 +486,9 @@ namespace osu.Game.Screens.Select.SmartPicks
                                 Spacing = new Vector2(8, 0),
                                 Children = new Drawable[]
                                 {
-                                    restoreButton = new CategoryTabButton(@"Restore hidden") { Action = RestoreHidden, Alpha = 0 },
-                                    hideButton = new CategoryTabButton(@"Hide map") { Action = HideSelected, Alpha = 0 },
-                                    saveButton = new CategoryTabButton(@"Save map") { Action = ToggleSavedSelected, Alpha = 0 },
+                                    restoreButton = new CategoryTabButton(ScosuSmartPicksStrings.RestoreHidden) { Action = RestoreHidden, Alpha = 0 },
+                                    hideButton = new CategoryTabButton(ScosuSmartPicksStrings.HideMap) { Action = HideSelected, Alpha = 0 },
+                                    saveButton = new CategoryTabButton(ScosuSmartPicksStrings.SaveMap) { Action = ToggleSavedSelected, Alpha = 0 },
                                 },
                             },
                         },
@@ -781,8 +783,8 @@ namespace osu.Game.Screens.Select.SmartPicks
                 }
             }
 
-            string modsSummary = SmartPicksFormatting.FormatModsSummary(Mods.Value);
-            rulesetAndModsText.Text = $@"{rulesetName}  ·  {modsSummary}";
+            LocalisableString modsSummary = SmartPicksFormatting.FormatModsSummaryText(Mods.Value);
+            rulesetAndModsText.Text = LocalisableString.Interpolate($@"{rulesetName}  ·  {modsSummary}");
         }
 
         private void updateCategoryButtons()
@@ -810,7 +812,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             {
                 cancelActiveRequest();
                 clearPicks();
-                showStatus(FontAwesome.Solid.InfoCircle, @"Smart picks are only available on scosu", @"Switch to a scosu server to get personalised picks.", showRetry: false);
+                showStatus(FontAwesome.Solid.InfoCircle, ScosuSmartPicksStrings.ScosuOnly, ScosuSmartPicksStrings.SwitchServer, showRetry: false);
                 return;
             }
 
@@ -818,7 +820,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             {
                 cancelActiveRequest();
                 clearPicks();
-                showStatus(FontAwesome.Solid.UserLock, @"Log in to see smart picks", @"Sign in to your scosu account to get personalised map recommendations.", showRetry: false);
+                showStatus(FontAwesome.Solid.UserLock, ScosuSmartPicksStrings.LoginRequired, ScosuSmartPicksStrings.SignIn, showRetry: false);
                 return;
             }
 
@@ -827,7 +829,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             {
                 cancelActiveRequest();
                 clearPicks();
-                showStatus(FontAwesome.Solid.Gamepad, @"Unsupported ruleset", @"Smart picks are available for osu!, taiko, catch, and mania.", showRetry: false);
+                showStatus(FontAwesome.Solid.Gamepad, ScosuSmartPicksStrings.UnsupportedRuleset, ScosuSmartPicksStrings.SupportedRulesets, showRetry: false);
                 return;
             }
 
@@ -856,7 +858,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             {
                 cancelActiveRequest();
                 clearPicks();
-                showStatus(FontAwesome.Solid.ExclamationTriangle, @"Couldn't load smart picks right now", @"Check your connection and try again.", showRetry: true);
+                showStatus(FontAwesome.Solid.ExclamationTriangle, ScosuSmartPicksStrings.LoadFailed, ScosuSmartPicksStrings.CheckConnection, showRetry: true);
                 return;
             }
 
@@ -917,7 +919,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                 if (picks.Length == 0)
                 {
                     clearPicks();
-                    showStatus(FontAwesome.Solid.Search, @"No smart picks for this filter", @"Try switching categories or adjusting your active mods.", showRetry: false);
+                    showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.FilterEmpty, ScosuSmartPicksStrings.TryOtherMods, showRetry: false);
                     return;
                 }
 
@@ -948,11 +950,11 @@ namespace osu.Game.Screens.Select.SmartPicks
                 if (e is APIException { StatusCode: HttpStatusCode.BadRequest } && !string.IsNullOrWhiteSpace(e.Message))
                 {
                     lastCompletedKey = key;
-                    showStatus(FontAwesome.Solid.Ban, @"No smart picks for these mods", e.Message, showRetry: false);
+                    showStatus(FontAwesome.Solid.Ban, ScosuSmartPicksStrings.NoSmartPicksForTheseMods, e.Message, showRetry: false);
                     return;
                 }
 
-                showStatus(FontAwesome.Solid.ExclamationTriangle, @"Couldn't load smart picks right now", @"Check your connection and try again.", showRetry: true);
+                showStatus(FontAwesome.Solid.ExclamationTriangle, ScosuSmartPicksStrings.LoadFailed, ScosuSmartPicksStrings.CheckConnection, showRetry: true);
             });
 
             api.Queue(request);
@@ -1038,12 +1040,12 @@ namespace osu.Game.Screens.Select.SmartPicks
             bool available = api.IsLoggedIn && api.Endpoints.RanksByStableScore && (recommendations != null || showingSaved);
             int hidden = available ? library.HiddenCount : 0;
             restoreButton.Alpha = !showingSaved && hidden > 0 ? 1 : 0;
-            restoreButton.Title = $@"Restore hidden ({hidden})";
+            restoreButton.Title = ScosuSmartPicksStrings.RestoreCount(hidden);
             hideButton.Alpha = !showingSaved && SelectedPick != null ? 1 : 0;
             saveButton.Alpha = SelectedPick != null ? 1 : 0;
             saveButton.Active = SelectedPick != null && library.IsSaved(SelectedPick.BeatmapId);
-            saveButton.Title = saveButton.Active ? @"Unsave" : @"Save map";
-            savedTab.Title = available ? $@"Saved ({library.Saved.Count})" : @"Saved";
+            saveButton.Title = saveButton.Active ? ScosuSmartPicksStrings.Unsave : ScosuSmartPicksStrings.SaveMap;
+            savedTab.Title = available ? ScosuSmartPicksStrings.SavedCount(library.Saved.Count) : ScosuSmartPicksStrings.Saved;
         }
 
         private void applyFilters()
@@ -1073,19 +1075,19 @@ namespace osu.Game.Screens.Select.SmartPicks
                 canRefresh.Value = !showingSaved;
                 updateActions();
                 if (showingSaved && source.Count == 0)
-                    showStatus(FontAwesome.Solid.Star, @"No saved picks yet", @"Save a map to keep it here for this ruleset and mod combination.", false);
+                    showStatus(FontAwesome.Solid.Star, ScosuSmartPicksStrings.NoSavedPicks, ScosuSmartPicksStrings.SaveHint, false);
                 else if (source.Count == 0)
-                    showStatus(FontAwesome.Solid.Search, @"All picks hidden", @"Restore hidden maps or refresh for a new set.", false);
+                    showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.AllHidden, ScosuSmartPicksStrings.RestoreHint, false);
                 else
-                    showStatus(FontAwesome.Solid.Search, @"No matches in this set", showingSaved ? @"Reset the filters to see all saved maps." : @"Reset filters or refresh for a new set.", false);
+                    showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.NoMatches, showingSaved ? ScosuSmartPicksStrings.ResetSaved : ScosuSmartPicksStrings.ResetFilters, false);
                 return;
             }
 
             currentPicks = picks;
             canRefresh.Value = !showingSaved;
             picksCountLabel.Text = showingSaved
-                ? $@"{(source.Count > picks.Count ? $@"{picks.Count} OF " : string.Empty)}{SmartPicksFormatting.FormatPicksCount(source.Count)}  ·  SAVED ESTIMATES"
-                : SmartPicksFormatting.FormatPicksHeader(picks, RefreshRound, StartedOver, source.Count);
+                ? ScosuSmartPicksStrings.SavedEstimates(source.Count > picks.Count ? ScosuSmartPicksStrings.ShownPicks(picks.Count, source.Count) : SmartPicksFormatting.FormatPicksCountText(source.Count))
+                : SmartPicksFormatting.FormatPicksHeaderText(picks, RefreshRound, StartedOver, source.Count);
 
             rowsFlow.Clear();
 
@@ -1120,11 +1122,11 @@ namespace osu.Game.Screens.Select.SmartPicks
             loadingSpinner.Show();
             statusIcon.Alpha = 0;
             retryButton.Alpha = 0;
-            statusTitleText.Text = @"Loading smart picks...";
+            statusTitleText.Text = ScosuSmartPicksStrings.Loading;
             statusSubtitleText.Text = string.Empty;
         }
 
-        private void showStatus(IconUsage icon, string title, string subtitle, bool showRetry)
+        private void showStatus(IconUsage icon, LocalisableString title, LocalisableString subtitle, bool showRetry)
         {
             statusContainer.FadeIn(120, Easing.OutQuint);
             loadingSpinner.Hide();
@@ -1147,9 +1149,9 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         private partial class CategoryTabButton : OsuClickableContainer
         {
-            private string title;
+            private LocalisableString title;
 
-            public string Title
+            public LocalisableString Title
             {
                 set
                 {
@@ -1180,7 +1182,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             private OsuSpriteText label = null!;
             private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
-            public CategoryTabButton(string title)
+            public CategoryTabButton(LocalisableString title)
             {
                 this.title = title;
                 AutoSizeAxes = Axes.X;
@@ -1289,7 +1291,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                             {
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
-                                Text = @"Retry",
+                                Text = ScosuSmartPicksStrings.Retry,
                                 Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
                                 Colour = ink_bg,
                             }

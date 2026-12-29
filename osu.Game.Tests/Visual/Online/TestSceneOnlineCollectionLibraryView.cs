@@ -12,6 +12,7 @@ using osu.Framework.Testing;
 using osu.Game.Collections;
 using osu.Game.Collections.Sync;
 using osu.Game.Collections.Transfer;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays.BeatmapCollections.Library;
@@ -106,7 +107,7 @@ namespace osu.Game.Tests.Visual.Online
             AddWaitStep("let it happen", 2);
         }
 
-        private int tile(string caption) => view.ChildrenOfType<LibraryStatTile>().Single(t => t.Caption == caption).Value;
+        private int tile(string caption) => view.ChildrenOfType<LibraryStatTile>().Single(t => t.Caption.ToEnglish() == caption).Value;
 
         private void waitFor(OnlineCollectionLibraryView.LibraryPage page)
             => AddUntilStep($"on {page}", () => view.Page == page && !view.Busy);

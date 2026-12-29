@@ -3,25 +3,27 @@
 
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using osu.Framework.Extensions.LocalisationExtensions;
+using osu.Framework.Localisation;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 
 namespace osu.Game.Overlays.BeatmapCollections
 {
     public enum DynamicCollectionSort
     {
-        [Description(@"Updated")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.Updated))]
         Updated,
 
-        [Description(@"Newest")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.Newest))]
         Newest,
 
-        [Description(@"Name")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.Name))]
         Name,
 
-        [Description(@"Most maps")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.MostMaps))]
         MatchCount,
     }
 
@@ -30,22 +32,22 @@ namespace osu.Game.Overlays.BeatmapCollections
     /// </summary>
     public enum DynamicCollectionCriteriaFilter
     {
-        [Description(@"Any")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.Any))]
         All,
 
-        [Description(@"Star range")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.StarRange))]
         Stars,
 
-        [Description(@"Score state")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.ScoreState))]
         Scores,
 
-        [Description(@"New maps")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.NewMaps))]
         NewMaps,
 
-        [Description(@"Length / BPM")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.LengthBpm))]
         LengthOrBpm,
 
-        [Description(@"Value")]
+        [LocalisableDescription(typeof(ScosuDynamicCollectionsStrings), nameof(ScosuDynamicCollectionsStrings.Value))]
         Value,
     }
 
@@ -58,7 +60,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         Meta,
     }
 
-    public readonly record struct DynamicRuleChip(string Label, DynamicRuleChipKind Kind);
+    public readonly record struct DynamicRuleChip(LocalisableString Label, DynamicRuleChipKind Kind);
 
     public sealed class DynamicCollectionFilterCriteria
     {
@@ -206,7 +208,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     parts.AddRange(collection.Rules.Status);
 
                 foreach (var chip in ExtractRuleChips(collection.Rules))
-                    parts.Add(chip.Label);
+                    parts.Add(chip.Label.ToString());
             }
 
             return string.Join(' ', parts);
@@ -237,26 +239,26 @@ namespace osu.Game.Overlays.BeatmapCollections
                 chips.Add(new DynamicRuleChip(lengthChip, DynamicRuleChipKind.Timing));
 
             if (rules.NewDays is > 0)
-                chips.Add(new DynamicRuleChip($@"New ≤{rules.NewDays.Value.ToString(CultureInfo.InvariantCulture)}d", DynamicRuleChipKind.Meta));
+                chips.Add(new DynamicRuleChip(ScosuDynamicCollectionsStrings.NewSince(rules.NewDays.Value), DynamicRuleChipKind.Meta));
 
-            string? stateChip = formatState(rules.State);
+            LocalisableString? stateChip = formatState(rules.State);
             if (stateChip != null)
-                chips.Add(new DynamicRuleChip(stateChip, DynamicRuleChipKind.Score));
+                chips.Add(new DynamicRuleChip(stateChip.Value, DynamicRuleChipKind.Score));
 
-            string? missesChip = formatMissRange(rules.MinMisses, rules.MaxMisses);
+            LocalisableString? missesChip = formatMissRange(rules.MinMisses, rules.MaxMisses);
             if (missesChip != null)
-                chips.Add(new DynamicRuleChip(missesChip, DynamicRuleChipKind.Score));
+                chips.Add(new DynamicRuleChip(missesChip.Value, DynamicRuleChipKind.Score));
 
-            string? accChip = formatAccuracyRange(rules.MinAccuracy, rules.MaxAccuracy);
+            LocalisableString? accChip = formatAccuracyRange(rules.MinAccuracy, rules.MaxAccuracy);
             if (accChip != null)
-                chips.Add(new DynamicRuleChip(accChip, DynamicRuleChipKind.Score));
+                chips.Add(new DynamicRuleChip(accChip.Value, DynamicRuleChipKind.Score));
 
-            string? valueChip = formatValueRange(rules.MinValue, rules.MaxValue);
+            LocalisableString? valueChip = formatValueRange(rules.MinValue, rules.MaxValue);
             if (valueChip != null)
-                chips.Add(new DynamicRuleChip(valueChip, DynamicRuleChipKind.Score));
+                chips.Add(new DynamicRuleChip(valueChip.Value, DynamicRuleChipKind.Score));
 
             if (rules.MinHeadroom is > 0)
-                chips.Add(new DynamicRuleChip($@"Gain ≥{OnlineCollectionFilterEngine.FormatCompactScore(rules.MinHeadroom.Value)}", DynamicRuleChipKind.Score));
+                chips.Add(new DynamicRuleChip(ScosuDynamicCollectionsStrings.MinimumGain(OnlineCollectionFilterEngine.FormatCompactScore(rules.MinHeadroom.Value)), DynamicRuleChipKind.Score));
 
             if (rules.Status is { Count: > 0 })
             {
@@ -267,22 +269,22 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     .ToArray();
 
                 if (statuses.Length > 0)
-                    chips.Add(new DynamicRuleChip(string.Join(@", ", statuses), DynamicRuleChipKind.Meta));
+                    chips.Add(new DynamicRuleChip(ScosuTextFormatting.Join(statuses.Select(Screens.Select.SmartPicks.SmartPicksFormatting.FormatStatusText), @", "), DynamicRuleChipKind.Meta));
             }
 
             if (!string.IsNullOrWhiteSpace(rules.Query))
                 chips.Add(new DynamicRuleChip($@"""{rules.Query.Trim()}""", DynamicRuleChipKind.Meta));
 
             if (rules.SourceCollectionId is > 0)
-                chips.Add(new DynamicRuleChip($@"From #{rules.SourceCollectionId.Value.ToString(CultureInfo.InvariantCulture)}", DynamicRuleChipKind.Meta));
+                chips.Add(new DynamicRuleChip(ScosuDynamicCollectionsStrings.Source(rules.SourceCollectionId.Value), DynamicRuleChipKind.Meta));
 
             if (!string.IsNullOrWhiteSpace(rules.Sort))
-                chips.Add(new DynamicRuleChip($@"Sort: {formatSortLabel(rules.Sort)}", DynamicRuleChipKind.Meta));
+                chips.Add(new DynamicRuleChip(ScosuDynamicCollectionsStrings.Sort(formatSortLabel(rules.Sort)), DynamicRuleChipKind.Meta));
 
             return chips;
         }
 
-        public static string FormatRelativeUpdatedTime(DateTimeOffset? timestamp, DateTimeOffset now)
+        public static LocalisableString FormatRelativeUpdatedTime(DateTimeOffset? timestamp, DateTimeOffset now)
         {
             if (!timestamp.HasValue)
                 return string.Empty;
@@ -290,21 +292,21 @@ namespace osu.Game.Overlays.BeatmapCollections
             var delta = now - timestamp.Value;
 
             if (delta.TotalMinutes < 1)
-                return @"Updated just now";
+                return ScosuDynamicCollectionsStrings.UpdatedJustNow;
 
             if (delta.TotalHours < 1)
-                return $@"Updated {(int)delta.TotalMinutes}m ago";
+                return ScosuDynamicCollectionsStrings.UpdatedMinutes((int)delta.TotalMinutes);
 
             if (delta.TotalDays < 1)
-                return $@"Updated {(int)delta.TotalHours}h ago";
+                return ScosuDynamicCollectionsStrings.UpdatedHours((int)delta.TotalHours);
 
             if (delta.TotalDays < 30)
-                return $@"Updated {(int)delta.TotalDays}d ago";
+                return ScosuDynamicCollectionsStrings.UpdatedDays((int)delta.TotalDays);
 
             if (delta.TotalDays < 365)
-                return $@"Updated {Math.Max(1, (int)(delta.TotalDays / 30))}mo ago";
+                return ScosuDynamicCollectionsStrings.UpdatedMonths(Math.Max(1, (int)(delta.TotalDays / 30)));
 
-            return $@"Updated {timestamp.Value.ToString(@"MMM yyyy", CultureInfo.InvariantCulture)}";
+            return ScosuDynamicCollectionsStrings.UpdatedDate(timestamp.Value.ToLocalisableString(@"MMM yyyy"));
         }
 
         public static string NormaliseRuleset(string? ruleset)
@@ -367,55 +369,55 @@ namespace osu.Game.Overlays.BeatmapCollections
             return OnlineBeatmapCollectionStrings.FormatDuration(seconds);
         }
 
-        private static string? formatState(string? state)
+        private static LocalisableString? formatState(string? state)
         {
             if (string.IsNullOrWhiteSpace(state))
                 return null;
 
             return state.Trim().ToLowerInvariant() switch
             {
-                @"passed" => @"Passed",
-                @"unplayed" => @"Unplayed",
-                @"played" => @"Played",
-                @"not_passed" => @"Not passed",
+                @"passed" => ScosuDynamicCollectionsStrings.Passed,
+                @"unplayed" => ScosuDynamicCollectionsStrings.Unplayed,
+                @"played" => ScosuDynamicCollectionsStrings.Played,
+                @"not_passed" => ScosuDynamicCollectionsStrings.NotPassed,
                 @"fc" => @"FC",
-                @"not_fc" => @"No FC",
+                @"not_fc" => ScosuDynamicCollectionsStrings.NoFc,
                 var other => formatCapitalisedWord(other),
             };
         }
 
-        private static string? formatMissRange(int? min, int? max) => (min, max) switch
+        private static LocalisableString? formatMissRange(int? min, int? max) => (min, max) switch
         {
-            (int lo, int hi) when lo == hi => OnlineBeatmapCollectionStrings.Plural(lo, @"miss", @"misses"),
-            (int lo, int hi) => $@"{lo.ToString(CultureInfo.InvariantCulture)}–{hi.ToString(CultureInfo.InvariantCulture)} misses",
-            (int lo, null) => $@"{lo.ToString(CultureInfo.InvariantCulture)}+ misses",
-            (null, int hi) => $@"≤{hi.ToString(CultureInfo.InvariantCulture)} misses",
+            (int lo, int hi) when lo == hi => (LocalisableString?)ScosuDynamicCollectionsStrings.Misses(lo),
+            (int lo, int hi) => ScosuDynamicCollectionsStrings.MissRange(lo, hi),
+            (int lo, null) => ScosuDynamicCollectionsStrings.MinMisses(lo),
+            (null, int hi) => ScosuDynamicCollectionsStrings.MaxMisses(hi),
             _ => null,
         };
 
-        private static string? formatAccuracyRange(double? min, double? max) => (min, max) switch
+        private static LocalisableString? formatAccuracyRange(double? min, double? max) => (min, max) switch
         {
-            (double lo, double hi) => $@"{lo.ToString(@"0.##", CultureInfo.InvariantCulture)}–{hi.ToString(@"0.##", CultureInfo.InvariantCulture)}% acc",
-            (double lo, null) => $@"≥{lo.ToString(@"0.##", CultureInfo.InvariantCulture)}% acc",
-            (null, double hi) => $@"≤{hi.ToString(@"0.##", CultureInfo.InvariantCulture)}% acc",
+            (double lo, double hi) => (LocalisableString?)ScosuDynamicCollectionsStrings.AccuracyRange(lo, hi),
+            (double lo, null) => ScosuDynamicCollectionsStrings.MinAccuracy(lo),
+            (null, double hi) => ScosuDynamicCollectionsStrings.MaxAccuracy(hi),
             _ => null,
         };
 
-        private static string? formatValueRange(long? min, long? max) => (min, max) switch
+        private static LocalisableString? formatValueRange(long? min, long? max) => (min, max) switch
         {
-            (long lo, long hi) => $@"Val {OnlineCollectionFilterEngine.FormatCompactScore(lo)}–{OnlineCollectionFilterEngine.FormatCompactScore(hi)}",
-            (long lo, null) => $@"Val ≥{OnlineCollectionFilterEngine.FormatCompactScore(lo)}",
-            (null, long hi) => $@"Val ≤{OnlineCollectionFilterEngine.FormatCompactScore(hi)}",
+            (long lo, long hi) => (LocalisableString?)ScosuDynamicCollectionsStrings.ValueRange(OnlineCollectionFilterEngine.FormatCompactScore(lo), OnlineCollectionFilterEngine.FormatCompactScore(hi)),
+            (long lo, null) => ScosuDynamicCollectionsStrings.MinValue(OnlineCollectionFilterEngine.FormatCompactScore(lo)),
+            (null, long hi) => ScosuDynamicCollectionsStrings.MaxValue(OnlineCollectionFilterEngine.FormatCompactScore(hi)),
             _ => null,
         };
 
-        private static string formatSortLabel(string sort) => sort.Trim().ToLowerInvariant() switch
+        private static LocalisableString formatSortLabel(string sort) => sort.Trim().ToLowerInvariant() switch
         {
-            @"headroom" => @"Headroom",
-            @"newest" => @"Newest",
-            @"stars" => @"Stars",
-            @"accuracy" => @"Accuracy",
-            @"length" => @"Length",
+            @"headroom" => ScosuDynamicCollectionsStrings.Headroom,
+            @"newest" => ScosuDynamicCollectionsStrings.Newest,
+            @"stars" => ScosuDynamicCollectionsStrings.Stars,
+            @"accuracy" => ScosuDynamicCollectionsStrings.Accuracy,
+            @"length" => ScosuDynamicCollectionsStrings.Length,
             var other => formatCapitalisedWord(other),
         };
 

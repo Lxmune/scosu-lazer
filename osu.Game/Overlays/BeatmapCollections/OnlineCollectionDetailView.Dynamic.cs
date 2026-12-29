@@ -8,6 +8,7 @@ using System.Net;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Threading;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -103,7 +104,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     : dynamic_refresh_cooldown;
                 finishDynamicRequest(cooldown);
 
-                var message = OnlineDynamicCollectionView.DescribeEvaluationFailure(request, error, @"Couldn't evaluate this dynamic collection.");
+                var message = OnlineDynamicCollectionView.DescribeEvaluationFailure(request, error, ScosuCollectionDetailStrings.EvaluationFailed);
                 if (Detail == null)
                 {
                     Status = DetailStatus.Failed;
@@ -140,23 +141,23 @@ namespace osu.Game.Overlays.BeatmapCollections
             Children = new Drawable[]
             {
                 DrawableOnlineCollectionCard.CreateAutoUpdatingBadge(colourProvider),
-                editRulesButton = new CollectionPillButton(@"Edit rules")
+                editRulesButton = new CollectionPillButton(ScosuCollectionDetailStrings.EditRules)
                 {
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
                     Action = () => EditRulesRequested?.Invoke(this),
                 },
-                refreshDynamicButton = new CollectionPillButton(@"Refresh")
+                refreshDynamicButton = new CollectionPillButton(ScosuCollectionDetailStrings.Refresh)
                 {
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
                     Action = Fetch,
                 },
-                freezeDynamicButton = new CollectionPillButton(@"Freeze")
+                freezeDynamicButton = new CollectionPillButton(ScosuCollectionDetailStrings.Freeze)
                 {
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
-                    TooltipText = @"Create a regular online collection from the evaluated maps.",
+                    TooltipText = ScosuCollectionDetailStrings.FreezeHint,
                     Action = freezeDynamic,
                 },
             },
@@ -175,13 +176,13 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             if (refreshDynamicButton != null)
             {
-                refreshDynamicButton.SetText(dynamicRequest != null ? @"Refreshing…" : @"Refresh");
+                refreshDynamicButton.SetText(dynamicRequest != null ? ScosuCollectionDetailStrings.Refreshing : ScosuCollectionDetailStrings.Refresh);
                 refreshDynamicButton.Enabled.Value = canRefresh;
             }
 
             if (freezeDynamicButton != null)
             {
-                freezeDynamicButton.SetText(freezeRequest != null ? @"Freezing…" : @"Freeze");
+                freezeDynamicButton.SetText(freezeRequest != null ? ScosuCollectionDetailStrings.Freezing : ScosuCollectionDetailStrings.Freeze);
                 freezeDynamicButton.Enabled.Value = DynamicEvaluation?.Beatmaps.Count > 0 && dynamicRequest == null && freezeRequest == null;
             }
         }
@@ -211,7 +212,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 freezeRequest = null;
                 updateDynamicActions();
-                showStatus(OnlineBeatmapCollectionStrings.DescribeFailure(request, error, @"Couldn't freeze to static collection."));
+                showStatus(OnlineBeatmapCollectionStrings.DescribeFailure(request, error, ScosuCollectionDetailStrings.FreezeFailed));
             });
             api.Queue(request);
         }

@@ -85,7 +85,11 @@ namespace osu.Game.Online
                         return new ParsedNotification(ScosuNotificationStrings.MapRequestDeclined(request.Title, request.Reason), FontAwesome.Solid.Times, @"/map-requests?tab=mine");
 
                     // An accepted request is a ranked or loved set, which the game can show itself.
-                    return new ParsedNotification(ScosuNotificationStrings.MapRequestAccepted(request.Title, request.Status), FontAwesome.Solid.CheckCircle, @"/map-requests?tab=mine", (int)data.ObjectId);
+                    if (request.Status is not (@"ranked" or @"loved"))
+                        return null;
+
+                    var message = request.Status == @"ranked" ? ScosuNotificationStrings.MapRequestRanked(request.Title) : ScosuNotificationStrings.MapRequestLoved(request.Title);
+                    return new ParsedNotification(message, FontAwesome.Solid.CheckCircle, @"/map-requests?tab=mine", (int)data.ObjectId);
 
                 case WEEKLY_REPORT_READY:
                     var report = data.Details?.ToObject<WeeklyReportReady>();

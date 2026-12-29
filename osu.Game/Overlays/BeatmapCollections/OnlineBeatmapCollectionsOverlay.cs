@@ -29,6 +29,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Input.Bindings;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -457,7 +458,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             Anchor = Anchor.CentreRight,
                             Origin = Anchor.CentreRight,
                             Icon = FontAwesome.Solid.Times,
-                            TooltipText = @"Close",
+                            TooltipText = ScosuCollectionsStrings.Close,
                             Action = Hide,
                         },
                     },
@@ -599,7 +600,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Spacing = new Vector2(4, 0),
             };
 
-            var allModesBtn = new FilterChipButton(colourProvider, label: @"All", tooltip: OnlineBeatmapCollectionStrings.FilterAllRulesets)
+            var allModesBtn = new FilterChipButton(colourProvider, label: ScosuCollectionsStrings.All, tooltip: OnlineBeatmapCollectionStrings.FilterAllRulesets)
             {
                 Action = () => RulesetFilter.Value = null,
             };
@@ -654,7 +655,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         Origin = Anchor.CentreLeft,
                         Width = 104,
                         Height = 24,
-                        PlaceholderText = @"+tag (cat:val)",
+                        PlaceholderText = ScosuCollectionsStrings.TagPlaceholder,
                         // Room for "purpose:" and the longest tag.
                         LengthLimit = APIBeatmapCollection.MAX_TAG_VALUE_LENGTH + 8,
                     },
@@ -860,7 +861,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Spacing = new Vector2(4, 0),
             };
 
-            var allButton = new FilterChipButton(colourProvider, label: @"All", tooltip: OnlineBeatmapCollectionStrings.FilterAllRulesets)
+            var allButton = new FilterChipButton(colourProvider, label: ScosuCollectionsStrings.All, tooltip: OnlineBeatmapCollectionStrings.FilterAllRulesets)
             {
                 Action = () => SetDynamicRuleset(null),
             };
@@ -939,11 +940,11 @@ namespace osu.Game.Overlays.BeatmapCollections
                             Spacing = new Vector2(8, 0),
                             Children = new Drawable[]
                             {
-                                dynamicSortDropdown = new OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionSort>(@"Sort: ") { Width = 140 },
+                                dynamicSortDropdown = new OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionSort>(ScosuCollectionsStrings.SortPrefix) { Width = 140 },
                                 createToolbarDivider(),
                                 rulesetFlow,
                                 createToolbarDivider(),
-                                dynamicRulesDropdown = new OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionCriteriaFilter>(@"Rules: ") { Width = 160 },
+                                dynamicRulesDropdown = new OnlineCollectionLeaderboardPanel.ToolbarDropdown<DynamicCollectionCriteriaFilter>(ScosuCollectionsStrings.RulesPrefix) { Width = 160 },
                                 dynamicClearButton = new FilterChipButton(colourProvider, label: OnlineBeatmapCollectionStrings.ClearFilters)
                                 {
                                     Alpha = 0,
@@ -1002,8 +1003,8 @@ namespace osu.Game.Overlays.BeatmapCollections
             dynamicCountText.Text = !dynamicListLoaded
                 ? string.Empty
                 : DynamicFilter.HasActiveFilters
-                    ? $@"{visibleDynamicCollections.Count} of {dynamicCollections.Count} shown"
-                    : $@"{dynamicCollections.Count} / {APIDynamicCollection.MAX_COUNT} saved";
+                    ? ScosuCollectionsStrings.Shown(visibleDynamicCollections.Count, dynamicCollections.Count)
+                    : ScosuCollectionsStrings.SavedCount(dynamicCollections.Count, APIDynamicCollection.MAX_COUNT);
         }
 
         private Drawable createToolbarDivider() => new Box
@@ -1082,7 +1083,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     if (!APIBeatmapCollection.IsValidTag(tag))
                     {
                         tagFilterBox.FlashColour(colours.Red1, 300);
-                        showNotice(@"Not a tag. Try a word, or category:word (genre, skill, style, purpose, mood, other).");
+                        showNotice(ScosuCollectionsStrings.InvalidTag);
                         return;
                     }
 
@@ -1094,7 +1095,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 };
             }
 
-            dynamicSearchBox.PlaceholderText = @"Search by name or rule (6★, FC, mania...)";
+            dynamicSearchBox.PlaceholderText = ScosuCollectionsStrings.DynamicSearch;
             dynamicSearchBox.Current.BindValueChanged(e =>
             {
                 dynamicSearchDebounce?.Cancel();
@@ -1465,7 +1466,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             dynamicToolbarContainer.Alpha = isDynamic ? 1 : 0;
 
             bool showSearch = canSearch;
-            searchBox.PlaceholderText = Mode.Value == ListMode.Mine ? @"Search my collections..." : OnlineBeatmapCollectionStrings.SearchPlaceholder;
+            searchBox.PlaceholderText = Mode.Value == ListMode.Mine ? ScosuCollectionsStrings.SearchMine : OnlineBeatmapCollectionStrings.SearchPlaceholder;
             searchRowContainer.Alpha = showSearch ? 1 : 0;
 
             // Beside the search box, or alone at the start of the row.
@@ -1557,7 +1558,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (summary.UnseenChanges > 0)
                 {
                     updatesBadgeText.Text = $@"+{summary.UnseenChanges:N0}";
-                    updatesBadgeText.TooltipText = $@"{OnlineBeatmapCollectionStrings.Plural(summary.UnseenChanges, @"unseen change")} in collections you subscribe to";
+                    updatesBadgeText.TooltipText = ScosuCollectionsStrings.UnseenChanges(summary.UnseenChanges);
                     updatesBadgeText.Alpha = 1;
                 }
                 else
@@ -1788,7 +1789,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private void showLoadMoreFailed()
         {
-            loadMoreButton.Text = listRateLimited ? @"Too many requests. Retry shortly" : @"Couldn't load more. Retry";
+            loadMoreButton.Text = listRateLimited ? ScosuCollectionsStrings.RetryShortly : ScosuCollectionsStrings.RetryLoadMore;
             loadMoreButton.Enabled.Value = true;
             loadMoreButton.Alpha = HasMore ? 1 : 0;
         }
@@ -2233,13 +2234,13 @@ namespace osu.Game.Overlays.BeatmapCollections
             if (dynamicCollections.Count == 0)
             {
                 showStatus(ListStatus.Empty, OnlineBeatmapCollectionStrings.EmptyDynamic,
-                    statusAction: api.IsLoggedIn ? (@"New dynamic collection", () => OpenDynamicCollection(null)) : null);
+                    statusAction: api.IsLoggedIn ? (ScosuCollectionsStrings.NewDynamicCollection, () => OpenDynamicCollection(null)) : null);
                 return;
             }
 
             if (visibleDynamicCollections.Count == 0)
             {
-                showStatus(ListStatus.Empty, @"No dynamic collections match these filters.", statusAction: (@"Clear filters", ClearDynamicFilters));
+                showStatus(ListStatus.Empty, ScosuCollectionsStrings.NoDynamicMatches, statusAction: (ScosuCollectionsStrings.ClearDynamicFilters, ClearDynamicFilters));
                 return;
             }
 
@@ -2311,7 +2312,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (disposed)
                     return;
 
-                var message = OnlineBeatmapCollectionStrings.DescribeFailure(request, error, @"Couldn't delete the collection. Try again.");
+                var message = OnlineBeatmapCollectionStrings.DescribeFailure(request, error, ScosuCollectionsStrings.DeleteFailed);
 
                 if (activeDetailView is { IsDynamic: false } && activeDetailView.CollectionId == collectionId)
                     activeDetailView.ShowError(message);

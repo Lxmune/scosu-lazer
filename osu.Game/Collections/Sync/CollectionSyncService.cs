@@ -12,6 +12,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Database;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
@@ -129,7 +130,7 @@ namespace osu.Game.Collections.Sync
 
                     Schedule(() => notifications?.Post(new SimpleNotification
                     {
-                        Text = $"Added {added} new map{(added == 1 ? "" : "s")} to your collection \"{name}\".",
+                        Text = ScosuNotificationStrings.CollectionAutoUpdated(ScosuImportStrings.NewMapsCount(added), name),
                     }));
                 }
             }

@@ -141,13 +141,13 @@ namespace osu.Game.Tests.Visual.Navigation
         public void TestFirstImportFromQuestionAtStartup()
         {
             startGame();
-            AddUntilStep("asks", () => question?.Text.ToString(), () => Does.Contain("2 maps").And.Contain("Click to choose"));
+            AddUntilStep("asks", () => question?.Text.ToEnglish(), () => Does.Contain("2 maps").And.Contain("Click to choose"));
             AddAssert("nothing imported yet", countSets, () => Is.EqualTo(0));
 
             AddStep("click", () => question!.TriggerClick());
             AddUntilStep("screen shown", () => overlay.State.Value == Visibility.Visible && screen?.IsLoaded == true);
-            AddUntilStep("counted", () => screen.ChildrenOfType<SettingsCheckbox>().Where(c => c.Alpha > 0).Select(c => c.LabelText.ToString()).ToArray(),
-                () => Is.EqualTo(new[] { "Beatmaps (2 item)", "Scores (1 item)", "Skins (1 item)", "Collections (1 item)" }));
+            AddUntilStep("counted", () => screen.ChildrenOfType<SettingsCheckbox>().Where(c => c.Alpha > 0).Select(c => c.LabelText.ToEnglish()).ToArray(),
+                () => Is.EqualTo(new[] { "Beatmaps (2 items)", "Scores (1 item)", "Skins (1 item)", "Collections (1 item)" }));
             AddUntilStep("can import", () => importButton.Enabled.Value);
 
             AddStep("choose nothing", () => screen.ChildrenOfType<SettingsCheckbox>().ForEach(c => c.Current.Value = false));
@@ -157,12 +157,12 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("import", () => importButton.TriggerClick());
 
             assertImported(2);
-            AddUntilStep("told", () => Game.Notifications.AllNotifications.OfType<ProgressCompletionNotification>().SingleOrDefault()?.Text.ToString(),
+            AddUntilStep("told", () => Game.Notifications.AllNotifications.OfType<ProgressCompletionNotification>().SingleOrDefault()?.Text.ToEnglish(),
                 () => Is.EqualTo("Imported 2 maps, 1 score, 1 skin & 1 collection from osu!lazer."));
 
             AddStep("close", () => overlay.Hide());
             AddStep("open again", () => overlay.Show());
-            AddUntilStep("starts over", () => screen?.IsLoaded == true && screen.ChildrenOfType<SettingsCheckbox>().Count(c => c.LabelText.ToString().Contains("0 item")) == 4);
+            AddUntilStep("starts over", () => screen?.IsLoaded == true && screen.ChildrenOfType<SettingsCheckbox>().Count(c => c.LabelText.ToEnglish().Contains("0 item")) == 4);
             AddAssert("nothing to import", () => importButton.Enabled.Value, () => Is.False);
         }
 
@@ -196,7 +196,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddUntilStep("wait for exit", () => Game.Parent == null);
             AddStep("start again", () => AddGame(Game = base.CreateTestGame()));
             ConfirmAtMainMenu();
-            AddUntilStep("asks", () => question?.Text.ToString(), () => Is.EqualTo("osu!lazer has 1 new map. Click to import."));
+            AddUntilStep("asks", () => question?.Text.ToEnglish(), () => Is.EqualTo("osu!lazer has 1 new map. Click to import."));
             AddStep("click", () => question!.TriggerClick());
             assertImported(3);
             AddAssert("without the screen", () => overlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
@@ -325,14 +325,14 @@ namespace osu.Game.Tests.Visual.Navigation
             });
             startGame($"{nameof(OsuSetting.LazerImportMode)} = {nameof(LazerImportMode.Nothing)}");
             AddStep("open screen", () => overlay.Show());
-            AddUntilStep("counted", () => beatmapsLabel, () => Is.EqualTo("Beatmaps (2 item)"));
+            AddUntilStep("counted", () => beatmapsLabel, () => Is.EqualTo("Beatmaps (2 items)"));
 
             AddStep("choose folder without library", () => chooseFolder(LocalStorage.GetFullPath(@"osulazer", true)));
             AddWaitStep("wait", 5);
-            AddAssert("still the first one", () => beatmapsLabel, () => Is.EqualTo("Beatmaps (2 item)"));
+            AddAssert("still the first one", () => beatmapsLabel, () => Is.EqualTo("Beatmaps (2 items)"));
 
             AddStep("choose the other library", () => chooseFolder(other.Library.Path));
-            AddUntilStep("counted", () => beatmapsLabel, () => Is.EqualTo("Beatmaps (5 item)"));
+            AddUntilStep("counted", () => beatmapsLabel, () => Is.EqualTo("Beatmaps (5 items)"));
             AddAssert("remembered", () => Game.LocalConfig.Get<string>(OsuSetting.LazerImportPath), () => Is.EqualTo(other.Library.Path));
             AddUntilStep("can import", () => importButton.Enabled.Value);
             AddStep("import", () => importButton.TriggerClick());
@@ -353,7 +353,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("nothing happens", () => importManager.IsBusy, () => Is.False);
         }
 
-        private string? beatmapsLabel => screen.ChildrenOfType<SettingsCheckbox>().FirstOrDefault()?.LabelText.ToString();
+        private string? beatmapsLabel => screen.ChildrenOfType<SettingsCheckbox>().FirstOrDefault()?.LabelText.ToEnglish();
 
         private void chooseFolder(string path) => ((ICanAcceptFiles)screen.ChildrenOfType<LabelledTextBox>().Single()).Import(path);
 
@@ -380,7 +380,7 @@ namespace osu.Game.Tests.Visual.Navigation
 
         private Bindable<LocalUserPlayingState> playingState => (Bindable<LocalUserPlayingState>)((ILocalUserPlayInfo)Game).PlayingState;
 
-        private SettingsCheckbox? deletedMaps => screen.ChildrenOfType<SettingsCheckbox>().SingleOrDefault(c => c.LabelText.ToString().StartsWith(ScosuImportStrings.DeletedMaps.ToString(), StringComparison.Ordinal));
+        private SettingsCheckbox? deletedMaps => screen.ChildrenOfType<SettingsCheckbox>().SingleOrDefault(c => c.LabelText.ToEnglish().StartsWith(ScosuImportStrings.DeletedMaps.ToString(), StringComparison.Ordinal));
 
         [Test]
         public void TestSharedLibrary()

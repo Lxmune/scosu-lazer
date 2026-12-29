@@ -13,6 +13,7 @@ using osu.Framework.Input.Events;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osuTK;
 using osuTK.Graphics;
 
@@ -57,7 +58,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Text = @"↑↓ Browse  ·  F5 Refresh  ·  Enter Select",
+                        Text = ScosuSmartPicksStrings.KeyboardHints,
                         Font = OsuFont.GetFont(size: 14, weight: FontWeight.Medium),
                         Colour = fade_colour,
                     },
@@ -120,7 +121,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             {
                 AutoSizeAxes = Axes.X;
                 Height = 42;
-                TooltipText = @"Show other picks (F5)";
+                TooltipText = ScosuSmartPicksStrings.ShowOtherPicksF5;
             }
 
             [BackgroundDependencyLoader]
@@ -165,7 +166,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    Text = @"Refresh",
+                                    Text = ScosuSmartPicksStrings.Refresh,
                                     Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
                                     Colour = mint_colour,
                                 },
@@ -252,7 +253,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    Text = @"Select map",
+                                    Text = ScosuSmartPicksStrings.SelectMap,
                                     Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
                                     Colour = ink_colour,
                                 },

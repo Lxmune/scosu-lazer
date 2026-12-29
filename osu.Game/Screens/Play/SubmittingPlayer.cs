@@ -415,10 +415,12 @@ namespace osu.Game.Screens.Play
                 if (queued && !ScoreSubmissionQueue.IsPermanentFailure(e))
                 {
                     Logger.Log($"Score submission failed, it will be retried (token:{submittedToken}): {e.Message}");
-                    string detail = string.IsNullOrWhiteSpace(reason.ToString()) ? string.Empty : $" ({reason})";
+                    LocalisableString retryText = string.IsNullOrWhiteSpace(reason.ToString())
+                        ? ScosuNotificationStrings.ScoreSubmissionRetry
+                        : ScosuNotificationStrings.ScoreSubmissionRetryWithReason(reason);
                     notifications?.Post(new SimpleErrorNotification
                     {
-                        Text = $"Your score couldn't be submitted{detail}. It's saved and will retry automatically — click to retry now.",
+                        Text = retryText,
                         Icon = FontAwesome.Solid.Unlink,
                         Activated = () =>
                         {
@@ -492,7 +494,7 @@ namespace osu.Game.Screens.Play
                 case @"invalid verification hash":
                 case @"invalid token":
                 case @"outdated client":
-                    return "Please ensure that you are using the latest version of the scosu releases.";
+                    return ScosuNotificationStrings.OutdatedClientSubmission;
 
                 case @"invalid or missing beatmap_hash":
                     return NotificationsStrings.PreventSubmittingWithInvalidBeatmapHash;

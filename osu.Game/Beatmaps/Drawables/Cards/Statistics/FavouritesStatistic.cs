@@ -3,8 +3,10 @@
 
 using Humanizer;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
+using osu.Game.Localisation;
 
 namespace osu.Game.Beatmaps.Drawables.Cards.Statistics
 {
@@ -36,7 +38,7 @@ namespace osu.Game.Beatmaps.Drawables.Cards.Statistics
         {
             Icon = current.Value.Favourited ? FontAwesome.Solid.Heart : FontAwesome.Regular.Heart;
             Text = current.Value.FavouriteCount.ToMetric(decimals: 1);
-            TooltipText = $"Favourites on scosu: {current.Value.FavouriteCount:N0}";
+            TooltipText = ScosuSongSelectStrings.FavouritesOnScosu(current.Value.FavouriteCount.ToLocalisableString(@"N0"));
         }
     }
 }

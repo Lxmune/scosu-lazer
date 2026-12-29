@@ -145,8 +145,13 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} miss"
         /// </summary>
+        public static LocalisableString Miss(int count) => new TranslatableString(getKey(@"miss"), @"{0} miss", count);
+
+        /// <summary>
+        /// "{0} misses"
+        /// </summary>
         public static LocalisableString Misses(int count) => count == 1
-            ? new TranslatableString(getKey(@"miss"), @"{0} miss", count)
+            ? Miss(count)
             : new TranslatableString(getKey(@"misses"), @"{0} misses", count);
 
         /// <summary>
@@ -167,7 +172,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Event · {0}"
         /// </summary>
-        public static LocalisableString EventBadge(string when) => new TranslatableString(getKey(@"event_badge"), @"Event · {0}", when);
+        public static LocalisableString EventBadge(LocalisableString when) => new TranslatableString(getKey(@"event_badge"), @"Event · {0}", when);
 
         /// <summary>
         /// "You're #{0} of {1}"
@@ -232,7 +237,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "You're {0} of {1} · +{2}"
         /// </summary>
-        public static LocalisableString WeekPlace(string place, int players, string gained) => new TranslatableString(getKey(@"week_place"), @"You're {0} of {1} · +{2}", place, players, gained);
+        public static LocalisableString WeekPlace(LocalisableString place, int players, string gained) => new TranslatableString(getKey(@"week_place"), @"You're {0} of {1} · +{2}", place, players, gained);
 
         /// <summary>
         /// "{0} behind {1}"
@@ -248,6 +253,26 @@ namespace osu.Game.Localisation
         /// "No ranked score yet this week"
         /// </summary>
         public static LocalisableString WeekNone => new TranslatableString(getKey(@"week_none"), @"No ranked score yet this week");
+
+        /// <summary>
+        /// "{0}th"
+        /// </summary>
+        public static LocalisableString OrdinalTh(int rank) => new TranslatableString(getKey(@"ordinal_th"), @"{0}th", rank);
+
+        /// <summary>
+        /// "{0}st"
+        /// </summary>
+        public static LocalisableString OrdinalSt(int rank) => new TranslatableString(getKey(@"ordinal_st"), @"{0}st", rank);
+
+        /// <summary>
+        /// "{0}nd"
+        /// </summary>
+        public static LocalisableString OrdinalNd(int rank) => new TranslatableString(getKey(@"ordinal_nd"), @"{0}nd", rank);
+
+        /// <summary>
+        /// "{0}rd"
+        /// </summary>
+        public static LocalisableString OrdinalRd(int rank) => new TranslatableString(getKey(@"ordinal_rd"), @"{0}rd", rank);
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

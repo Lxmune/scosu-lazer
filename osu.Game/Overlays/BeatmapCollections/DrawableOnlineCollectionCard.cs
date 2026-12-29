@@ -19,6 +19,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Users.Drawables;
 using osuTK;
@@ -48,7 +49,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         /// <summary>
         /// When a dynamic collection's rules last changed ("Updated 2h ago").
         /// </summary>
-        internal string? UpdatedText { get; init; }
+        internal LocalisableString UpdatedText { get; init; }
 
         /// <summary>
         /// Opens a dynamic collection's rules straight away, from a button on the card.
@@ -119,7 +120,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         new OsuSpriteText
                         {
                             Margin = new MarginPadding { Horizontal = 7, Vertical = 2 },
-                            Text = $@"+{Collection.UnseenChanges.Value} new",
+                            Text = ScosuCollectionsStrings.NewUpdates(Collection.UnseenChanges.Value),
                             Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
                             Colour = OnlineCollectionFilterEngine.MINT_GAIN_COLOUR,
                         },
@@ -144,7 +145,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
                     Icon = FontAwesome.Solid.SlidersH,
-                    TooltipText = @"Edit rules",
+                    TooltipText = ScosuCollectionsStrings.EditRules,
                     Action = () => EditRules(Collection),
                 });
             }
@@ -195,12 +196,12 @@ namespace osu.Game.Overlays.BeatmapCollections
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Text = @"Open to see matches",
+                        Text = ScosuCollectionsStrings.OpenToSeeMatches,
                         Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                         Colour = colourProvider.Content2,
                     });
 
-                if (!string.IsNullOrEmpty(UpdatedText))
+                if (!LocalisableString.IsNullOrEmpty(UpdatedText))
                 {
                     statsFlow.Add(createSeparator());
                     statsFlow.Add(new OsuSpriteText
@@ -587,7 +588,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 new OsuSpriteText
                 {
                     Margin = new MarginPadding { Horizontal = 8, Vertical = 3 },
-                    Text = @"Auto-updating",
+                    Text = ScosuCollectionsStrings.AutoUpdating,
                     Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
                     Colour = colourProvider.Content1,
                 },

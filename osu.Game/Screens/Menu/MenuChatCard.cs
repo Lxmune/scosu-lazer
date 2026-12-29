@@ -7,6 +7,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -70,13 +71,13 @@ namespace osu.Game.Screens.Menu
             (@"!help", @"!help"),
         };
 
-        private static readonly (string Label, float Width, float Height)[] size_presets =
+        private static readonly (LocalisableString Label, float Width, float Height)[] size_presets =
         {
-            (@"Compact", 300, 180),
-            (@"Default", 360, 240),
-            (@"Tall", 380, 360),
-            (@"Wide", 480, 280),
-            (@"Large", 640, 480),
+            (ScosuMenuStrings.MenuChatPresetCompact, 300, 180),
+            (ScosuMenuStrings.MenuChatPresetDefault, 360, 240),
+            (ScosuMenuStrings.MenuChatPresetTall, 380, 360),
+            (ScosuMenuStrings.MenuChatPresetWide, 480, 280),
+            (ScosuMenuStrings.MenuChatPresetLarge, 640, 480),
         };
 
         [Resolved]
@@ -934,7 +935,7 @@ namespace osu.Game.Screens.Menu
         {
             if (activeChannel == null)
             {
-                headerText.Text = "CHAT";
+                headerText.Text = ScosuMenuStrings.MenuShowChat.ToUpper();
                 userCountPill.Alpha = 0;
                 return;
             }
@@ -1166,13 +1167,13 @@ namespace osu.Game.Screens.Menu
                 {
                     var items = new List<MenuItem>
                     {
-                        new OsuMenuItem("Open in full chat", MenuItemType.Highlighted, () =>
+                        new OsuMenuItem(ScosuMenuStrings.MenuChatOpenInFullChat, MenuItemType.Highlighted, () =>
                         {
                             owner.selectChannel(channel);
                             owner.openChat();
                         }),
-                        new OsuMenuItem("Hide tab", MenuItemType.Standard, () => owner.hideTab(channel)),
-                        new OsuMenuItem("Hide other tabs", MenuItemType.Standard, () =>
+                        new OsuMenuItem(ScosuMenuStrings.MenuChatHideTab, MenuItemType.Standard, () => owner.hideTab(channel)),
+                        new OsuMenuItem(ScosuMenuStrings.MenuChatHideOtherTabs, MenuItemType.Standard, () =>
                         {
                             var hidden = owner.hiddenNames;
                             hidden.UnionWith(owner.channelTabs.Keys.Where(c => c != channel).Select(c => Uri.EscapeDataString(c.Name)));
@@ -1183,7 +1184,7 @@ namespace osu.Game.Screens.Menu
                     // The spectator chat closes when the watching ends.
                     if (channel.Type != ChannelType.Spectator)
                     {
-                        items.Add(new OsuMenuItem(channel.Type == ChannelType.PM ? "Close conversation" : "Leave channel", MenuItemType.Destructive,
+                        items.Add(new OsuMenuItem(channel.Type == ChannelType.PM ? ScosuMenuStrings.MenuChatCloseConversation : ScosuMenuStrings.MenuChatLeaveChannel, MenuItemType.Destructive,
                             () => owner.channelManager?.LeaveChannel(channel)));
                     }
 
@@ -1211,7 +1212,7 @@ namespace osu.Game.Screens.Menu
             private void setTooltips(bool shown)
             {
                 TooltipText = shown ? channel.Topic : string.Empty;
-                closeButton.TooltipText = shown ? "Hide tab • Restore with +" : string.Empty;
+                closeButton.TooltipText = shown ? ScosuMenuStrings.MenuChatHideTabTooltip : string.Empty;
             }
 
             private readonly Box background;
@@ -1458,7 +1459,7 @@ namespace osu.Game.Screens.Menu
             private readonly OsuSpriteText label;
             private bool active;
 
-            public PresetChip(string text, float width, float height, Action action)
+            public PresetChip(LocalisableString text, float width, float height, Action action)
             {
                 PresetWidth = width;
                 PresetHeight = height;

@@ -10,9 +10,11 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osuTK;
 using osuTK.Graphics;
 
@@ -70,9 +72,9 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
         /// <param name="label">The text; also how tests and assistive output identify the control.</param>
         /// <param name="style">The look.</param>
         /// <param name="body">Replaces the centred label.</param>
-        public LibraryButton(string label, Style style = Style.Normal, Drawable? body = null)
+        public LibraryButton(LocalisableString label, Style style = Style.Normal, Drawable? body = null)
         {
-            Label = label;
+            Label = label.ToEnglish();
             this.style = style;
 
             Height = 30;
@@ -154,12 +156,12 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
     /// </summary>
     public partial class LibraryStatTile : CompositeDrawable
     {
-        public string Caption { get; }
+        public LocalisableString Caption { get; }
         public int Value { get; }
 
         private readonly Color4? accent;
 
-        public LibraryStatTile(string caption, int value, Color4? accent = null)
+        public LibraryStatTile(LocalisableString caption, int value, Color4? accent = null)
         {
             Caption = caption;
             Value = value;
@@ -213,7 +215,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
         /// <param name="names">Only the first few are read.</param>
         /// <param name="count">How many there are altogether.</param>
         /// <param name="accent">The title's colour.</param>
-        public LibraryMapList(string title, IEnumerable<string> names, int count, Color4 accent)
+        public LibraryMapList(LocalisableString title, IEnumerable<LocalisableString> names, int count, Color4 accent)
         {
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
@@ -223,12 +225,12 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
 
             Add(new OsuSpriteText
             {
-                Text = $"{title} ({count:N0})",
+                Text = LocalisableString.Interpolate($"{title} ({count:N0})"),
                 Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
                 Colour = accent,
             });
 
-            foreach (string name in names.Take(SHOWN))
+            foreach (var name in names.Take(SHOWN))
             {
                 Add(new TruncatingSpriteText
                 {
@@ -239,7 +241,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             }
 
             if (count > SHOWN)
-                Add(new OsuSpriteText { Text = $"and {count - SHOWN:N0} more", Font = OsuFont.GetFont(size: 13, italics: true) });
+                Add(new OsuSpriteText { Text = ScosuCollectionLibraryStrings.AndMore(count - SHOWN), Font = OsuFont.GetFont(size: 13, italics: true) });
         }
     }
 }

@@ -7,6 +7,8 @@ using System.Globalization;
 using System.Linq;
 using Newtonsoft.Json;
 using osu.Framework.IO.Network;
+using osu.Framework.Localisation;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 
 namespace osu.Game.Online.API.Requests
@@ -30,12 +32,12 @@ namespace osu.Game.Online.API.Requests
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
         };
 
-        public static string ToDisplayLabel(this SmartPicksCategory category) => category switch
+        public static LocalisableString ToDisplayLabel(this SmartPicksCategory category) => category switch
         {
-            SmartPicksCategory.ForYou => @"For you",
-            SmartPicksCategory.BestGains => @"Best gains",
-            SmartPicksCategory.AlmostFc => @"Almost FC",
-            SmartPicksCategory.Unplayed => @"Discover",
+            SmartPicksCategory.ForYou => ScosuSmartPicksStrings.ForYou,
+            SmartPicksCategory.BestGains => ScosuSmartPicksStrings.BestGains,
+            SmartPicksCategory.AlmostFc => ScosuSmartPicksStrings.AlmostFc,
+            SmartPicksCategory.Unplayed => ScosuSmartPicksStrings.Discover,
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
         };
     }

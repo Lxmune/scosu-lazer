@@ -152,9 +152,9 @@ namespace osu.Game.Overlays.Login
 
                 if (IsUnreachableError(loginError))
                 {
-                    errorText.AddErrors(new[] { ScosuMenuStrings.ServerUnreachable.ToString() });
+                    errorText.AddErrors(new[] { ScosuMenuStrings.ServerUnreachable });
                     forgottenPasswordLink.NewParagraph();
-                    forgottenPasswordLink.AddText(@"Status & help: ");
+                    forgottenPasswordLink.AddText(ScosuMenuStrings.StatusAndHelp);
                     forgottenPasswordLink.AddLink(ScosuMenuStrings.Discord, ProductionEndpointConfiguration.DISCORD_URL);
                 }
                 else if (loginError.Message is string error)

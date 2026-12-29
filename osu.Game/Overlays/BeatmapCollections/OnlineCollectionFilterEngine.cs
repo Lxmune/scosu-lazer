@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Localisation;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osuTK.Graphics;
 
@@ -115,11 +117,14 @@ namespace osu.Game.Overlays.BeatmapCollections
     /// </summary>
     public readonly record struct OnlineCollectionNextPick(
         APIBeatmapCollectionBeatmap Beatmap,
-        string Reason,
+        LocalisableString ReasonText,
         long? ExpectedGain,
         double? GainPerMinute,
         bool IsInstalled,
-        bool IsSmartPick);
+        bool IsSmartPick)
+    {
+        public string Reason => ReasonText.ToEnglish();
+    }
 
     /// <summary>
     /// Pure offline-safe filtering, recommendation, and formatting helpers for online collections.
@@ -261,7 +266,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 {
                     return new OnlineCollectionNextPick(
                         map,
-                        @"Next unfinished map",
+                        ScosuCollectionDetailStrings.NextUnfinishedMap,
                         null,
                         null,
                         installedIds.Contains(map.Id),
@@ -275,7 +280,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 return new OnlineCollectionNextPick(
                     firstInstalled,
-                    @"Up next in collection",
+                    ScosuCollectionDetailStrings.UpNextInCollection,
                     null,
                     null,
                     IsInstalled: true,
@@ -284,19 +289,19 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             return new OnlineCollectionNextPick(
                 beatmaps[0],
-                @"Install to start playing",
+                ScosuCollectionDetailStrings.InstallToStartPlaying,
                 null,
                 null,
                 IsInstalled: false,
                 IsSmartPick: false);
         }
 
-        public static string FormatPotentialKindReason(string? kind) => kind switch
+        public static LocalisableString FormatPotentialKindReason(string? kind) => kind switch
         {
-            @"near_fc" => @"Near FC",
-            @"unplayed" => @"High-value unplayed",
-            @"improve" => @"Easy improvement",
-            _ => @"Smart pick",
+            @"near_fc" => ScosuCollectionDetailStrings.NearFc,
+            @"unplayed" => ScosuCollectionDetailStrings.HighValueUnplayed,
+            @"improve" => ScosuCollectionDetailStrings.EasyImprovement,
+            _ => ScosuCollectionDetailStrings.SmartPick,
         };
 
         /// <summary>
@@ -344,10 +349,12 @@ namespace osu.Game.Overlays.BeatmapCollections
         public static string FormatAccuracy(double accuracyRatio)
             => $@"{Math.Clamp(accuracyRatio * 100, 0, 100).ToString(@"0.00", CultureInfo.InvariantCulture)}%";
 
-        public static string FormatDownloadEstimate(APIBeatmapCollectionDownloadInfo? download)
+        public static string FormatDownloadEstimate(APIBeatmapCollectionDownloadInfo? download) => FormatDownloadEstimateText(download).ToEnglish();
+
+        public static LocalisableString FormatDownloadEstimateText(APIBeatmapCollectionDownloadInfo? download)
         {
             if (download == null || !download.Available || !download.Bytes.HasValue || download.Bytes.Value <= 0)
-                return @"Unknown";
+                return ScosuCollectionDetailStrings.Unknown;
 
             double mb = download.Bytes.Value / (1024.0 * 1024.0);
             if (mb >= 1024)

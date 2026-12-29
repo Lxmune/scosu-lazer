@@ -201,22 +201,99 @@ Sharing anyway is experimental: you have to log in again after each switch betwe
         /// <summary>
         /// "Imported {0} from osu!lazer."
         /// </summary>
-        public static LocalisableString Imported(string items) => new TranslatableString(getKey(@"imported"), @"Imported {0} from osu!lazer.", items);
+        public static LocalisableString Imported(LocalisableString items) => new TranslatableString(getKey(@"imported"), @"Imported {0} from osu!lazer.", items);
 
         /// <summary>
-        /// "{0} could not be imported, as some of their files are missing or their ruleset is not installed."
+        /// "{0} could not be imported, as some of its files are missing or its ruleset is not installed.|{0} could not be imported, as some of their files are missing or their ruleset is not installed."
         /// </summary>
-        public static LocalisableString Skipped(int count) => new TranslatableString(getKey(@"skipped"), @"{0} could not be imported, as some of their files are missing or their ruleset is not installed.", count);
+        public static LocalisableString SkippedItems(int count) => new PluralisableString(
+            new TranslatableString(getKey(@"skipped_items"), @"{0} could not be imported, as some of its files are missing or its ruleset is not installed.|{0} could not be imported, as some of their files are missing or their ruleset is not installed.", count), count, '|');
 
         /// <summary>
         /// "osu!lazer has {0} which you can bring over to scosu, along with your scores, skins and collections. Nothing is downloaded again. Click to choose."
         /// </summary>
-        public static LocalisableString FirstImport(string maps) => new TranslatableString(getKey(@"first_import"), @"osu!lazer has {0} which you can bring over to scosu, along with your scores, skins and collections. Nothing is downloaded again. Click to choose.", maps);
+        public static LocalisableString FirstImport(LocalisableString maps) => new TranslatableString(getKey(@"first_import"), @"osu!lazer has {0} which you can bring over to scosu, along with your scores, skins and collections. Nothing is downloaded again. Click to choose.", maps);
 
         /// <summary>
         /// "osu!lazer has {0}. Click to import."
         /// </summary>
-        public static LocalisableString NewMaps(string maps) => new TranslatableString(getKey(@"new_maps"), @"osu!lazer has {0}. Click to import.", maps);
+        public static LocalisableString NewMaps(LocalisableString maps) => new TranslatableString(getKey(@"new_maps"), @"osu!lazer has {0}. Click to import.", maps);
+
+        /// <summary>
+        /// "{0:N0} map|{0:N0} maps"
+        /// </summary>
+        public static LocalisableString MapsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"maps_count"), @"{0:N0} map|{0:N0} maps", count), count, '|');
+
+        /// <summary>
+        /// "{0:N0} new map|{0:N0} new maps"
+        /// </summary>
+        public static LocalisableString NewMapsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"new_maps_count"), @"{0:N0} new map|{0:N0} new maps", count), count, '|');
+
+        /// <summary>
+        /// "{0:N0} updated map|{0:N0} updated maps"
+        /// </summary>
+        public static LocalisableString UpdatedMapsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"updated_maps_count"), @"{0:N0} updated map|{0:N0} updated maps", count), count, '|');
+
+        /// <summary>
+        /// "{0:N0} score|{0:N0} scores"
+        /// </summary>
+        public static LocalisableString ScoresCount(int count) => new PluralisableString(new TranslatableString(getKey(@"scores_count"), @"{0:N0} score|{0:N0} scores", count), count, '|');
+
+        /// <summary>
+        /// "{0:N0} skin|{0:N0} skins"
+        /// </summary>
+        public static LocalisableString SkinsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"skins_count"), @"{0:N0} skin|{0:N0} skins", count), count, '|');
+
+        /// <summary>
+        /// "{0:N0} collection|{0:N0} collections"
+        /// </summary>
+        public static LocalisableString CollectionsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"collections_count"), @"{0:N0} collection|{0:N0} collections", count), count, '|');
+
+        /// <summary>
+        /// "{0}, {1}"
+        /// </summary>
+        public static LocalisableString ListJoin(LocalisableString first, LocalisableString second) => new TranslatableString(getKey(@"list_join"), @"{0}, {1}", first, second);
+
+        /// <summary>
+        /// "{0} &amp; {1}"
+        /// </summary>
+        public static LocalisableString ListJoinLast(LocalisableString first, LocalisableString second) => new TranslatableString(getKey(@"list_join_last"), @"{0} & {1}", first, second);
+
+        /// <summary>
+        /// "The files have to be copied, as both libraries aren't on the same drive. This needs {0}, and only {1} are free."
+        /// </summary>
+        public static LocalisableString NotEnoughSpaceToCopy(string needed, string available) => new TranslatableString(getKey(@"not_enough_space_to_copy"),
+            @"The files have to be copied, as both libraries aren't on the same drive. This needs {0}, and only {1} are free.", needed, available);
+
+        /// <summary>
+        /// "scosu already uses osu!lazer's library, so there is nothing to import."
+        /// </summary>
+        public static LocalisableString LibraryAlreadyUsed => new TranslatableString(getKey(@"library_already_used"), @"scosu already uses osu!lazer's library, so there is nothing to import.");
+
+        /// <summary>
+        /// "osu!lazer's library could not be opened. Close osu!lazer, then try again."
+        /// </summary>
+        public static LocalisableString LibraryCouldNotBeOpened => new TranslatableString(getKey(@"library_could_not_be_opened"), @"osu!lazer's library could not be opened. Close osu!lazer, then try again.");
+
+        /// <summary>
+        /// "osu!lazer's library is damaged. Start osu!lazer to have it repaired, then try again."
+        /// </summary>
+        public static LocalisableString LibraryDamaged => new TranslatableString(getKey(@"library_damaged"), @"osu!lazer's library is damaged. Start osu!lazer to have it repaired, then try again.");
+
+        /// <summary>
+        /// "osu!lazer's library is from an old version. Update osu!lazer and start it once, then try again."
+        /// </summary>
+        public static LocalisableString LibraryOldVersion => new TranslatableString(getKey(@"library_old_version"), @"osu!lazer's library is from an old version. Update osu!lazer and start it once, then try again.");
+
+        /// <summary>
+        /// "osu!lazer's library is from a newer version. It can be imported once scosu has been updated."
+        /// </summary>
+        public static LocalisableString LibraryNewerVersion => new TranslatableString(getKey(@"library_newer_version"), @"osu!lazer's library is from a newer version. It can be imported once scosu has been updated.");
+
+        /// <summary>
+        /// "osu!lazer's library is from a version which scosu can't import. Update both games, then try again."
+        /// </summary>
+        public static LocalisableString LibraryUnsupportedVersion => new TranslatableString(getKey(@"library_unsupported_version"), @"osu!lazer's library is from a version which scosu can't import. Update both games, then try again.");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

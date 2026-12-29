@@ -5,6 +5,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Overlays;
@@ -79,7 +80,7 @@ namespace osu.Game.Online
             public OutdatedClientNotification()
             {
                 Icon = FontAwesome.Solid.Download;
-                Text = "This version of scosu is outdated: your plays won't be submitted. Update the game to play online again.";
+                Text = ScosuNotificationStrings.OutdatedClient;
             }
         }
     }

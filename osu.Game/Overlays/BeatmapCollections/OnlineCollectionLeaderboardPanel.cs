@@ -3,11 +3,11 @@
 
 using System;
 using System.Collections.Generic;
-using DescriptionAttribute = System.ComponentModel.DescriptionAttribute;
 using System.Globalization;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -20,6 +20,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -88,11 +89,11 @@ namespace osu.Game.Overlays.BeatmapCollections
         [BackgroundDependencyLoader]
         private void load()
         {
-            metricDropdown = new ToolbarDropdown<LeaderboardMetric>(@"Rank by: ") { Width = 140 };
+            metricDropdown = new ToolbarDropdown<LeaderboardMetric>(ScosuCollectionsStrings.RankByPrefix) { Width = 140 };
             periodDropdown = new ToolbarDropdown<LeaderboardPeriod> { Width = 94 };
             modsButton = new CollectionModButton(ModSelection, toolbar_height) { Action = ToggleModPicker };
             modsPicker = new CollectionModPicker(ModSelection, CollectionModSelection.AvailableMods(collectionRulesets())) { Target = modsButton };
-            scopeToggle = new OnlineCollectionSegmentedToggle(@"Global", @"Friends");
+            scopeToggle = new OnlineCollectionSegmentedToggle(ScosuCollectionsStrings.Global, ScosuCollectionsStrings.Friends);
 
             weekNavigation = new FillFlowContainer
             {
@@ -102,7 +103,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Alpha = 0,
                 Children = new Drawable[]
                 {
-                    createWeekButton(FontAwesome.Solid.ChevronLeft, @"Previous week", -1),
+                    createWeekButton(FontAwesome.Solid.ChevronLeft, ScosuCollectionsStrings.PreviousWeek, -1),
                     new Container
                     {
                         Width = 66,
@@ -115,7 +116,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             Colour = colourProvider.Content1,
                         },
                     },
-                    nextWeekButton = createWeekButton(FontAwesome.Solid.ChevronRight, @"Next week", 1),
+                    nextWeekButton = createWeekButton(FontAwesome.Solid.ChevronRight, ScosuCollectionsStrings.NextWeek, 1),
                 },
             };
 
@@ -162,7 +163,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                         Origin = Anchor.TopCentre,
                                         Width = 120,
                                         Height = 28,
-                                        Text = @"Load more",
+                                        Text = ScosuCollectionsStrings.MoreEntries,
                                         Alpha = 0,
                                         Action = () => Fetch(reset: false),
                                     },
@@ -240,9 +241,9 @@ namespace osu.Game.Overlays.BeatmapCollections
             // The dates themselves are shown with the results below.
             weekText.Text = weekOffset switch
             {
-                0 => @"This week",
-                -1 => @"Last week",
-                _ => $@"{-weekOffset} weeks ago",
+                0 => ScosuCollectionsStrings.ThisWeek,
+                -1 => ScosuCollectionsStrings.LastWeek,
+                _ => ScosuCollectionsStrings.WeeksAgo(-weekOffset),
             };
         }
 
@@ -310,7 +311,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             meContainer.Clear();
             rowsFlow.Clear();
             loadMoreButton.Alpha = 0;
-            statusText.Text = @"Loading leaderboard...";
+            statusText.Text = ScosuCollectionsStrings.LoadingLeaderboard;
             spinner.Show();
 
             pendingFetch = Scheduler.AddDelayed(() => Fetch(reset: true), 400);
@@ -323,7 +324,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             if (scope == @"friends" && !api.IsLoggedIn)
             {
-                statusText.Text = @"Sign in to view the friends leaderboard.";
+                statusText.Text = ScosuCollectionsStrings.FriendsSignIn;
                 meContainer.Clear();
                 rowsFlow.Clear();
                 loadMoreButton.Alpha = 0;
@@ -344,7 +345,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 loadMoreButton.Alpha = 0;
             }
 
-            statusText.Text = @"Loading leaderboard...";
+            statusText.Text = ScosuCollectionsStrings.LoadingLeaderboard;
             loadMoreButton.Enabled.Value = false;
             spinner.Show();
 
@@ -364,13 +365,17 @@ namespace osu.Game.Overlays.BeatmapCollections
                 page = requestedPage;
 
                 // The server's week_end is exclusive (the next Monday, 00:00 UTC), so the last day of the week is the one before it.
-                string weekInfo = res.Period == @"week" && res.WeekStart.HasValue && res.WeekEnd.HasValue
-                    ? $@" · Weekly ({res.WeekStart.Value.UtcDateTime.ToString(@"MMM d", CultureInfo.InvariantCulture)} – {res.WeekEnd.Value.UtcDateTime.AddDays(-1).ToString(@"MMM d", CultureInfo.InvariantCulture)})"
-                    : string.Empty;
+                LocalisableString? week = res.Period == @"week" && res.WeekStart.HasValue && res.WeekEnd.HasValue
+                    ? ScosuCollectionsStrings.WeeklyRange(res.WeekStart.Value.UtcDateTime.ToLocalisableString(@"MMM d"), res.WeekEnd.Value.UtcDateTime.AddDays(-1).ToLocalisableString(@"MMM d"))
+                    : (LocalisableString?)null;
 
-                statusText.Text = res.Entries.Count > 0
-                    ? $@"{OnlineBeatmapCollectionStrings.Plural(res.MapCount, @"eligible map")}{weekInfo}"
-                    : $@"No leaderboard entries yet{weekInfo}.";
+                if (res.Entries.Count > 0)
+                {
+                    var maps = ScosuCollectionsStrings.EligibleMaps(res.MapCount);
+                    statusText.Text = week == null ? maps : LocalisableString.Interpolate($@"{maps} · {week.Value}");
+                }
+                else
+                    statusText.Text = week == null ? ScosuCollectionsStrings.NoEntries : ScosuCollectionsStrings.NoEntriesInWeek(week.Value);
 
                 // The viewer is listed once: in place when their row is loaded, pinned on top while it isn't.
                 long viewerId = res.Me?.UserId ?? (api.IsLoggedIn ? api.LocalUser.Value.OnlineID : 0);
@@ -388,7 +393,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (reset && res.Me != null && res.Entries.All(e => e.UserId != res.Me.UserId))
                     meContainer.Child = createEntryRow(res.Me, highlight: true);
 
-                loadMoreButton.Text = @"Load more";
+                loadMoreButton.Text = ScosuCollectionsStrings.MoreEntries;
                 loadMoreButton.Action = () => Fetch(reset: false);
                 loadMoreButton.Enabled.Value = true;
                 loadMoreButton.Alpha = res.HasMore ? 1 : 0;
@@ -398,7 +403,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 if (disposed || gen != generation) return;
                 spinner.Hide();
-                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't load collection leaderboard.");
+                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuCollectionsStrings.LeaderboardFailed);
                 loadMoreButton.Text = OnlineBeatmapCollectionStrings.Retry;
                 loadMoreButton.Action = () => Fetch(reset);
                 loadMoreButton.Enabled.Value = true;
@@ -410,10 +415,10 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private Drawable createEntryRow(APIBeatmapCollectionLeaderboardEntry entry, bool highlight)
         {
-            string primaryValue = metric switch
+            LocalisableString primaryValue = metric switch
             {
-                @"completions" => OnlineBeatmapCollectionStrings.Plural(entry.Completions, @"clear"),
-                @"fc" => OnlineBeatmapCollectionStrings.Plural(entry.FullCombos, @"FC"),
+                @"completions" => ScosuCollectionsStrings.ClearsCount(entry.Completions),
+                @"fc" => ScosuCollectionsStrings.FullCombosCount(entry.FullCombos),
                 @"accuracy" => OnlineCollectionFilterEngine.FormatAccuracy(entry.AverageAccuracy),
                 _ => OnlineCollectionFilterEngine.FormatCompactScore(entry.RankedScore),
             };
@@ -491,7 +496,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
                                             MaxWidth = 220,
-                                            Text = highlight ? $@"{entry.Username} (You)" : entry.Username,
+                                            Text = highlight ? ScosuCollectionsStrings.You(entry.Username) : entry.Username,
                                             Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                                             Colour = Color4.White,
                                         },
@@ -510,7 +515,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                         {
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
-                                            Text = $@"{OnlineBeatmapCollectionStrings.Plural(entry.Completions, @"clear")} · {entry.FullCombos} FC · {OnlineCollectionFilterEngine.FormatAccuracy(entry.AverageAccuracy)}",
+                                            Text = LocalisableString.Interpolate($@"{ScosuCollectionsStrings.ClearsCount(entry.Completions)} · {entry.FullCombos} FC · {OnlineCollectionFilterEngine.FormatAccuracy(entry.AverageAccuracy)}"),
                                             Font = OsuFont.GetFont(size: 11),
                                             Colour = colourProvider.Content2,
                                         },
@@ -586,25 +591,25 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         public enum LeaderboardMetric
         {
-            [Description(@"Score")]
+            [LocalisableDescription(typeof(ScosuCollectionsStrings), nameof(ScosuCollectionsStrings.Score))]
             RankedScore,
 
-            [Description(@"Clears")]
+            [LocalisableDescription(typeof(ScosuCollectionsStrings), nameof(ScosuCollectionsStrings.Clears))]
             Completions,
 
-            [Description(@"FCs")]
+            [LocalisableDescription(typeof(ScosuCollectionsStrings), nameof(ScosuCollectionsStrings.Fcs))]
             FullCombos,
 
-            [Description(@"Avg acc")]
+            [LocalisableDescription(typeof(ScosuCollectionsStrings), nameof(ScosuCollectionsStrings.AvgAcc))]
             Accuracy,
         }
 
         public enum LeaderboardPeriod
         {
-            [Description(@"All time")]
+            [LocalisableDescription(typeof(ScosuCollectionsStrings), nameof(ScosuCollectionsStrings.AllTime))]
             All,
 
-            [Description(@"Weekly")]
+            [LocalisableDescription(typeof(ScosuCollectionsStrings), nameof(ScosuCollectionsStrings.Weekly))]
             Week,
         }
 
@@ -614,7 +619,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         public partial class ToolbarDropdown<T> : OsuDropdown<T>
             where T : struct, Enum
         {
-            public ToolbarDropdown(string prefix = "")
+            public ToolbarDropdown(LocalisableString prefix = default)
             {
                 ((ToolbarDropdownHeader)Header).Prefix = prefix;
                 Items = Enum.GetValues<T>();
@@ -626,7 +631,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             private partial class ToolbarDropdownHeader : OsuDropdownHeader
             {
-                public string Prefix = string.Empty;
+                public LocalisableString Prefix = string.Empty;
 
                 protected override LocalisableString Label
                 {

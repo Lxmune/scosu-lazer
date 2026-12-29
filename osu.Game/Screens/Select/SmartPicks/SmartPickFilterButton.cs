@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -57,14 +58,14 @@ namespace osu.Game.Screens.Select.SmartPicks
             }
         }
 
-        private string text = string.Empty;
+        private LocalisableString text = string.Empty;
 
-        public string Text
+        public LocalisableString Text
         {
             get => text;
             set
             {
-                text = value ?? string.Empty;
+                text = value;
 
                 if (label != null)
                     updateLabel();
@@ -155,8 +156,8 @@ namespace osu.Game.Screens.Select.SmartPicks
 
             label.Text = text;
             // An empty label would still add the flow's spacing beside the icon.
-            label.BypassAutoSizeAxes = text.Length == 0 ? Axes.Both : Axes.None;
-            label.Alpha = text.Length == 0 ? 0 : 1;
+            label.BypassAutoSizeAxes = LocalisableString.IsNullOrEmpty(text) ? Axes.Both : Axes.None;
+            label.Alpha = LocalisableString.IsNullOrEmpty(text) ? 0 : 1;
         }
 
         protected override void LoadComplete()

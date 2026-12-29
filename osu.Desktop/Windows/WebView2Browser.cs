@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -571,18 +572,18 @@ namespace osu.Desktop.Windows
             {
                 if (parts.Length == 5
                     && parts[0] == @"api" && parts[1] == @"v2" && parts[2] == @"beatmapsets" && parts[4] == @"download"
-                    && int.TryParse(parts[3], out setId) && setId > 0)
+                    && int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out setId) && setId > 0)
                     return true;
 
                 if (parts.Length == 3
                     && parts[0] == @"beatmapsets" && parts[2] == @"download"
-                    && int.TryParse(parts[1], out setId) && setId > 0)
+                    && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out setId) && setId > 0)
                     return true;
             }
 
             if (uri.Host.EndsWith(@"osu.direct", StringComparison.OrdinalIgnoreCase)
                 && parts.Length == 3 && parts[0] == @"api" && parts[1] == @"d"
-                && int.TryParse(parts[2].TrimEnd('n'), out setId) && setId > 0)
+                && int.TryParse(parts[2].TrimEnd('n'), NumberStyles.Integer, CultureInfo.InvariantCulture, out setId) && setId > 0)
                 return true;
 
             return false;

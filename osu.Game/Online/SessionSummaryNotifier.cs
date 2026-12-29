@@ -191,20 +191,21 @@ namespace osu.Game.Online
             /// </summary>
             public LocalisableString Describe(string rulesetName)
             {
-                var parts = new List<string>();
-
-                parts.Add(Plays is int plays ? ScosuSessionStrings.Plays(plays).ToString() : ScosuSessionStrings.Passes(Passes).ToString());
+                var parts = new List<LocalisableString>
+                {
+                    Plays is int plays ? ScosuSessionStrings.Plays(plays) : ScosuSessionStrings.Passes(Passes)
+                };
 
                 if (RankedScoreGained is long gained)
-                    parts.Add(ScosuSessionStrings.RankedScore($@"+{ScosuMenuFormatting.CompactScore(gained)}", rulesetName).ToString());
+                    parts.Add(ScosuSessionStrings.RankedScore($@"+{ScosuMenuFormatting.CompactScore(gained)}", rulesetName));
 
                 if (FullCombos > 0)
-                    parts.Add(ScosuSessionStrings.FullCombos(FullCombos).ToString());
+                    parts.Add(ScosuSessionStrings.FullCombos(FullCombos));
 
                 if (SRanks > 0)
-                    parts.Add(ScosuSessionStrings.SRanks(SRanks).ToString());
+                    parts.Add(ScosuSessionStrings.SRanks(SRanks));
 
-                string summary = string.Join(@" · ", parts);
+                var summary = ScosuTextFormatting.Join(parts);
 
                 if (Best == null)
                     return ScosuSessionStrings.Summary(summary);
@@ -214,7 +215,7 @@ namespace osu.Game.Online
                     ? string.Empty
                     : $@"{beatmap.Metadata.Artist} - {beatmap.Metadata.Title} [{beatmap.DifficultyName}]";
 
-                return ScosuSessionStrings.SummaryWithBest(summary, map, Best.Accuracy.FormatAccuracy().ToString());
+                return ScosuSessionStrings.SummaryWithBest(summary, map, Best.Accuracy.FormatAccuracy());
             }
         }
     }

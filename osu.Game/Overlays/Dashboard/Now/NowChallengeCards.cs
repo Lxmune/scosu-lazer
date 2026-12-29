@@ -89,7 +89,7 @@ namespace osu.Game.Overlays.Dashboard.Now
             base.LoadComplete();
 
             var target = EventDisplay.CountdownTarget(Event);
-            string when = target is DateTimeOffset t ? EventDisplay.ShortCountdown(t - DateTimeOffset.Now) : EventDisplay.StatusText(Event.Status).ToString();
+            LocalisableString when = target is DateTimeOffset t ? EventDisplay.ShortCountdown(t - DateTimeOffset.Now) : EventDisplay.StatusText(Event.Status);
 
             SetBadge(ScosuDashboardStrings.EventBadge(when), EventDisplay.Accent(Event), Color4.White);
 

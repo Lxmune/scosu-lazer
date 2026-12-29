@@ -23,6 +23,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets.Mods;
@@ -176,17 +177,17 @@ namespace osu.Game.Overlays.BeatmapCollections
         {
             var best = Results.Plays.OrderByDescending(p => p.TotalScore).FirstOrDefault();
 
-            string orderText = order == OnlineCollectionPlayOrder.Shuffle ? @"Shuffled" : @"In order";
+            LocalisableString orderText = order == OnlineCollectionPlayOrder.Shuffle ? ScosuCollectionResultsStrings.Shuffled : ScosuCollectionResultsStrings.InOrder;
             int cleared = Entries.Count(e => e.Outcome == CollectionMapOutcome.Cleared);
-            var subtitle = new List<string>
+            var subtitle = new List<LocalisableString>
             {
                 orderText,
-                $@"{cleared} of {Entries.Count} cleared",
-                $@"{OnlineCollectionDetailStrings.FormatDuration((int)Math.Round(Results.PlaySeconds))} played",
+                ScosuCollectionResultsStrings.Cleared(cleared, Entries.Count),
+                ScosuCollectionResultsStrings.Played(OnlineCollectionDetailStrings.FormatDuration((int)Math.Round(Results.PlaySeconds))),
             };
 
             if (endedEarly)
-                subtitle.Add(@"ended early");
+                subtitle.Add(ScosuCollectionResultsStrings.EndedEarly);
 
             var background = new UpdateableBeatmapBackgroundSprite
             {
@@ -229,7 +230,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         {
                             new OsuSpriteText
                             {
-                                Text = @"COLLECTION RESULTS",
+                                Text = ScosuCollectionResultsStrings.Title,
                                 Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
                                 Spacing = new Vector2(2, 0),
                                 Colour = colourProvider.Highlight1,
@@ -242,7 +243,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             },
                             new OsuSpriteText
                             {
-                                Text = string.Join(@"  ·  ", subtitle),
+                                Text = ScosuTextFormatting.Join(subtitle, @"  ·  "),
                                 Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
                                 Colour = colourProvider.Content2,
                             },
@@ -262,7 +263,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             {
                                 Anchor = Anchor.TopCentre,
                                 Origin = Anchor.TopCentre,
-                                Text = @"OVERALL",
+                                Text = ScosuCollectionResultsStrings.Overall,
                                 Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
                                 Spacing = new Vector2(2, 0),
                                 Colour = colourProvider.Content2,
@@ -285,9 +286,9 @@ namespace osu.Game.Overlays.BeatmapCollections
             long delta = Results.BestsDelta;
             bool hadBests = Results.Plays.Any(p => p.PreviousBest != null);
 
-            string deltaText = hadBests
-                ? $@"{(delta >= 0 ? @"▲ +" : @"▼ −")}{Math.Abs(delta):N0} against your previous bests"
-                : Results.FirstClears > 0 ? $@"{Results.FirstClears} first {(Results.FirstClears == 1 ? @"clear" : @"clears")}" : string.Empty;
+            LocalisableString deltaText = hadBests
+                ? ScosuCollectionResultsStrings.AgainstBests(delta >= 0 ? @"▲ +" : @"▼ −", Math.Abs(delta))
+                : Results.FirstClears > 0 ? ScosuCollectionResultsStrings.FirstClears(Results.FirstClears) : string.Empty;
 
             Color4 deltaColour = !hadBests ? colours.Blue1 : delta >= 0 ? OnlineCollectionFilterEngine.MINT_GAIN_COLOUR : colours.Red1;
 
@@ -360,7 +361,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     Spacing = new Vector2(0, 2),
                                     Children = new Drawable[]
                                     {
-                                        sectionLabel(@"TOTAL SCORE"),
+                                        sectionLabel(ScosuCollectionResultsStrings.TotalScore),
                                         totalCounter = new TotalScoreCounter(),
                                         new OsuSpriteText
                                         {
@@ -386,18 +387,18 @@ namespace osu.Game.Overlays.BeatmapCollections
                             {
                                 new[]
                                 {
-                                    statTile(@"Accuracy", $@"{Results.Accuracy * 100:0.00}%", @"weighted by objects"),
-                                    statTile(@"Best combo", $@"{Results.BestCombo:N0}x"),
+                                    statTile(ScosuCollectionResultsStrings.Accuracy, $@"{Results.Accuracy * 100:0.00}%", ScosuCollectionResultsStrings.WeightedByObjects),
+                                    statTile(ScosuCollectionResultsStrings.BestCombo, $@"{Results.BestCombo:N0}x"),
                                 },
                                 new[]
                                 {
-                                    statTile(@"Full combos", $@"{Results.FullCombos} / {Results.Plays.Count}"),
-                                    statTile(@"Misses", $@"{Results.Misses:N0}", Results.Plays.Count > 0 ? $@"{(double)Results.Misses / Results.Plays.Count:0.#} per map" : null),
+                                    statTile(ScosuCollectionResultsStrings.FullCombos, $@"{Results.FullCombos} / {Results.Plays.Count}"),
+                                    statTile(ScosuCollectionResultsStrings.Misses, $@"{Results.Misses:N0}", Results.Plays.Count > 0 ? ScosuCollectionResultsStrings.PerMap((double)Results.Misses / Results.Plays.Count) : (LocalisableString?)null),
                                 },
                                 new[]
                                 {
-                                    statTile(@"New bests", $@"{Results.NewBests}", Results.FirstClears > 0 ? $@"+{Results.FirstClears} first clears" : null),
-                                    statTile(@"Play time", OnlineCollectionDetailStrings.FormatDuration((int)Math.Round(Results.PlaySeconds))),
+                                    statTile(ScosuCollectionResultsStrings.NewBests, $@"{Results.NewBests}", Results.FirstClears > 0 ? ScosuCollectionResultsStrings.AddedFirstClears(Results.FirstClears) : (LocalisableString?)null),
+                                    statTile(ScosuCollectionResultsStrings.PlayTime, OnlineCollectionDetailStrings.FormatDuration((int)Math.Round(Results.PlaySeconds))),
                                 },
                             },
                         },
@@ -409,7 +410,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             Spacing = new Vector2(0, 8),
                             Children = new Drawable[]
                             {
-                                sectionLabel(@"GRADES"),
+                                sectionLabel(ScosuCollectionResultsStrings.Grades),
                                 grades,
                             },
                         },
@@ -453,7 +454,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 rowsFlow.Add(new OsuSpriteText
                 {
                     Margin = new MarginPadding { Left = 12, Top = 4 },
-                    Text = $@"+ {notReached.Length} {(notReached.Length == 1 ? @"map" : @"maps")} not reached before the session ended",
+                    Text = ScosuCollectionResultsStrings.Unreached(notReached.Length),
                     Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
                     Colour = colourProvider.Content2,
                 });
@@ -478,7 +479,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    Text = $@"MAPS  ·  {cleared} / {Entries.Count} CLEARED",
+                                    Text = ScosuCollectionResultsStrings.MapsCleared(cleared, Entries.Count),
                                     Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
                                     Spacing = new Vector2(1.5f, 0),
                                     Colour = colourProvider.Content2,
@@ -517,7 +518,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     Width = 190,
                     Height = 38,
                     BackgroundColour = colourProvider.Background3,
-                    Text = $@"Retry uncleared ({uncleared.Count})",
+                    Text = ScosuCollectionResultsStrings.RetryUncleared(uncleared.Count),
                     Action = () => ReplayUncleared(uncleared),
                 });
             }
@@ -529,7 +530,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     Width = 140,
                     Height = 38,
                     BackgroundColour = colourProvider.Background3,
-                    Text = @"Play again",
+                    Text = ScosuCollectionResultsStrings.PlayAgain,
                     Action = PlayAgain,
                 });
             }
@@ -539,7 +540,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Width = 120,
                 Height = 38,
                 BackgroundColour = colourProvider.Colour3,
-                Text = @"Done",
+                Text = ScosuCollectionResultsStrings.Done,
                 Action = () => Done?.Invoke(),
             });
 
@@ -559,7 +560,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Text = ViewScore != null && Results.Plays.Count > 0 ? @"Click a cleared map to open its full results." : string.Empty,
+                        Text = ViewScore != null && Results.Plays.Count > 0 ? ScosuCollectionResultsStrings.OpenResultsHint : string.Empty,
                         Font = OsuFont.GetFont(size: 13),
                         Colour = colourProvider.Content2,
                     },
@@ -568,7 +569,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             };
         }
 
-        private OsuSpriteText sectionLabel(string text) => new OsuSpriteText
+        private OsuSpriteText sectionLabel(LocalisableString text) => new OsuSpriteText
         {
             Text = text,
             Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
@@ -576,7 +577,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             Colour = colourProvider.Content2,
         };
 
-        private Drawable statTile(string label, string value, string? note = null) => new Container
+        private Drawable statTile(LocalisableString label, string value, LocalisableString? note = null) => new Container
         {
             RelativeSizeAxes = Axes.X,
             Height = 66,
@@ -713,10 +714,10 @@ namespace osu.Game.Overlays.BeatmapCollections
                         Child = createModsCell(play),
                     },
                     createValueCell(play != null ? $@"{play.Accuracy * 100:0.00}%" : @"—",
-                        play == null ? null : play.Misses == 0 ? @"no misses" : $@"{play.Misses} {(play.Misses == 1 ? @"miss" : @"misses")}",
+                        play == null ? (LocalisableString?)null : play.Misses == 0 ? ScosuCollectionResultsStrings.NoMisses : ScosuCollectionResultsStrings.MissCount(play.Misses),
                         play != null && play.Misses > 0 ? colours.Red1 : colourProvider.Content2),
                     createValueCell(play != null ? $@"{play.Combo:N0}x" : @"—",
-                        play == null ? null : play.IsFullCombo ? @"FULL COMBO" : play.MaxCombo > 0 ? $@"of {play.MaxCombo:N0}x" : null,
+                        play == null ? (LocalisableString?)null : play.IsFullCombo ? ScosuCollectionResultsStrings.FullCombo : play.MaxCombo > 0 ? ScosuCollectionResultsStrings.OfCombo(play.MaxCombo) : (LocalisableString?)null,
                         play != null && play.IsFullCombo ? colours.Lime1 : colourProvider.Content2),
                     createScoreCell(play),
                     new SpriteIcon
@@ -820,10 +821,10 @@ namespace osu.Game.Overlays.BeatmapCollections
                     };
                 }
 
-                string status = Entry.Outcome switch
+                LocalisableString status = Entry.Outcome switch
                 {
-                    CollectionMapOutcome.NotCleared => @"FAILED",
-                    CollectionMapOutcome.Skipped => @"SKIPPED",
+                    CollectionMapOutcome.NotCleared => ScosuCollectionResultsStrings.Failed,
+                    CollectionMapOutcome.Skipped => ScosuCollectionResultsStrings.Skipped,
                     _ => @"—",
                 };
 
@@ -839,10 +840,10 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             private Drawable createTitleCell(APIBeatmapCollectionBeatmap map, CollectionPlayResults.Play? play)
             {
-                string? note = Entry.Outcome switch
+                LocalisableString? note = Entry.Outcome switch
                 {
-                    CollectionMapOutcome.NotCleared => @"Failed or quit: not counted",
-                    CollectionMapOutcome.Skipped => @"Not installed or couldn't load",
+                    CollectionMapOutcome.NotCleared => (LocalisableString?)ScosuCollectionResultsStrings.FailedHint,
+                    CollectionMapOutcome.Skipped => ScosuCollectionResultsStrings.SkippedHint,
                     _ => null,
                 };
 
@@ -873,7 +874,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         note != null
                             ? new OsuSpriteText
                             {
-                                Text = note,
+                                Text = note.Value,
                                 Font = OsuFont.GetFont(size: 11),
                                 Colour = statusColour(),
                             }
@@ -893,7 +894,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Text = play == null ? string.Empty : @"No mods",
+                        Text = play == null ? string.Empty : ScosuCollectionResultsStrings.NoMods,
                         Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
                         Colour = colourProvider.Content2,
                     };
@@ -910,7 +911,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 };
             }
 
-            private Drawable createValueCell(string value, string? note, Color4 noteColour) => new FillFlowContainer
+            private Drawable createValueCell(string value, LocalisableString? note, Color4 noteColour) => new FillFlowContainer
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
@@ -942,22 +943,22 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (play == null)
                     return createValueCell(@"—", null, colourProvider.Content2);
 
-                string note;
+                LocalisableString note;
                 Color4 colour;
 
                 if (play.Delta is not long delta)
                 {
-                    note = @"FIRST CLEAR";
+                    note = ScosuCollectionResultsStrings.FirstClear;
                     colour = colours.Blue1;
                 }
                 else if (delta > 0)
                 {
-                    note = $@"NEW BEST  +{delta:N0}";
+                    note = ScosuCollectionResultsStrings.NewBest(delta);
                     colour = OnlineCollectionFilterEngine.MINT_GAIN_COLOUR;
                 }
                 else
                 {
-                    note = $@"{(delta == 0 ? @"±0" : $@"−{-delta:N0}")} vs best";
+                    note = ScosuCollectionResultsStrings.VsBest(delta == 0 ? @"±0" : $@"−{-delta:N0}");
                     colour = colourProvider.Content2;
                 }
 
@@ -1008,10 +1009,10 @@ namespace osu.Game.Overlays.BeatmapCollections
                     for (int i = 0; i < labels.Length; i++)
                         labels[i] = Empty();
 
-                    labels[COLUMN_MODS] = label(@"MODS", Anchor.CentreLeft);
-                    labels[9] = label(@"ACCURACY", Anchor.CentreRight);
-                    labels[COLUMN_COMBO] = label(@"COMBO", Anchor.CentreRight);
-                    labels[11] = label(@"SCORE", Anchor.CentreRight);
+                    labels[COLUMN_MODS] = label(ScosuCollectionResultsStrings.Mods, Anchor.CentreLeft);
+                    labels[9] = label(ScosuCollectionResultsStrings.HeaderAccuracy, Anchor.CentreRight);
+                    labels[COLUMN_COMBO] = label(ScosuCollectionResultsStrings.HeaderCombo, Anchor.CentreRight);
+                    labels[11] = label(ScosuCollectionResultsStrings.HeaderScore, Anchor.CentreRight);
 
                     InternalChild = grid = new GridContainer
                     {
@@ -1020,7 +1021,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                         Content = new[] { labels },
                     };
 
-                    OsuSpriteText label(string text, Anchor anchor) => new OsuSpriteText
+                    OsuSpriteText label(LocalisableString text, Anchor anchor) => new OsuSpriteText
                     {
                         Anchor = anchor,
                         Origin = anchor,

@@ -3,10 +3,10 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -19,6 +19,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -116,7 +117,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     Width = 165,
                                     Height = 26,
                                     BackgroundColour = colourProvider.Colour3,
-                                    Text = @"Download new maps",
+                                    Text = ScosuCollectionsStrings.DownloadNewMaps,
                                     Alpha = 0,
                                     Action = downloadNew,
                                 },
@@ -125,7 +126,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     Width = 116,
                                     Height = 26,
                                     BackgroundColour = colourProvider.Background3,
-                                    Text = @"Mark as seen",
+                                    Text = ScosuCollectionsStrings.MarkAsSeen,
                                     Alpha = 0,
                                     Action = markSeen,
                                 },
@@ -240,7 +241,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             if (missing.Count == 0)
             {
-                setDownloadButton(batch?.Count > 0 ? @"Downloaded" : @"Already installed", false);
+                setDownloadButton(batch?.Count > 0 ? ScosuCollectionsStrings.Downloaded : ScosuCollectionsStrings.AlreadyInstalled, false);
                 return;
             }
 
@@ -253,19 +254,19 @@ namespace osu.Game.Overlays.BeatmapCollections
             }
 
             if (entries.Any(e => e.IsActive))
-                setDownloadButton($@"Downloading {batch!.Count(isInstalled)}/{batch!.Count}", false);
+                setDownloadButton(ScosuCollectionsStrings.DownloadingProgress(batch!.Count(isInstalled), batch!.Count), false);
             else if (entries.Any(e => e.State == OnlineCollectionDownloadQueue.EntryState.Failed))
             {
                 setDownloadButton(OnlineBeatmapCollectionStrings.Retry, true);
-                downloadStatusText.Text = @"Some maps failed to download.";
+                downloadStatusText.Text = ScosuCollectionsStrings.DownloadFailed;
             }
             else if (entries.Any(e => e.State == OnlineCollectionDownloadQueue.EntryState.Unavailable))
             {
-                setDownloadButton(@"Not available", false);
-                downloadStatusText.Text = @"Some maps weren't in the downloaded set.";
+                setDownloadButton(ScosuCollectionsStrings.NotAvailable, false);
+                downloadStatusText.Text = ScosuCollectionsStrings.SomeMapsMissing;
             }
             else
-                setDownloadButton($@"Download {missing.Count} new", true);
+                setDownloadButton(ScosuCollectionsStrings.DownloadNew(missing.Count), true);
         }
 
         private void setDownloadButton(LocalisableString text, bool enabled)
@@ -286,7 +287,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             downloadNewButton.Alpha = 0;
             downloadStatusText.Text = string.Empty;
             markSeenButton.Alpha = 0;
-            statusText.Text = @"Checking updates...";
+            statusText.Text = ScosuCollectionsStrings.CheckingUpdates;
             spinner.Show();
 
             var req = new GetBeatmapCollectionChangesRequest(detail.Id);
@@ -298,12 +299,12 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 if (res.Reset)
                 {
-                    statusText.Text = @"History was reset; refresh to load the latest collection.";
+                    statusText.Text = ScosuCollectionsStrings.HistoryReset;
                     changesFlow.Add(new RoundedButton
                     {
                         Width = 140,
                         Height = 28,
-                        Text = @"Refresh detail",
+                        Text = ScosuCollectionsStrings.RefreshDetail,
                         Action = onRefreshDetail,
                     });
                     return;
@@ -311,7 +312,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 if (res.Changes.Count == 0)
                 {
-                    statusText.Text = @"You're up to date (no changes since your last visit).";
+                    statusText.Text = ScosuCollectionsStrings.UpToDate;
                     return;
                 }
 
@@ -320,11 +321,11 @@ namespace osu.Game.Overlays.BeatmapCollections
                     foreach (long id in change.Added)
                         newlyAddedIds.Add(id);
 
-                    var parts = new List<string>();
-                    if (change.Added.Count > 0) parts.Add($@"+{change.Added.Count} added");
-                    if (change.Removed.Count > 0) parts.Add($@"-{change.Removed.Count} removed");
-                    if (change.Reordered) parts.Add(@"reordered");
-                    if (change.Fields.Count > 0) parts.Add($@"updated {string.Join(@", ", change.Fields)}");
+                    var parts = new List<LocalisableString>();
+                    if (change.Added.Count > 0) parts.Add(ScosuCollectionsStrings.AddedCount(change.Added.Count));
+                    if (change.Removed.Count > 0) parts.Add(ScosuCollectionsStrings.Removed(change.Removed.Count));
+                    if (change.Reordered) parts.Add(ScosuCollectionsStrings.Reordered);
+                    if (change.Fields.Count > 0) parts.Add(ScosuCollectionsStrings.UpdatedFields(ScosuTextFormatting.Join(change.Fields.Select(fieldName), @", ")));
 
                     changesFlow.Add(new Container
                     {
@@ -354,7 +355,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
                                             Margin = new MarginPadding { Right = 8 },
-                                            Text = $@"rev {change.Revision}",
+                                            Text = ScosuCollectionsStrings.Revision(change.Revision),
                                             Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
                                             Colour = OnlineCollectionFilterEngine.VIOLET_ACCENT_COLOUR,
                                         },
@@ -363,7 +364,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
                                             RelativeSizeAxes = Axes.X,
-                                            Text = parts.Count > 0 ? string.Join(@" · ", parts) : @"Updated",
+                                            Text = parts.Count > 0 ? ScosuTextFormatting.Join(parts) : ScosuCollectionsStrings.Updated,
                                             Font = OsuFont.GetFont(size: 12),
                                             Colour = Color4.White,
                                         },
@@ -372,7 +373,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                             Anchor = Anchor.CentreRight,
                                             Origin = Anchor.CentreRight,
                                             Margin = new MarginPadding { Left = 8 },
-                                            Text = change.At.ToLocalTime().ToString(@"MMM d, HH:mm", CultureInfo.InvariantCulture),
+                                            Text = change.At.ToLocalTime().ToLocalisableString(@"MMM d, HH:mm"),
                                             Font = OsuFont.GetFont(size: 11),
                                             Colour = colourProvider.Content2,
                                         },
@@ -383,14 +384,14 @@ namespace osu.Game.Overlays.BeatmapCollections
                     });
                 }
 
-                statusText.Text = $@"{OnlineBeatmapCollectionStrings.Plural(res.Changes.Count, @"update")} since rev {res.Since}";
+                statusText.Text = ScosuCollectionsStrings.UpdatesSince(res.Changes.Count, res.Since);
 
                 // Maps added since this view was loaded aren't known here yet.
                 if (res.Revision > detail.Revision && newlyAddedIds.Any(id => detail.Beatmaps.All(b => b.Id != id)))
                 {
                     changedElsewhere = true;
                     downloadNewButton.Alpha = 1;
-                    setDownloadButton(@"Refresh to download", true);
+                    setDownloadButton(ScosuCollectionsStrings.RefreshToDownload, true);
                 }
                 else
                     RefreshDownloadState();
@@ -403,12 +404,21 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 if (disposed || gen != generation) return;
                 spinner.Hide();
-                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't load collection changes.");
+                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuCollectionsStrings.LoadChangesFailed);
                 retryButton.Alpha = 1;
             });
 
             api.Queue(req);
         }
+
+        private static LocalisableString fieldName(string field) => field switch
+        {
+            @"name" => ScosuCollectionsStrings.FieldName,
+            @"description" => ScosuCollectionsStrings.FieldDescription,
+            @"visibility" => ScosuCollectionsStrings.FieldVisibility,
+            @"appearance" => ScosuCollectionsStrings.FieldAppearance,
+            _ => field,
+        };
 
         private void markSeen()
         {
@@ -422,14 +432,14 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (disposed) return;
                 detail.UnseenChanges = 0;
                 markSeenButton.Alpha = 0;
-                statusText.Text = @"Marked as seen.";
+                statusText.Text = ScosuCollectionsStrings.MarkedAsSeen;
                 onMarkedSeen(latestRevision);
             });
             req.Failure += ex => Schedule(() =>
             {
                 if (disposed) return;
                 markSeenButton.Enabled.Value = true;
-                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't mark as seen.");
+                statusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuCollectionsStrings.MarkAsSeenFailed);
             });
             api.Queue(req);
         }

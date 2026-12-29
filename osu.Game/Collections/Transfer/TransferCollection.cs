@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using osu.Framework.Localisation;
+using osu.Game.Localisation;
 
 namespace osu.Game.Collections.Transfer
 {
@@ -59,14 +61,14 @@ namespace osu.Game.Collections.Transfer
         /// <summary>
         /// A human readable name, falling back to whatever identifies the difficulty.
         /// </summary>
-        public string DisplayName
+        public LocalisableString DisplayName
         {
             get
             {
                 if (Title.Length > 0)
                     return $"{(Artist.Length > 0 ? $"{Artist} - " : string.Empty)}{Title}{(Difficulty.Length > 0 ? $" [{Difficulty}]" : string.Empty)}";
 
-                return BeatmapId > 0 ? $"Beatmap #{BeatmapId}" : $"Unknown map {Md5[..Math.Min(8, Md5.Length)]}";
+                return BeatmapId > 0 ? ScosuCollectionPicksStrings.BeatmapId(BeatmapId) : ScosuCollectionLibraryStrings.UnknownMap(Md5[..Math.Min(8, Md5.Length)]);
             }
         }
     }
@@ -74,11 +76,14 @@ namespace osu.Game.Collections.Transfer
     /// <summary>
     /// A collection file that is damaged, unsupported, or larger than what is safe to load.
     /// </summary>
-    public class CollectionFileException : IOException
+    public class CollectionFileException : IOException, IHasLocalisableMessage
     {
-        public CollectionFileException(string message, Exception? inner = null)
-            : base(message, inner)
+        public LocalisableString LocalisableMessage { get; }
+
+        public CollectionFileException(LocalisableString message, Exception? inner = null)
+            : base(message.ToEnglish(), inner)
         {
+            LocalisableMessage = message;
         }
     }
 

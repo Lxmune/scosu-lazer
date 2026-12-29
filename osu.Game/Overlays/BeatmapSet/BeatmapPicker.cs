@@ -20,6 +20,7 @@ using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using ScosuSongSelectStrings = osu.Game.Localisation.ScosuSongSelectStrings;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Resources.Localisation.Web;
 using osu.Game.Rulesets;
@@ -226,9 +227,9 @@ namespace osu.Game.Overlays.BeatmapSet
                 nominations.Hide();
 
             plays.Value = BeatmapSet?.PlayCount ?? 0;
-            plays.TooltipText = $"Plays on scosu: {plays.Value:N0}";
+            plays.TooltipText = ScosuSongSelectStrings.PlaysOnScosu(plays.Value.ToLocalisableString(@"N0"));
             favourites.Value = BeatmapSet?.FavouriteCount ?? 0;
-            favourites.TooltipText = $"Favourites on scosu: {favourites.Value:N0}";
+            favourites.TooltipText = ScosuSongSelectStrings.FavouritesOnScosu(favourites.Value.ToLocalisableString(@"N0"));
 
             int? banchoPlayCount = BeatmapSet?.BanchoPlayCount;
             int? banchoFavouriteCount = BeatmapSet?.BanchoFavouriteCount;
@@ -238,9 +239,9 @@ namespace osu.Game.Overlays.BeatmapSet
             banchoGroup.Alpha = scosuLabel.Alpha = banchoPlayCount != null || banchoFavouriteCount != null ? 1 : 0;
 
             banchoPlays.Value = banchoPlayCount ?? 0;
-            banchoPlays.TooltipText = $"Plays on bancho: {banchoPlays.Value:N0}";
+            banchoPlays.TooltipText = ScosuSongSelectStrings.PlaysOnBancho(banchoPlays.Value.ToLocalisableString(@"N0"));
             banchoFavourites.Value = banchoFavouriteCount ?? 0;
-            banchoFavourites.TooltipText = $"Favourites on bancho: {banchoFavourites.Value:N0}";
+            banchoFavourites.TooltipText = ScosuSongSelectStrings.FavouritesOnBancho(banchoFavourites.Value.ToLocalisableString(@"N0"));
 
             updateDifficultyButtons();
         }

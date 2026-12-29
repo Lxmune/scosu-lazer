@@ -179,7 +179,7 @@ namespace osu.Game.Screens.Menu.Hub
 
             if (showList)
             {
-                SetEyebrowDetail(SmartPicksFormatting.FormatTotalGain(picks));
+                SetEyebrowDetail(SmartPicksFormatting.FormatTotalGainText(picks));
                 Body.AddRange(picks.Select(pick => new PickRow(pick, () => open(pick)) { Height = row_height }));
                 return;
             }
@@ -192,7 +192,7 @@ namespace osu.Game.Screens.Menu.Hub
                 RelativeSizeAxes = Axes.Both,
                 OnlineInfo = SmartPicksFormatting.CreateCoverInfo(featured.BeatmapSetId),
             }, 0.72f);
-            SetEyebrowDetail(SmartPicksFormatting.FormatKind(SmartPicksFormatting.GetKind(featured)));
+            SetEyebrowDetail(SmartPicksFormatting.FormatKindText(SmartPicksFormatting.GetKind(featured)));
 
             Body.AddRange(new Drawable[]
             {
@@ -218,9 +218,9 @@ namespace osu.Game.Screens.Menu.Hub
                 },
             });
 
-            string perMinute = SmartPicksFormatting.FormatGainPerMinute(featured.EstimatedGain, featured.LengthSeconds);
+            LocalisableString perMinute = SmartPicksFormatting.FormatGainPerMinuteText(featured.EstimatedGain, featured.LengthSeconds);
             string gain = SmartPicksFormatting.FormatGain(featured.EstimatedGain);
-            SetFoot(FontAwesome.Solid.ArrowUp, perMinute.Length > 0 ? $@"{gain} · {perMinute}" : gain, ScosuMenuStyle.VIOLET_INK);
+            SetFoot(FontAwesome.Solid.ArrowUp, featured.LengthSeconds > 0 ? LocalisableString.Interpolate($@"{gain} · {perMinute}") : gain, ScosuMenuStyle.VIOLET_INK);
             SetAction(() => open(featured));
         }
 

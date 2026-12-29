@@ -280,9 +280,11 @@ namespace osu.Game.Tests.NonVisual
         public void TestAccentPaletteKeepsUnknownColours()
         {
             Assert.That(OnlineCollectionAccentPalette.For(null), Is.EqualTo(OnlineCollectionAccentPalette.NONE));
-            Assert.That(OnlineCollectionAccentPalette.For("").Name, Is.EqualTo("None"));
-            Assert.That(OnlineCollectionAccentPalette.For("#FF66AA").Name, Is.EqualTo("Rose"));
-            Assert.That(OnlineCollectionAccentPalette.For("#010203"), Is.EqualTo(new OnlineCollectionAccent("Custom (#010203)", "#010203")));
+            Assert.That(OnlineCollectionAccentPalette.For("").Name.ToString(), Is.EqualTo("None"));
+            Assert.That(OnlineCollectionAccentPalette.For("#FF66AA").Name.ToString(), Is.EqualTo("Rose"));
+            Assert.That(OnlineCollectionAccentPalette.For("#010203").Name.ToString(), Is.EqualTo("Custom (#010203)"));
+            Assert.That(OnlineCollectionAccentPalette.For("#010203").Hex, Is.EqualTo("#010203"));
+            Assert.That(OnlineCollectionAccentPalette.For("#010203"), Is.EqualTo(OnlineCollectionAccentPalette.For("#010203")));
 
             Assert.That(OnlineCollectionAccentPalette.OptionsFor("#6699ff"), Has.Count.EqualTo(10));
             Assert.That(OnlineCollectionAccentPalette.OptionsFor("#010203"), Has.Count.EqualTo(11));

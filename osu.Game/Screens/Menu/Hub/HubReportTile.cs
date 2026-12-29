@@ -89,7 +89,7 @@ namespace osu.Game.Screens.Menu.Hub
             ShowContent();
 
             if (DateTime.TryParseExact(report.WeekStart, @"yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
-                SetEyebrowDetail($@"{start:MMM d} – {start.AddDays(6):MMM d}");
+                SetEyebrowDetail(LocalisableString.Interpolate($@"{start.ToLocalisableString(@"MMM d")} – {start.AddDays(6).ToLocalisableString(@"MMM d")}"));
 
             var highlights = ScosuMenuFormatting.PickHighlights(report);
             var highlight = highlights.FirstOrDefault();

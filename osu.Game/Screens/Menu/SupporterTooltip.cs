@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
@@ -505,7 +504,7 @@ namespace osu.Game.Screens.Menu
             bool timed = !status.Tag && status.DaysLeft > 0;
 
             LocalisableString time = timed && status.RunningUntil is { } until
-                ? ScosuSupporterStrings.Until(until.ToLocalTime().ToString(@"d MMM", CultureInfo.CurrentUICulture))
+                ? ScosuSupporterStrings.Until(until.ToLocalTime().ToLocalisableString(@"d MMM"))
                 : SupporterHeartsRow.TimeText(status);
             LocalisableString subtitle = LocalisableString.Interpolate($@"{ScosuSupporterStrings.Level(status.Hearts, status.MaxHearts)} · {time}");
 

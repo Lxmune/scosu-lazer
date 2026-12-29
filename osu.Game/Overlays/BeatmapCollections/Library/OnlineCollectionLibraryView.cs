@@ -15,6 +15,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
@@ -28,6 +29,7 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Input.Bindings;
 using osu.Game.IO;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osuTK;
@@ -115,7 +117,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
         /// </summary>
         public bool Busy { get; private set; }
 
-        public string StatusText => status.Text.ToString();
+        public string StatusText => status.Text.ToEnglish();
 
         public CollectionImportPlan? ImportPlan => importPlan;
 
@@ -166,7 +168,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
                                         Padding = new MarginPadding { Left = 14, Vertical = 11 },
                                         Children = new Drawable[]
                                         {
-                                            back = new LibraryButton("Back") { Width = 70, Action = () => goBack() },
+                                            back = new LibraryButton(ScosuCollectionLibraryStrings.Back) { Width = 70, Action = () => goBack() },
                                             title = new OsuSpriteText
                                             {
                                                 Anchor = Anchor.CentreLeft,
@@ -286,7 +288,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             if (Busy)
             {
                 cancelOperation();
-                showStatus("Cancelled. Nothing was changed.");
+                showStatus(ScosuCollectionLibraryStrings.Cancelled);
                 showHome(keepStatus: true);
             }
             else if (Page != LibraryPage.Home)
@@ -407,7 +409,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
 
         #region Running work
 
-        private void start<T>(string description, Func<CancellationToken, Task<T>> work, Action<T> done, bool changes = false)
+        private void start<T>(LocalisableString description, Func<CancellationToken, Task<T>> work, Action<T> done, bool changes = false)
         {
             if (applying || Busy)
                 return;
@@ -450,20 +452,20 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
                     Logger.Error(error, "Collection library operation failed");
 
                 showHome();
-                showStatus(error.Message);
+                showStatus(error is IHasLocalisableMessage shown ? shown.LocalisableMessage : error.Message);
                 showUndo();
             }), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
 
-        private void showStatus(string text)
+        private void showStatus(LocalisableString text)
         {
             status.Text = text;
 
-            if (!string.IsNullOrEmpty(text))
+            if (!LocalisableString.IsNullOrEmpty(text))
                 statusActions.Clear();
         }
 
-        private void showPage(LibraryPage page, string heading, Drawable content)
+        private void showPage(LibraryPage page, LocalisableString heading, Drawable content)
         {
             // Rebuilding the same page (a toggle) keeps the keyboard where it was.
             int focused = page == Page && keyboardTarget != null ? targets().IndexOf(keyboardTarget) : -1;
@@ -495,7 +497,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
 
         private void showHome(bool keepStatus = false)
         {
-            string message = status.Text.ToString();
+            LocalisableString message = status.Text;
 
             importPlan = null;
             session = null;
@@ -533,11 +535,11 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             {
                 RelativeSizeAxes = Axes.X,
                 HoldFocus = false,
-                PlaceholderText = "Filter your collections (Ctrl+F)",
+                PlaceholderText = ScosuCollectionLibraryStrings.Search,
             };
             textField = searchBox;
 
-            showPage(LibraryPage.Home, "Collection library", new Container
+            showPage(LibraryPage.Home, ScosuCollectionLibraryStrings.CollectionLibrary, new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Children = new Drawable[]
@@ -572,8 +574,8 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
                 }
             });
 
-            headerActions.Add(new LibraryButton("Import file", LibraryButton.Style.Primary) { Width = 110, Action = showFileChooser });
-            var exportAll = new LibraryButton("Export all") { Width = 100, Action = () => export(collections.Select(c => c.Id).ToList(), CollectionFileFormat.Osdb) };
+            headerActions.Add(new LibraryButton(ScosuCollectionLibraryStrings.ImportFile, LibraryButton.Style.Primary) { Width = 110, Action = showFileChooser });
+            var exportAll = new LibraryButton(ScosuCollectionLibraryStrings.ExportAll) { Width = 100, Action = () => export(collections.Select(c => c.Id).ToList(), CollectionFileFormat.Osdb) };
             exportAll.Enabled.Value = collections.Count > 0;
             headerActions.Add(exportAll);
 
@@ -591,7 +593,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
 
             status.Text = keepStatus ? message : string.Empty;
 
-            if (keepStatus && message.Length > 0)
+            if (keepStatus && !LocalisableString.IsNullOrEmpty(message))
                 showUndo();
         }
 
@@ -608,18 +610,19 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             if (matches.Count == 0)
             {
                 list.Add(note(collections.Count == 0
-                    ? "No collections on this device yet. Import a collection.db or .osdb file, or save one from online."
-                    : "No collection matches."));
+                    ? ScosuCollectionLibraryStrings.Empty
+                    : ScosuCollectionLibraryStrings.NoMatches));
                 return;
             }
 
             foreach (var collection in matches.Take(rowsShown))
             {
                 links.TryGetValue(collection.Id, out var link);
-                string state = link == null ? string.Empty : link.Unavailable ? " · online copy unavailable" : link.AutoUpdate ? " · keeps updated" : " · linked";
+                LocalisableString maps = ScosuImportStrings.MapsCount(collection.Hashes.Count);
+                LocalisableString state = link == null ? string.Empty : link.Unavailable ? ScosuCollectionLibraryStrings.Unavailable : link.AutoUpdate ? ScosuCollectionLibraryStrings.AutoUpdating : ScosuCollectionLibraryStrings.Linked;
                 var id = collection.Id;
 
-                list.Add(row(collection.Name, $"{OnlineBeatmapCollectionStrings.Plural(collection.Hashes.Count, @"map")}{state}", () =>
+                list.Add(row(collection.Name, link == null ? maps : LocalisableString.Interpolate($@"{maps} · {state}"), () =>
                 {
                     selected = id;
                     confirmingUnlink = false;
@@ -634,7 +637,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
 
             if (matches.Count > rowsShown)
             {
-                list.Add(new LibraryButton("Show more")
+                list.Add(new LibraryButton(ScosuCollectionLibraryStrings.ShowMore)
                 {
                     RelativeSizeAxes = Axes.X,
                     Action = () =>
@@ -646,7 +649,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             }
         }
 
-        private LibraryRow row(string name, string caption, Action action, Guid id) => new LibraryRow(name, caption, colourProvider)
+        private LibraryRow row(string name, LocalisableString caption, Action action, Guid id) => new LibraryRow(name, caption, colourProvider)
         {
             CollectionId = id,
             Selected = id == selected,
@@ -660,7 +663,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
         {
             public Guid CollectionId { get; init; }
 
-            public LibraryRow(string name, string caption, OverlayColourProvider colourProvider)
+            public LibraryRow(string name, LocalisableString caption, OverlayColourProvider colourProvider)
                 : base(name, Style.Row, new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -691,14 +694,14 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             {
                 side.Add(heading(detail.Name));
                 side.Add(owner(detail));
-                side.Add(note($"Online collection · {OnlineBeatmapCollectionStrings.Plural(detail.BeatmapCount, @"map")}"));
+                side.Add(note(ScosuCollectionLibraryStrings.OnlineMaps(detail.BeatmapCount)));
 
                 if (account == null)
-                    side.Add(note("Sign in to save or sync online collections."));
+                    side.Add(note(ScosuCollectionLibraryStrings.SignIn));
 
                 var linkedElsewhere = links.FirstOrDefault(l => l.OnlineId == detail.Id && collections.Any(c => c.Id == l.LocalId));
 
-                var save = action(linkedElsewhere != null ? "Show the saved copy" : "Save to this device", LibraryButton.Style.Primary, () =>
+                var save = action(linkedElsewhere != null ? ScosuCollectionLibraryStrings.ShowTheSavedCopy : ScosuCollectionLibraryStrings.SaveToThisDevice, LibraryButton.Style.Primary, () =>
                 {
                     if (linkedElsewhere != null)
                     {
@@ -721,48 +724,47 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             int missing = installed == null ? 0 : local.Hashes.Count(h => !installed.Contains(h));
 
             side.Add(heading(local.Name));
-            side.Add(note($"On this device · {OnlineBeatmapCollectionStrings.Plural(local.Hashes.Count, @"map")}" + (missing > 0 ? $" · {missing:N0} not installed" : string.Empty)));
+            side.Add(note(missing > 0 ? ScosuCollectionLibraryStrings.LocalMissing(local.Hashes.Count, missing) : ScosuCollectionLibraryStrings.LocalMaps(local.Hashes.Count)));
 
             if (link != null)
             {
                 bool owned = link.IsOwned;
-                side.Add(note(owned ? $"Linked to your online collection \"{link.OnlineName}\"." : $"Saved from \"{link.OnlineName}\" by"));
+                side.Add(note(owned ? ScosuCollectionLibraryStrings.Owned(link.OnlineName) : ScosuCollectionLibraryStrings.SavedFrom(link.OnlineName)));
 
                 if (!owned)
                     side.Add(owner(new APIBeatmapCollection { OwnerId = link.OwnerId, OwnerName = link.OwnerName }));
 
                 if (link.LastSynced != null)
-                    // Some cultures separate AM/PM with a narrow space the game's fonts lack.
-                    side.Add(note($"Last synced {link.LastSynced.Value.LocalDateTime:g}".Replace('\u202f', ' ')));
+                    side.Add(note(ScosuCollectionLibraryStrings.LastSync(ScosuTextFormatting.ShortDateTime(link.LastSynced.Value.LocalDateTime))));
 
                 if (link.Unavailable)
-                    side.Add(note("The online collection was deleted or made private. Your copy is kept."));
+                    side.Add(note(ScosuCollectionLibraryStrings.OfflineCopy));
 
-                side.Add(action("Review sync", LibraryButton.Style.Primary, () => openSync(local.Id, link.OnlineId)));
+                side.Add(action(ScosuCollectionLibraryStrings.ReviewSync, LibraryButton.Style.Primary, () => openSync(local.Id, link.OnlineId)));
 
-                var auto = action($"Keep this device updated: {(link.AutoUpdate ? "On" : "Off")}", LibraryButton.Style.Normal, () =>
+                var auto = action(link.AutoUpdate ? ScosuCollectionLibraryStrings.AutoUpdateOn : ScosuCollectionLibraryStrings.AutoUpdateOff, LibraryButton.Style.Normal, () =>
                 {
                     library.SetAutoUpdate(local.Id, !link.AutoUpdate);
                     showHome();
                 });
                 auto.Selected = link.AutoUpdate;
                 side.Add(auto);
-                side.Add(note("Automatically appends maps added online. Never removes or uploads anything."));
+                side.Add(note(ScosuCollectionLibraryStrings.AutoUpdateHint));
             }
             else
             {
-                var publish = action("Publish privately", LibraryButton.Style.Primary, () => openSync(local.Id, null));
+                var publish = action(ScosuCollectionLibraryStrings.PublishPrivately, LibraryButton.Style.Primary, () => openSync(local.Id, null));
                 publish.Enabled.Value = account != null && local.Hashes.Count > 0;
                 side.Add(publish);
-                side.Add(note(account == null ? "Sign in to publish collections." : "Only you will see it until you choose to make it public."));
+                side.Add(note(account == null ? ScosuCollectionLibraryStrings.SignInToPublish : ScosuCollectionLibraryStrings.PublishHint));
             }
 
-            side.Add(action("Export .osdb (to share)", LibraryButton.Style.Normal, () => export(new[] { local.Id }, CollectionFileFormat.Osdb)));
-            side.Add(action("Export collection.db (osu!stable)", LibraryButton.Style.Normal, () => export(new[] { local.Id }, CollectionFileFormat.Stable)));
+            side.Add(action(ScosuCollectionLibraryStrings.ExportOsdb, LibraryButton.Style.Normal, () => export(new[] { local.Id }, CollectionFileFormat.Osdb)));
+            side.Add(action(ScosuCollectionLibraryStrings.ExportStable, LibraryButton.Style.Normal, () => export(new[] { local.Id }, CollectionFileFormat.Stable)));
 
             if (link != null)
             {
-                side.Add(action(confirmingUnlink ? "Press again to unlink" : "Unlink (keeps both copies)", LibraryButton.Style.Normal, () =>
+                side.Add(action(confirmingUnlink ? ScosuCollectionLibraryStrings.ConfirmUnlink : ScosuCollectionLibraryStrings.Unlink, LibraryButton.Style.Normal, () =>
                 {
                     if (confirmingUnlink)
                     {
@@ -786,25 +788,25 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             if (library.LastChange is not UndoRecord change)
                 return;
 
-            statusActions.Child = new LibraryButton($"Undo {change.Description}")
+            statusActions.Child = new LibraryButton(change.UndoText)
             {
                 RelativeSizeAxes = Axes.Y,
                 Height = 1,
                 Width = 300,
-                Action = () => start("Undoing…", _ => library.UndoAsync(), undone =>
+                Action = () => start(ScosuCollectionLibraryStrings.Undoing, _ => library.UndoAsync(), undone =>
                 {
                     showHome();
-                    status.Text = $"Undid the {undone} on this device.";
+                    status.Text = undone ?? string.Empty;
                 }, changes: true),
             };
         }
 
         private void export(IReadOnlyList<Guid> ids, CollectionFileFormat format)
-            => start("Exporting…", _ => library.ExportAsync(ids, format, exportStorage), name =>
+            => start(ScosuCollectionLibraryStrings.Exporting, _ => library.ExportAsync(ids, format, exportStorage), name =>
             {
                 showHome();
-                status.Text = $"Exported {name} to the exports folder.";
-                statusActions.Child = new LibraryButton("Show file")
+                status.Text = ScosuCollectionLibraryStrings.Exported(name);
+                statusActions.Child = new LibraryButton(ScosuCollectionLibraryStrings.ShowFile)
                 {
                     RelativeSizeAxes = Axes.Y,
                     Height = 1,
@@ -817,14 +819,14 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
 
         #region Import
 
-        private void showFileChooser() => showFileChooser(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "osu!stable keeps collection.db in its installation folder.");
+        private void showFileChooser() => showFileChooser(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ScosuCollectionLibraryStrings.StableLocation);
 
-        private void showFileChooser(string directory, string hint)
+        private void showFileChooser(string directory, LocalisableString hint)
         {
             var path = new OsuTextBox
             {
                 RelativeSizeAxes = Axes.X,
-                PlaceholderText = "Path of a collection.db or .osdb file, then Enter (Ctrl+F)",
+                PlaceholderText = ScosuCollectionLibraryStrings.PathPlaceholder,
             };
             path.OnCommit += (_, _) =>
             {
@@ -844,7 +846,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
                     ImportFile(f.NewValue.FullName);
             });
 
-            showPage(LibraryPage.ChooseFile, "Choose a collection file", new Container
+            showPage(LibraryPage.ChooseFile, ScosuCollectionLibraryStrings.ChooseACollectionFile, new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Children = new Drawable[]
@@ -857,11 +859,11 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             showStatus(hint);
             textField = path;
 
-            headerActions.Add(new LibraryButton("Recover a backup")
+            headerActions.Add(new LibraryButton(ScosuCollectionLibraryStrings.RecoverABackup)
             {
                 Width = 150,
                 Action = () => showFileChooser(library.Backups.Storage.GetFullPath(string.Empty),
-                    "Copies saved before each change. Importing one brings back maps that were removed."),
+                    ScosuCollectionLibraryStrings.BackupHint),
             });
 
             Schedule(() => GetContainingFocusManager()?.ChangeFocus(path));
@@ -870,7 +872,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
         /// <summary>
         /// Reads a collection file and shows what importing it would do. Nothing changes until confirmed.
         /// </summary>
-        public void ImportFile(string path) => start($"Reading {Path.GetFileName(path)}…", token => library.PlanImportAsync(path, token), plan =>
+        public void ImportFile(string path) => start(ScosuCollectionLibraryStrings.Reading(Path.GetFileName(path)), token => library.PlanImportAsync(path, token), plan =>
         {
             importPlan = plan;
             rowsShown = rows_per_page;
@@ -890,21 +892,21 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             };
 
             content.Add(tiles(
-                new LibraryStatTile("new maps", plan.NewMaps, colours.Green1),
-                new LibraryStatTile("already here", plan.PresentMaps),
-                new LibraryStatTile("not installed", plan.UnresolvedMaps, colours.Orange1),
-                new LibraryStatTile("conflicts", plan.Conflicts, colours.Yellow)));
+                new LibraryStatTile(ScosuCollectionLibraryStrings.NewMaps, plan.NewMaps, colours.Green1),
+                new LibraryStatTile(ScosuCollectionLibraryStrings.AlreadyHere, plan.PresentMaps),
+                new LibraryStatTile(ScosuCollectionLibraryStrings.MissingStat, plan.UnresolvedMaps, colours.Orange1),
+                new LibraryStatTile(ScosuCollectionLibraryStrings.Conflicts, plan.Conflicts, colours.Yellow)));
 
-            content.Add(note("Nothing is removed or reordered. Maps that aren't installed are kept and appear once you download them."));
+            content.Add(note(ScosuCollectionLibraryStrings.PreviewHint));
 
             if (plan.Duplicates + plan.InvalidEntries > 0)
-                content.Add(note($"Skipping {plan.Duplicates:N0} duplicate and {plan.InvalidEntries:N0} unreadable entries."));
+                content.Add(note(ScosuCollectionLibraryStrings.Skipping(plan.Duplicates, plan.InvalidEntries)));
 
             if (plan.Conflicts > 0)
             {
                 var allConflicts = plan.Items.Where(i => i.Status == ImportStatus.Conflict).ToList();
 
-                content.Add(action($"{(plan.Conflicts == 1 ? "The conflict" : $"All {plan.Conflicts:N0} conflicts")}: {describe(allConflicts[0].Action)}", LibraryButton.Style.Normal, () =>
+                content.Add(action(ScosuCollectionLibraryStrings.ConflictsChoice(plan.Conflicts, describe(allConflicts[0].Action)), LibraryButton.Style.Normal, () =>
                 {
                     allConflicts[0].CycleAction();
 
@@ -921,7 +923,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
 
             if (plan.Items.Count > rowsShown)
             {
-                content.Add(action($"Show more ({plan.Items.Count - rowsShown:N0} collections)", LibraryButton.Style.Normal, () =>
+                content.Add(action(ScosuCollectionLibraryStrings.ShowMoreCount(plan.Items.Count - rowsShown), LibraryButton.Style.Normal, () =>
                 {
                     rowsShown += rows_per_page;
                     showImportPreview();
@@ -931,21 +933,21 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             var unimportable = plan.Items.SelectMany(i => i.Unimportable).ToList();
 
             if (unimportable.Count > 0)
-                content.Add(new LibraryMapList("Can't be imported: no hash and not installed", unimportable.Select(b => b.DisplayName), unimportable.Count, colours.Orange1));
+                content.Add(new LibraryMapList(ScosuCollectionLibraryStrings.Unimportable, unimportable.Select(b => b.DisplayName), unimportable.Count, colours.Orange1));
 
             var missing = plan.Items.SelectMany(i => i.Unresolved);
             int missingCount = plan.Items.Sum(i => i.Unresolved.Count);
 
             if (missingCount > 0)
-                content.Add(new LibraryMapList("Not installed", missing.Select(b => b.DisplayName), missingCount, colours.Orange1));
+                content.Add(new LibraryMapList(ScosuCollectionLibraryStrings.NotInstalled, missing.Select(b => b.DisplayName), missingCount, colours.Orange1));
 
-            showPage(LibraryPage.ImportPreview, "Review import", new OsuScrollContainer { RelativeSizeAxes = Axes.Both, Child = content });
+            showPage(LibraryPage.ImportPreview, ScosuCollectionLibraryStrings.ReviewImport, new OsuScrollContainer { RelativeSizeAxes = Axes.Both, Child = content });
 
-            var apply = new LibraryButton(plan.HasChanges ? "Import changes" : "Nothing to import", LibraryButton.Style.Primary) { Width = 170, RelativeSizeAxes = Axes.Y, Height = 1 };
-            apply.Action = () => start("Importing…", _ => library.ApplyImportAsync(plan), applied =>
+            var apply = new LibraryButton(plan.HasChanges ? ScosuCollectionLibraryStrings.ImportChanges : ScosuCollectionLibraryStrings.NothingToImport, LibraryButton.Style.Primary) { Width = 170, RelativeSizeAxes = Axes.Y, Height = 1 };
+            apply.Action = () => start(ScosuCollectionLibraryStrings.Importing, _ => library.ApplyImportAsync(plan), applied =>
             {
                 showHome();
-                showStatus($"Imported {OnlineBeatmapCollectionStrings.Plural(applied.Sum(a => a.Added.Count), @"map")} into {OnlineBeatmapCollectionStrings.Plural(applied.Count, @"collection")}.");
+                showStatus(ScosuCollectionLibraryStrings.Imported(ScosuImportStrings.MapsCount(applied.Sum(a => a.Added.Count)), applied.Count));
                 showUndo();
             }, changes: true);
             apply.Enabled.Value = plan.HasChanges;
@@ -953,26 +955,26 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             footer.Child = footerButtons(apply);
         }
 
-        private static string describe(ImportAction action) => action switch
+        private static LocalisableString describe(ImportAction action) => action switch
         {
-            ImportAction.Merge => "Merge",
-            ImportAction.Create => "Keep both",
-            _ => "Skip",
+            ImportAction.Merge => ScosuCollectionLibraryStrings.Merge,
+            ImportAction.Create => ScosuCollectionLibraryStrings.KeepBoth,
+            _ => ScosuCollectionLibraryStrings.Skip,
         };
 
         private Drawable importRow(ImportPlanItem item)
         {
-            string state = item.Status switch
+            LocalisableString state = item.Status switch
             {
-                ImportStatus.New => $"New · {OnlineBeatmapCollectionStrings.Plural(item.Beatmaps.Count, @"map")}",
-                ImportStatus.AlreadyPresent => $"Already here · {OnlineBeatmapCollectionStrings.Plural(item.PresentCount, @"map")}",
-                _ => $"Conflict · {item.NewBeatmaps.Count:N0} new, {item.PresentCount:N0} already here",
+                ImportStatus.New => ScosuCollectionLibraryStrings.NewCollection(item.Beatmaps.Count),
+                ImportStatus.AlreadyPresent => ScosuCollectionLibraryStrings.ExistingCollection(item.PresentCount),
+                _ => ScosuCollectionLibraryStrings.Conflict(item.NewBeatmaps.Count, item.PresentCount),
             };
 
             if (item.Unresolved.Count + item.Unimportable.Count > 0)
-                state += $" · {item.Unresolved.Count + item.Unimportable.Count:N0} not installed";
+                state = ScosuCollectionLibraryStrings.Missing(state, item.Unresolved.Count + item.Unimportable.Count);
 
-            string label = item.Action == ImportAction.Create && item.Status == ImportStatus.New ? "Add" : describe(item.Action);
+            LocalisableString label = item.Action == ImportAction.Create && item.Status == ImportStatus.New ? ScosuCollectionLibraryStrings.Add : describe(item.Action);
 
             return new Container
             {
@@ -1021,7 +1023,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
         #region Sync
 
         private void openSync(Guid? localId, long? onlineId)
-            => start("Comparing…", token => library.OpenAsync(localId, onlineId, token), opened =>
+            => start(ScosuCollectionLibraryStrings.Comparing, token => library.OpenAsync(localId, onlineId, token), opened =>
             {
                 session = opened;
                 applyRemovals = false;
@@ -1040,7 +1042,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
 
             bool publishing = current.IsPublish;
             bool saving = current.Local == null;
-            string heading_ = publishing ? "Publish privately" : saving ? "Save to this device" : "Review sync";
+            LocalisableString heading_ = publishing ? ScosuCollectionLibraryStrings.PublishPrivately : saving ? ScosuCollectionLibraryStrings.SaveToThisDevice : ScosuCollectionLibraryStrings.ReviewSync;
 
             var content = new FillFlowContainer
             {
@@ -1060,26 +1062,26 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             var summary = new List<LibraryStatTile>();
 
             if (!publishing)
-                summary.Add(new LibraryStatTile("new here", plan.Choices.Pull ? plan.AddHere.Count : 0, colours.Green1));
+                summary.Add(new LibraryStatTile(ScosuCollectionLibraryStrings.NewHere, plan.Choices.Pull ? plan.AddHere.Count : 0, colours.Green1));
             if (current.CanPush)
-                summary.Add(new LibraryStatTile(publishing ? "to upload" : "new online", plan.Choices.Push ? plan.AddOnline.Count : 0, colours.Green1));
+                summary.Add(new LibraryStatTile(publishing ? ScosuCollectionLibraryStrings.ToUpload : ScosuCollectionLibraryStrings.NewOnline, plan.Choices.Push ? plan.AddOnline.Count : 0, colours.Green1));
             if (!publishing)
-                summary.Add(new LibraryStatTile("already present", plan.Unchanged));
+                summary.Add(new LibraryStatTile(ScosuCollectionLibraryStrings.AlreadyPresent, plan.Unchanged));
 
-            summary.Add(new LibraryStatTile("unresolved", unresolved, colours.Orange1));
+            summary.Add(new LibraryStatTile(ScosuCollectionLibraryStrings.Unresolved, unresolved, colours.Orange1));
 
             if (!publishing)
-                summary.Add(new LibraryStatTile("conflicts", conflicts, colours.Yellow));
+                summary.Add(new LibraryStatTile(ScosuCollectionLibraryStrings.Conflicts, conflicts, colours.Yellow));
 
             content.Add(tiles(summary.ToArray()));
 
             if (publishing)
-                content.Add(note("It will be private: only you can see it until you choose to make it public."));
+                content.Add(note(ScosuCollectionLibraryStrings.PrivateHint));
             else if (!current.CanPush)
-                content.Add(note("This isn't your collection, so changes only come down to this device."));
+                content.Add(note(ScosuCollectionLibraryStrings.ReadOnlyHint));
             else
             {
-                content.Add(action($"Direction: {direction switch { SyncDirection.Both => "Both ways", SyncDirection.Download => "Download only", _ => "Upload only" }}",
+                content.Add(action(direction switch { SyncDirection.Both => ScosuCollectionLibraryStrings.BothWays, SyncDirection.Download => ScosuCollectionLibraryStrings.DownloadOnly, _ => ScosuCollectionLibraryStrings.UploadOnly },
                     LibraryButton.Style.Normal, () =>
                     {
                         direction = (SyncDirection)(((int)direction + 1) % 3);
@@ -1093,19 +1095,19 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             if (namesake != null && current.Link == null)
             {
                 content.Add(note(saving
-                    ? $"You already have a collection called \"{current.Name}\". This will be saved beside it under a numbered name."
-                    : $"This adds to your existing \"{current.Name}\". Nothing in it is removed or reordered."));
+                    ? ScosuCollectionLibraryStrings.DuplicateName(current.Name)
+                    : ScosuCollectionLibraryStrings.MergeHint(current.Name)));
 
                 long onlineId = current.Online!.Id;
-                content.Add(action(saving ? "Merge into the existing one instead" : "Save as a separate copy instead", LibraryButton.Style.Normal,
+                content.Add(action(saving ? ScosuCollectionLibraryStrings.MergeInstead : ScosuCollectionLibraryStrings.SaveInstead, LibraryButton.Style.Normal,
                     () => openSync(saving ? namesake.Id : null, onlineId)));
             }
 
             if (conflicts > 0)
             {
-                content.Add(note("Conflicts are maps removed on one side since the last sync. They stay as they are unless you apply the removals."));
+                content.Add(note(ScosuCollectionLibraryStrings.ConflictHint));
 
-                var removals = action($"Apply removals: {(applyRemovals ? "On" : "Off")}", LibraryButton.Style.Normal, () =>
+                var removals = action(applyRemovals ? ScosuCollectionLibraryStrings.RemovalsOn : ScosuCollectionLibraryStrings.RemovalsOff, LibraryButton.Style.Normal, () =>
                 {
                     applyRemovals = !applyRemovals;
                     showSyncPreview();
@@ -1114,44 +1116,44 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
                 content.Add(removals);
             }
 
-            void list(string label, IReadOnlyList<SyncEntry> entries, Colour4 accent)
+            void list(LocalisableString label, IReadOnlyList<SyncEntry> entries, Colour4 accent)
             {
                 if (entries.Count > 0)
                     content.Add(new LibraryMapList(label, entries.Select(e => e.DisplayName), entries.Count, accent));
             }
 
             if (plan.Choices.Pull)
-                list("Will be added here", plan.AddHere, colours.Green1);
+                list(ScosuCollectionLibraryStrings.WillBeAddedHere, plan.AddHere, colours.Green1);
 
             if (plan.Choices.Push)
-                list(publishing ? "Will be uploaded" : "Will be added online", plan.AddOnline, colours.Green1);
+                list(publishing ? ScosuCollectionLibraryStrings.WillBeUploaded : ScosuCollectionLibraryStrings.WillBeAddedOnline, plan.AddOnline, colours.Green1);
 
-            list(applyRemovals && plan.Choices.Pull ? "Removed online: will be removed here" : "Removed online: kept here", plan.RemovedOnline, colours.Yellow);
-            list("Online maps with no known file: can't be added", plan.UnresolvedOnline, colours.Orange1);
+            list(applyRemovals && plan.Choices.Pull ? ScosuCollectionLibraryStrings.RemoveHere : ScosuCollectionLibraryStrings.KeepHere, plan.RemovedOnline, colours.Yellow);
+            list(ScosuCollectionLibraryStrings.UnresolvedOnline, plan.UnresolvedOnline, colours.Orange1);
 
             if (current.CanPush)
             {
-                list(applyRemovals && plan.Choices.Push ? "Removed here: will be removed online" : "Removed here: kept online", plan.RemovedHere, colours.Yellow);
-                list("Unknown to the server: stay on this device only", plan.UnresolvedHere, colours.Orange1);
+                list(applyRemovals && plan.Choices.Push ? ScosuCollectionLibraryStrings.RemoveOnline : ScosuCollectionLibraryStrings.KeepOnline, plan.RemovedHere, colours.Yellow);
+                list(ScosuCollectionLibraryStrings.UnresolvedHere, plan.UnresolvedHere, colours.Orange1);
             }
-            list($"Over the {APIBeatmapCollection.MAX_BEATMAPS}-map online limit: stay on this device only", plan.OverLimit, colours.Orange1);
+            list(ScosuCollectionLibraryStrings.OverLimit(APIBeatmapCollection.MAX_BEATMAPS), plan.OverLimit, colours.Orange1);
 
             showPage(LibraryPage.SyncPreview, heading_, new OsuScrollContainer { RelativeSizeAxes = Axes.Both, Child = content });
 
             bool changes = plan.ChangesHere || plan.ChangesOnline || publishing || saving;
-            string label = publishing ? "Publish privately"
-                : saving ? "Save"
-                : changes ? "Apply changes"
-                : current.Link == null ? "Link them" : "Up to date";
+            LocalisableString label = publishing ? ScosuCollectionLibraryStrings.PublishPrivately
+                : saving ? ScosuCollectionLibraryStrings.Save
+                : changes ? ScosuCollectionLibraryStrings.ApplyChanges
+                : current.Link == null ? ScosuCollectionLibraryStrings.LinkThem : ScosuCollectionLibraryStrings.UpToDate;
 
             var apply = new LibraryButton(label, LibraryButton.Style.Primary) { Width = 170, RelativeSizeAxes = Axes.Y, Height = 1 };
-            apply.Action = () => start(publishing ? "Publishing…" : "Syncing…", _ => library.ApplyAsync(current, plan), outcome =>
+            apply.Action = () => start(publishing ? ScosuCollectionLibraryStrings.Publishing : ScosuCollectionLibraryStrings.Syncing, _ => library.ApplyAsync(current, plan), outcome =>
             {
                 selected = outcome.LocalId;
                 showHome();
                 showStatus(publishing
-                    ? $"Published privately with {OnlineBeatmapCollectionStrings.Plural(outcome.AddedOnline, @"map")}."
-                    : $"Synced: {outcome.AddedHere:N0} added and {outcome.RemovedHere:N0} removed here, {outcome.AddedOnline:N0} added and {outcome.RemovedOnline:N0} removed online.");
+                    ? ScosuCollectionLibraryStrings.Published(outcome.AddedOnline)
+                    : ScosuCollectionLibraryStrings.Synced(outcome.AddedHere, outcome.RemovedHere, outcome.AddedOnline, outcome.RemovedOnline));
                 showUndo();
 
                 if (outcome.AddedOnline + outcome.RemovedOnline > 0 || publishing)
@@ -1173,7 +1175,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             Spacing = new Vector2(8, 0),
             Children = new Drawable[]
             {
-                new LibraryButton("Cancel") { Width = 100, RelativeSizeAxes = Axes.Y, Height = 1, Action = () => goBack() },
+                new LibraryButton(ScosuCollectionLibraryStrings.Cancel) { Width = 100, RelativeSizeAxes = Axes.Y, Height = 1, Action = () => goBack() },
                 primary,
             }
         };
@@ -1186,7 +1188,7 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             Children = items,
         };
 
-        private static LibraryButton action(string label, LibraryButton.Style style, Action onClick) => new LibraryButton(label, style)
+        private static LibraryButton action(LocalisableString label, LibraryButton.Style style, Action onClick) => new LibraryButton(label, style)
         {
             RelativeSizeAxes = Axes.X,
             Action = onClick,
@@ -1200,14 +1202,14 @@ namespace osu.Game.Overlays.BeatmapCollections.Library
             Child = DrawableOnlineCollectionCard.CreateOwner(collection, colourProvider),
         };
 
-        private static Drawable heading(string text) => new TruncatingSpriteText
+        private static Drawable heading(LocalisableString text) => new TruncatingSpriteText
         {
             RelativeSizeAxes = Axes.X,
             Text = text,
             Font = OsuFont.GetFont(size: 18, weight: FontWeight.Bold),
         };
 
-        private static Drawable note(string text) => new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 13))
+        private static Drawable note(LocalisableString text) => new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 13))
         {
             RelativeSizeAxes = Axes.X,
             AutoSizeAxes = Axes.Y,

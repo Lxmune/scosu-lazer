@@ -4,6 +4,7 @@
 using System;
 using System.Globalization;
 using osu.Framework.Localisation;
+using osu.Game.Localisation;
 
 namespace osu.Game.Overlays.BeatmapCollections
 {
@@ -12,70 +13,66 @@ namespace osu.Game.Overlays.BeatmapCollections
     /// </summary>
     public static class OnlineCollectionDetailStrings
     {
-        public static LocalisableString Play => @"Play";
-        public static LocalisableString PlayInOrder => @"Play in order";
-        public static LocalisableString PlayShuffled => @"Shuffle";
-        public static LocalisableString PlayInOrderDescription => @"Every installed map, top to bottom";
-        public static LocalisableString PlayShuffledDescription => @"Every installed map, in a random order";
-        public static LocalisableString NothingToPlay => @"Install at least one map to play this collection.";
+        public static LocalisableString Play => ScosuCollectionDetailStrings.Play;
+        public static LocalisableString PlayInOrder => ScosuCollectionDetailStrings.PlayInOrder;
+        public static LocalisableString PlayShuffled => ScosuCollectionDetailStrings.PlayShuffled;
+        public static LocalisableString PlayInOrderDescription => ScosuCollectionDetailStrings.PlayInOrderDescription;
+        public static LocalisableString PlayShuffledDescription => ScosuCollectionDetailStrings.PlayShuffledDescription;
+        public static LocalisableString NothingToPlay => ScosuCollectionDetailStrings.NothingToPlay;
 
-        public static LocalisableString PlaySkipsMissing(int missing) => missing == 1
-            ? @"1 missing map will be skipped."
-            : $@"{missing} missing maps will be skipped.";
+        public static LocalisableString PlaySkipsMissing(int missing) => ScosuCollectionDetailStrings.PlaySkipsMissing(missing);
 
-        public static LocalisableString DownloadMissing => @"Download missing";
-        public static LocalisableString AllInstalled => @"All installed";
-        public static LocalisableString DownloadAll => @"Download all";
-        public static LocalisableString RetryFailed => @"Retry failed";
-        public static LocalisableString Cancel => @"Cancel";
-        public static LocalisableString Downloading => @"Downloading";
-        public static LocalisableString DownloadsFinished => @"Downloads finished";
-        public static LocalisableString NoMissingMaps => @"Every map in this collection is installed.";
+        public static LocalisableString DownloadMissing => ScosuCollectionDetailStrings.DownloadMissing;
+        public static LocalisableString AllInstalled => ScosuCollectionDetailStrings.AllInstalled;
+        public static LocalisableString DownloadAll => ScosuCollectionDetailStrings.DownloadAll;
+        public static LocalisableString RetryFailed => ScosuCollectionDetailStrings.RetryFailed;
+        public static LocalisableString Cancel => ScosuCollectionDetailStrings.Cancel;
+        public static LocalisableString Downloading => ScosuCollectionDetailStrings.Downloading;
+        public static LocalisableString DownloadsFinished => ScosuCollectionDetailStrings.DownloadsFinished;
+        public static LocalisableString NoMissingMaps => ScosuCollectionDetailStrings.NoMissingMaps;
 
-        public static LocalisableString MissingSets(int sets, int difficulties) => sets == 1
-            ? $@"{difficulties} missing {plural(difficulties, @"difficulty", @"difficulties")} from 1 beatmap set."
-            : $@"{difficulties} missing {plural(difficulties, @"difficulty", @"difficulties")} from {sets} beatmap sets.";
+        public static LocalisableString MissingSets(int sets, int difficulties) => ScosuCollectionDetailStrings.MissingSets(ScosuCollectionDetailStrings.MissingDifficulties(difficulties), sets);
 
-        public static LocalisableString DownloadProgress(int done, int total) => $@"{done} of {total} {plural(total, @"set", @"sets")} done";
-        public static LocalisableString DownloadFailures(int failed) => failed == 1 ? @"1 set failed to download." : $@"{failed} sets failed to download.";
-        public static LocalisableString UnavailableAfterDownload(int count) => $@"{count} {plural(count, @"difficulty", @"difficulties")} not in the downloaded set (map updated or removed).";
+        public static LocalisableString DownloadProgress(int done, int total) => ScosuCollectionDetailStrings.DownloadProgress(done, total);
+        public static LocalisableString DownloadFailures(int failed) => ScosuCollectionDetailStrings.DownloadFailures(failed);
+        public static LocalisableString UnavailableAfterDownload(int count) => ScosuCollectionDetailStrings.UnavailableAfterDownload(count);
 
-        public static LocalisableString Installed(int installed, int total) => $@"{installed}/{total} installed";
-        public static LocalisableString InstalledOnly => @"Installed only";
-        public static LocalisableString NoInstalledMaps => @"None of these maps are installed yet.";
+        public static LocalisableString Installed(int installed, int total) => ScosuCollectionDetailStrings.Installed(installed, total);
+        public static LocalisableString InstalledOnly => ScosuCollectionDetailStrings.InstalledOnly;
+        public static LocalisableString NoInstalledMaps => ScosuCollectionDetailStrings.NoInstalledMaps;
 
-        public static LocalisableString More => @"More";
-        public static LocalisableString Filters => @"Filters";
-        public static LocalisableString TagsAreAutomatic => @"Picked automatically from the maps";
-        public static LocalisableString CurrentDifficultyAdded => @"The selected difficulty is in this collection.";
-        public static LocalisableString Favourite => @"Favourite";
-        public static LocalisableString Unfavourite => @"Remove from favourites";
-        public static LocalisableString FavouriteFailed => @"Couldn't update favourites. Try again.";
+        public static LocalisableString More => ScosuCollectionDetailStrings.More;
+        public static LocalisableString Filters => ScosuCollectionDetailStrings.Filters;
+        public static LocalisableString TagsAreAutomatic => ScosuCollectionDetailStrings.TagsAreAutomatic;
+        public static LocalisableString CurrentDifficultyAdded => ScosuCollectionDetailStrings.CurrentDifficultyAdded;
+        public static LocalisableString Favourite => ScosuCollectionDetailStrings.Favourite;
+        public static LocalisableString Unfavourite => ScosuCollectionDetailStrings.Unfavourite;
+        public static LocalisableString FavouriteFailed => ScosuCollectionDetailStrings.FavouriteFailed;
 
-        public static LocalisableString ReorderHint => @"Drag the handles to reorder.";
-        public static LocalisableString ReorderSaving => @"Saving order...";
-        public static LocalisableString ReorderFailed => @"Couldn't save the new order; it was put back.";
-        public static LocalisableString ReorderStale => @"This collection changed elsewhere, so it was reloaded. Try again.";
+        public static LocalisableString ReorderHint => ScosuCollectionDetailStrings.ReorderHint;
+        public static LocalisableString ReorderSaving => ScosuCollectionDetailStrings.ReorderSaving;
+        public static LocalisableString ReorderFailed => ScosuCollectionDetailStrings.ReorderFailed;
+        public static LocalisableString ReorderStale => ScosuCollectionDetailStrings.ReorderStale;
 
-        public static LocalisableString StatStars => @"avg stars";
+        public static LocalisableString StatStars => ScosuCollectionDetailStrings.StatStars;
         public static LocalisableString StatBpm => @"BPM";
-        public static LocalisableString StatLength => @"length";
+        public static LocalisableString StatLength => ScosuCollectionDetailStrings.StatLength;
 
-        public static LocalisableString SessionTitle => @"Collection play";
-        public static LocalisableString SessionUpNext => @"Up next";
-        public static LocalisableString SessionContinue => @"Play next";
-        public static LocalisableString SessionStop => @"Stop";
-        public static LocalisableString SessionFinished => @"You played through this collection.";
-        public static LocalisableString SessionFinishedNothing => @"None of this collection's maps could be played.";
-        public static LocalisableString SessionDone => @"Done";
+        public static LocalisableString SessionTitle => ScosuCollectionDetailStrings.SessionTitle;
+        public static LocalisableString SessionUpNext => ScosuCollectionDetailStrings.SessionUpNext;
+        public static LocalisableString SessionContinue => ScosuCollectionDetailStrings.SessionContinue;
+        public static LocalisableString SessionStop => ScosuCollectionDetailStrings.SessionStop;
+        public static LocalisableString SessionFinished => ScosuCollectionDetailStrings.SessionFinished;
+        public static LocalisableString SessionFinishedNothing => ScosuCollectionDetailStrings.SessionFinishedNothing;
+        public static LocalisableString SessionDone => ScosuCollectionDetailStrings.SessionDone;
 
-        public static LocalisableString SessionPosition(int position, int total) => $@"Map {position} of {total}";
+        public static LocalisableString SessionPosition(int position, int total) => ScosuCollectionDetailStrings.SessionPosition(position, total);
 
         public static LocalisableString SessionSummary(int played, int skipped) => skipped == 0
-            ? $@"{played} played"
-            : $@"{played} played · {skipped} skipped (not installed)";
+            ? ScosuCollectionDetailStrings.SessionPlayed(played)
+            : ScosuCollectionDetailStrings.SessionSummary(played, skipped);
 
-        public static LocalisableString SessionAutoContinue(int seconds) => $@"Starting in {seconds}s";
+        public static LocalisableString SessionAutoContinue(int seconds) => ScosuCollectionDetailStrings.SessionAutoContinue(seconds);
 
         /// <summary>
         /// "6.42★" with two decimals, or "–" when there is no rating.
@@ -113,7 +110,5 @@ namespace osu.Game.Overlays.BeatmapCollections
                 ? $@"{(int)span.TotalHours}:{span.Minutes:00}:{span.Seconds:00}"
                 : $@"{span.Minutes}:{span.Seconds:00}";
         }
-
-        private static string plural(int count, string one, string many) => count == 1 ? one : many;
     }
 }

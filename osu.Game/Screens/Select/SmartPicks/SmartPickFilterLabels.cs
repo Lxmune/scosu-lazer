@@ -2,6 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using osu.Framework.Localisation;
+using osu.Game.Localisation;
 
 namespace osu.Game.Screens.Select.SmartPicks
 {
@@ -10,53 +12,63 @@ namespace osu.Game.Screens.Select.SmartPicks
     /// </summary>
     public static class SmartPickFilterLabels
     {
-        public static string FormatSort(SmartPickSortMode mode) => mode switch
+        public static string FormatSort(SmartPickSortMode mode) => FormatSortText(mode).ToEnglish();
+
+        public static LocalisableString FormatSortText(SmartPickSortMode mode) => mode switch
         {
-            SmartPickSortMode.Gain => @"Total gain",
-            SmartPickSortMode.GainPerMinute => @"Gain / min",
-            SmartPickSortMode.Shortest => @"Shortest",
-            SmartPickSortMode.Longest => @"Longest",
-            SmartPickSortMode.Easiest => @"Easiest",
-            SmartPickSortMode.Hardest => @"Hardest",
-            _ => @"Recommended",
+            SmartPickSortMode.Gain => ScosuSmartPicksStrings.SortTotalGain,
+            SmartPickSortMode.GainPerMinute => ScosuSmartPicksStrings.GainMin,
+            SmartPickSortMode.Shortest => ScosuSmartPicksStrings.Shortest,
+            SmartPickSortMode.Longest => ScosuSmartPicksStrings.Longest,
+            SmartPickSortMode.Easiest => ScosuSmartPicksStrings.Easiest,
+            SmartPickSortMode.Hardest => ScosuSmartPicksStrings.Hardest,
+            _ => ScosuSmartPicksStrings.Recommended,
         };
 
-        public static string FormatLength(SmartPickLengthFilter filter) => filter switch
+        public static string FormatLength(SmartPickLengthFilter filter) => FormatLengthText(filter).ToEnglish();
+
+        public static LocalisableString FormatLengthText(SmartPickLengthFilter filter) => filter switch
         {
-            SmartPickLengthFilter.UpTo2Minutes => @"≤ 2 min",
-            SmartPickLengthFilter.UpTo3Minutes => @"≤ 3 min",
-            SmartPickLengthFilter.UpTo5Minutes => @"≤ 5 min",
-            SmartPickLengthFilter.Over5Minutes => @"5+ min",
-            _ => @"Any length",
+            SmartPickLengthFilter.UpTo2Minutes => ScosuSmartPicksStrings.UpToTwoMinutes,
+            SmartPickLengthFilter.UpTo3Minutes => ScosuSmartPicksStrings.UpToThreeMinutes,
+            SmartPickLengthFilter.UpTo5Minutes => ScosuSmartPicksStrings.UpToFiveMinutes,
+            SmartPickLengthFilter.Over5Minutes => ScosuSmartPicksStrings.OverFiveMinutes,
+            _ => ScosuSmartPicksStrings.AnyLength,
         };
 
         /// <summary>
         /// Shown after a star icon.
         /// </summary>
-        public static string FormatStars(SmartPickStarsFilter filter) => filter switch
+        public static string FormatStars(SmartPickStarsFilter filter) => FormatStarsText(filter).ToEnglish();
+
+        public static LocalisableString FormatStarsText(SmartPickStarsFilter filter) => filter switch
         {
             SmartPickStarsFilter.Below3 => @"< 3",
             SmartPickStarsFilter.From3To4 => @"3–4",
             SmartPickStarsFilter.From4To5 => @"4–5",
             SmartPickStarsFilter.From5To6 => @"5–6",
             SmartPickStarsFilter.From6 => @"6+",
-            _ => @"Any",
+            _ => ScosuSmartPicksStrings.Any,
         };
 
-        public static string FormatBpm(SmartPickBpmFilter filter) => filter switch
+        public static string FormatBpm(SmartPickBpmFilter filter) => FormatBpmText(filter).ToEnglish();
+
+        public static LocalisableString FormatBpmText(SmartPickBpmFilter filter) => filter switch
         {
             SmartPickBpmFilter.Below150 => @"< 150 BPM",
             SmartPickBpmFilter.From150To180 => @"150–180 BPM",
             SmartPickBpmFilter.From180To220 => @"180–220 BPM",
             SmartPickBpmFilter.From220 => @"220+ BPM",
-            _ => @"Any BPM",
+            _ => ScosuSmartPicksStrings.AnyBpm,
         };
 
-        public static string FormatPlayed(SmartPickPlayedFilter filter) => filter switch
+        public static string FormatPlayed(SmartPickPlayedFilter filter) => FormatPlayedText(filter).ToEnglish();
+
+        public static LocalisableString FormatPlayedText(SmartPickPlayedFilter filter) => filter switch
         {
-            SmartPickPlayedFilter.Played => @"Played",
-            SmartPickPlayedFilter.Unplayed => @"Unplayed",
-            _ => @"All plays",
+            SmartPickPlayedFilter.Played => ScosuSmartPicksStrings.Played,
+            SmartPickPlayedFilter.Unplayed => ScosuSmartPicksStrings.Unplayed,
+            _ => ScosuSmartPicksStrings.AllPlays,
         };
 
         /// <summary>

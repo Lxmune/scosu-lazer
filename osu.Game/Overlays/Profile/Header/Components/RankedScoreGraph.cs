@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Humanizer;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
@@ -15,6 +14,7 @@ using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Localisation;
 using osu.Game.Resources.Localisation.Web;
 using osuTK.Graphics;
 
@@ -94,7 +94,7 @@ namespace osu.Game.Overlays.Profile.Header.Components
         {
             long[] data = History.Value?.Data ?? Array.Empty<long>();
             int days = data.Length - 1 - index;
-            LocalisableString time = days == 0 ? "now" : $"{"day".ToQuantity(days)} ago";
+            LocalisableString time = days == 0 ? ScosuProfileStrings.GraphNow : ScosuProfileStrings.GraphDaysAgo(days);
             long gain = index < data.Length ? GainOn(data, index) : 0;
 
             return new UserGraphTooltipContent

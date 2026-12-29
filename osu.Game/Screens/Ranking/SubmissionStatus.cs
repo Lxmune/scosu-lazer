@@ -4,6 +4,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.Rooms;
 using osu.Game.Online.Solo;
 using osu.Game.Scoring;
@@ -27,7 +28,7 @@ namespace osu.Game.Screens.Ranking
             Y = 12;
             Depth = -100;
             Font = OsuFont.GetFont(size: 18, weight: FontWeight.Bold);
-            Text = "Submitting score…";
+            Text = ScosuResultsStrings.SubmittingScore;
         }
 
         protected override void Update()

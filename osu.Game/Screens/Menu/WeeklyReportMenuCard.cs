@@ -148,7 +148,7 @@ namespace osu.Game.Screens.Menu
                                         },
                                         new OsuSpriteText
                                         {
-                                            Text = @"NEW",
+                                            Text = ScosuMenuStrings.NewBadge,
                                             Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
                                             Colour = Color4Extensions.FromHex(@"17131f"),
                                             Margin = new MarginPadding { Horizontal = 6, Vertical = 1 },

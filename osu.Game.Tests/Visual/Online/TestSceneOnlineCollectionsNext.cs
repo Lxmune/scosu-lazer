@@ -32,6 +32,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Input.Bindings;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -314,7 +315,7 @@ namespace osu.Game.Tests.Visual.Online
             AddAssert("shared card has rules and auto-updating badge", () =>
                 card().Collection.Name == "One-Miss Chokes"
                 && card().Collection.Description.Contains("Any stars", StringComparison.Ordinal)
-                && card().ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == "Auto-updating"));
+                && card().ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToEnglish() == "Auto-updating"));
             AddAssert("listing doesn't evaluate", () => !receivedRequests.OfType<GetDynamicCollectionRequest>().Any());
             AddStep("click the card", () =>
             {
@@ -732,7 +733,7 @@ namespace osu.Game.Tests.Visual.Online
             });
 
             AddStep("open leaderboard", () => overlay.ActiveDetailView!.SetActiveTab(OnlineCollectionDetailTab.Leaderboard));
-            AddUntilStep("week shown up to Sunday", () => panel().ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == "1 eligible map · Weekly (Dec 14 – Dec 20)"));
+            AddUntilStep("week shown up to Sunday", () => panel().ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToEnglish() == "1 eligible map · Weekly (Dec 14 – Dec 20)"));
 
             RoundedButton loadMore() => panel().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == "Load more");
 
@@ -758,7 +759,7 @@ namespace osu.Game.Tests.Visual.Online
             AddUntilStep("editor loaded", () => overlay.ChildrenOfType<OnlineCollectionEditor>().SingleOrDefault()?.IsLoaded == true);
         }
 
-        private IEnumerable<string> editorTexts() => editor().ChildrenOfType<OsuSpriteText>().Select(t => t.Text.ToString());
+        private IEnumerable<string> editorTexts() => editor().ChildrenOfType<OsuSpriteText>().Select(t => t.Text.ToEnglish());
 
         [Test]
         public void TestEditorShowsAutomaticTagsAndNoCoverUpload()
@@ -767,7 +768,7 @@ namespace osu.Game.Tests.Visual.Online
             openEditor();
 
             AddAssert("current tags shown", () => editor().ChildrenOfType<FillFlowContainer>().Single(f => f.Name == "Collection tags")
-                                                          .ChildrenOfType<OsuSpriteText>().Select(t => t.Text.ToString()),
+                                                          .ChildrenOfType<OsuSpriteText>().Select(t => t.Text.ToEnglish()),
                 () => Is.EqualTo(new[] { "#stream", "#warmup" }));
             AddAssert("said to be automatic", () => editorTexts().Contains(OnlineBeatmapCollectionStrings.TagsHint.ToString()));
             AddAssert("no tag or file input", () => !editor().ChildrenOfType<OsuTextBox>().Any(b =>
@@ -837,8 +838,8 @@ namespace osu.Game.Tests.Visual.Online
             }
 
             openEditor("#123456");
-            AddAssert("unknown colour shown as custom", () => editor().AccentDropdown.Current.Value.Name == "Custom (#123456)");
-            AddAssert("none, palette and custom", () => editor().AccentDropdown.Items.Select(i => i.Name), () => Is.EqualTo(new[]
+            AddAssert("unknown colour shown as custom", () => editor().AccentDropdown.Current.Value.Name.ToString() == "Custom (#123456)");
+            AddAssert("none, palette and custom", () => editor().AccentDropdown.Items.Select(i => i.Name.ToString()), () => Is.EqualTo(new[]
             {
                 "None", "Violet", "Mint", "Rose", "Gold", "Cyan", "Red", "Lime", "Orange", "Blue", "Custom (#123456)",
             }));
@@ -847,7 +848,7 @@ namespace osu.Game.Tests.Visual.Online
             AddAssert("custom colour left alone", () => !lastSave().ContainsKey("accent_colour"));
 
             openEditor("#A58CFF");
-            AddAssert("palette colour recognised in any case", () => editor().AccentDropdown.Current.Value.Name == "Violet");
+            AddAssert("palette colour recognised in any case", () => editor().AccentDropdown.Current.Value.Name.ToString() == "Violet");
             AddStep("choose mint", () => editor().AccentDropdown.Current.Value = OnlineCollectionAccentPalette.For("#81f5d0"));
             save();
             AddAssert("mint sent", () => (string?)lastSave()["accent_colour"] == "#81f5d0");
@@ -927,12 +928,12 @@ namespace osu.Game.Tests.Visual.Online
 
         private IEnumerable<long> rowIds() => picks().ChildrenOfType<OnlineCollectionSmartPicksPanel.SmartPickRow>().Select(r => r.Item.BeatmapId);
 
-        private bool picksShow(string text) => picks().ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == text);
+        private bool picksShow(string text) => picks().ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToEnglish() == text);
 
         private string picksProse() => string.Concat(picks().ChildrenOfType<OsuTextFlowContainer>()
                                                             .Where(f => f.Alpha > 0)
                                                             .SelectMany(f => f.ChildrenOfType<SpriteText>())
-                                                            .Select(t => t.Text.ToString()));
+                                                            .Select(t => t.Text.ToEnglish()));
 
         private OnlineCollectionSmartPicksPanel.KindSegment segment(string label)
             => picks().ChildrenOfType<OnlineCollectionSmartPicksPanel.KindSegment>().Single(k => k.Kind.Label == label);
@@ -1036,7 +1037,7 @@ namespace osu.Game.Tests.Visual.Online
             AddAssert("inside the panel", () => isInside(panelBounds(), menu()));
             AddStep("choose total gain", () =>
             {
-                InputManager.MoveMouseTo(menu().ChildrenOfType<SpriteText>().First(t => t.Text.ToString() == "Total gain"));
+                InputManager.MoveMouseTo(menu().ChildrenOfType<SpriteText>().First(t => t.Text.ToEnglish() == "Total gain"));
                 InputManager.Click(MouseButton.Left);
             });
             AddAssert("reordered, no row clicked through", () => picks().Sort.Value == SmartPickSort.Gain
@@ -1231,7 +1232,7 @@ namespace osu.Game.Tests.Visual.Online
             AddStep("open a collection", () => overlay.OpenCollection(42));
             AddUntilStep("detail loaded", () => overlay.ActiveDetailView?.Progress != null);
             AddUntilStep("header text inside the panel", () => overlay.ActiveDetailView!.ChildrenOfType<OsuSpriteText>()
-                                                                     .Where(t => t.Text.ToString().StartsWith('#') || t.Text.ToString().Contains("passed"))
+                                                                     .Where(t => t.Text.ToEnglish().StartsWith('#') || t.Text.ToEnglish().Contains("passed"))
                                                                      .All(t => isInside(panelBounds(), t)));
             AddStep("smart picks", () => overlay.ActiveDetailView!.SetActiveTab(OnlineCollectionDetailTab.SmartPicks));
             AddUntilStep("mod pills inside the panel", () => overlay.ActiveDetailView!.ChildrenOfType<OnlineCollectionSmartPicksPanel>().Single()
@@ -1284,9 +1285,9 @@ namespace osu.Game.Tests.Visual.Online
             AddAssert("slots used", () => toolbarShows("3 / 30 saved"));
 
             AddAssert("rules as chips", () => card("Farm 6 stars").ChildrenOfType<Container>().Single(c => c.Name == "rule chips")
-                                                                  .ChildrenOfType<SpriteText>().Select(t => t.Text.ToString()),
+                                                                  .ChildrenOfType<SpriteText>().Select(t => t.Text.ToEnglish()),
                 () => Is.EqualTo(new[] { "osu!", "6–7★", "180+ BPM" }));
-            AddAssert("when it was updated", () => card("Farm 6 stars").ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == "Updated 3d ago"));
+            AddAssert("when it was updated", () => card("Farm 6 stars").ChildrenOfType<SpriteText>().Any(t => t.Text.ToEnglish() == "Updated 3d ago"));
 
             AddStep("search a rule", () => overlay.SetDynamicSearch("unplayed"));
             AddAssert("found by its rule", () => shown(), () => Is.EqualTo(new[] { "Mania backlog" }));
@@ -1322,7 +1323,7 @@ namespace osu.Game.Tests.Visual.Online
 
             DrawableOnlineCollectionCard card(string name) => overlay.ChildrenOfType<DrawableOnlineCollectionCard>().Single(c => c.Collection.Name == name);
 
-            bool toolbarShows(string text) => overlay.ChildrenOfType<SpriteText>().Any(t => t.IsPresent && t.Text.ToString() == text);
+            bool toolbarShows(string text) => overlay.ChildrenOfType<SpriteText>().Any(t => t.IsPresent && t.Text.ToEnglish() == text);
         }
 
         [Test]

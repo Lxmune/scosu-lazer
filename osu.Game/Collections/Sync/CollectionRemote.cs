@@ -5,6 +5,8 @@ using System;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using osu.Framework.Localisation;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 
 namespace osu.Game.Collections.Sync
@@ -30,14 +32,17 @@ namespace osu.Game.Collections.Sync
     /// <summary>
     /// A request the server refused, or which never reached it.
     /// </summary>
-    public class CollectionRemoteException : Exception
+    public class CollectionRemoteException : Exception, IHasLocalisableMessage
     {
+        public LocalisableString LocalisableMessage { get; }
+
         /// <summary>The server's answer; null if there was none.</summary>
         public readonly HttpStatusCode? StatusCode;
 
-        public CollectionRemoteException(string message, HttpStatusCode? statusCode = null, Exception? inner = null)
-            : base(message, inner)
+        public CollectionRemoteException(LocalisableString message, HttpStatusCode? statusCode = null, Exception? inner = null)
+            : base(message.ToEnglish(), inner)
         {
+            LocalisableMessage = message;
             StatusCode = statusCode;
         }
     }
@@ -71,12 +76,12 @@ namespace osu.Game.Collections.Sync
             cancellationToken.ThrowIfCancellationRequested();
 
             if (cooldown.IsInCooldown(cooldown_key, out var remaining))
-                return Task.FromException<T>(new CollectionRemoteException($"The server is busy. Try again in {Math.Ceiling(remaining.TotalSeconds):0}s.", HttpStatusCode.TooManyRequests));
+                return Task.FromException<T>(new CollectionRemoteException(ScosuCollectionErrorStrings.ServerBusyFor(Math.Ceiling(remaining.TotalSeconds)), HttpStatusCode.TooManyRequests));
 
             // During an outage queued requests wait for as long as it lasts,
             // which would leave the library (and whatever is waiting on it) stuck.
             if (api.State.Value == APIState.Failing)
-                return Task.FromException<T>(new CollectionRemoteException("Can't reach the server right now. Try again in a moment."));
+                return Task.FromException<T>(new CollectionRemoteException(ScosuCollectionErrorStrings.ServerUnreachable));
 
             // Continuations do database work, which must not run on the thread that completes requests.
             var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -113,7 +118,7 @@ namespace osu.Game.Collections.Sync
         /// The server's own explanation when it gave one, otherwise one for the status.
         /// Framework messages such as "InternalServerError" are not shown.
         /// </summary>
-        private static string describeFailure(Exception e, HttpStatusCode? status)
+        private static LocalisableString describeFailure(Exception e, HttpStatusCode? status)
         {
             if (e is APIException && !string.IsNullOrWhiteSpace(e.Message))
             {
@@ -123,12 +128,12 @@ namespace osu.Game.Collections.Sync
 
             return status switch
             {
-                null => "Couldn't reach the server. Check your connection and try again.",
-                HttpStatusCode.TooManyRequests => "The server is busy. Try again in a moment.",
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "The server refused that. Sign in again and retry.",
-                HttpStatusCode.NotFound => "The server couldn't find that.",
-                >= HttpStatusCode.InternalServerError => "The server had a problem. Try again in a moment.",
-                _ => "The server rejected that request.",
+                null => ScosuCollectionErrorStrings.ConnectionFailed,
+                HttpStatusCode.TooManyRequests => ScosuCollectionErrorStrings.ServerBusy,
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => ScosuCollectionErrorStrings.ServerRefused,
+                HttpStatusCode.NotFound => ScosuCollectionErrorStrings.ServerNotFound,
+                >= HttpStatusCode.InternalServerError => ScosuCollectionErrorStrings.ServerError,
+                _ => ScosuCollectionErrorStrings.ServerRejected,
             };
         }
     }

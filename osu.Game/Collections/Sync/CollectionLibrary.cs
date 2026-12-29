@@ -9,10 +9,12 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Collections.Transfer;
 using osu.Game.Database;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 
@@ -21,11 +23,14 @@ namespace osu.Game.Collections.Sync
     /// <summary>
     /// The situation changed between previewing and applying, so nothing was done. Review again.
     /// </summary>
-    public class CollectionSyncConflictException : Exception
+    public class CollectionSyncConflictException : Exception, IHasLocalisableMessage
     {
-        public CollectionSyncConflictException(string message)
-            : base(message)
+        public LocalisableString LocalisableMessage { get; }
+
+        public CollectionSyncConflictException(LocalisableString message)
+            : base(message.ToEnglish())
         {
+            LocalisableMessage = message;
         }
     }
 
@@ -72,7 +77,12 @@ namespace osu.Game.Collections.Sync
     /// </summary>
     public class UndoRecord
     {
-        public required string Description { get; init; }
+        /// <summary>"Undo ...", for a button.</summary>
+        public required LocalisableString UndoText { get; init; }
+
+        /// <summary>What to say once it's undone.</summary>
+        public required LocalisableString UndoneText { get; init; }
+
         public required IReadOnlyList<AppliedChange> Changes { get; init; }
         public CollectionAccount? Account { get; init; }
         public Guid? LinkedLocalId { get; init; }
@@ -136,11 +146,11 @@ namespace osu.Game.Collections.Sync
             }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
             {
-                throw new CollectionFileException("That file doesn't exist. Check the path.", e);
+                throw new CollectionFileException(ScosuCollectionErrorStrings.FileMissing, e);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                throw new CollectionFileException("That file couldn't be opened. Check that it is a file you can read.", e);
+                throw new CollectionFileException(ScosuCollectionErrorStrings.FileUnreadable, e);
             }
         }
 
@@ -164,7 +174,7 @@ namespace osu.Game.Collections.Sync
             var current = LocalCollections();
 
             if (plan.Items.Any(i => i.Action == ImportAction.Merge && i.NewBeatmaps.Count > 0 && current.All(c => c.Id != i.Existing!.Id)))
-                throw new CollectionSyncConflictException("A collection in this import was deleted since the preview. Nothing was changed; import the file again.");
+                throw new CollectionSyncConflictException(ScosuCollectionErrorStrings.ImportTargetDeleted);
 
             var changes = plan.Items.Where(i => i.Action == ImportAction.Create || (i.Action == ImportAction.Merge && i.NewBeatmaps.Count > 0))
                               // Applying a plan twice must not make a second copy of what was new the first time.
@@ -183,7 +193,12 @@ namespace osu.Game.Collections.Sync
             backup(changes.Where(c => c.Id != null).Select(c => c.Id!.Value));
 
             var applied = CollectionChanges.Apply(realm, changes);
-            LastChange = new UndoRecord { Description = $"import of {applied.Count} collection{(applied.Count == 1 ? "" : "s")}", Changes = applied };
+            LastChange = new UndoRecord
+            {
+                UndoText = ScosuCollectionLibraryStrings.UndoImport(applied.Count),
+                UndoneText = ScosuCollectionLibraryStrings.ImportUndone(applied.Count),
+                Changes = applied,
+            };
 
             return Task.FromResult<IReadOnlyList<AppliedChange>>(applied);
         });
@@ -278,7 +293,7 @@ namespace osu.Game.Collections.Sync
             var local = localId == null ? null : collections.FirstOrDefault(c => c.Id == localId);
 
             if (localId != null && local == null)
-                throw new CollectionSyncConflictException("That local collection no longer exists.");
+                throw new CollectionSyncConflictException(ScosuCollectionErrorStrings.LocalMissing);
 
             if (local == null && onlineId == null)
                 throw new ArgumentException("Nothing to synchronise.");
@@ -319,13 +334,13 @@ namespace osu.Game.Collections.Sync
             }
             catch (CollectionRemoteException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
             {
-                throw new CollectionRemoteException("The online collection was deleted or made private. Local copies are kept.", e.StatusCode, e);
+                throw new CollectionRemoteException(ScosuCollectionErrorStrings.OnlineUnavailable, e.StatusCode, e);
             }
         }
 
         // A reply such as "{}" must not be remembered as a collection.
         private static APILibraryCollection requireValid(APILibraryCollection collection)
-            => collection.Id > 0 ? collection : throw new CollectionRemoteException("The server sent an unexpected answer. Nothing on this device was changed.");
+            => collection.Id > 0 ? collection : throw new CollectionRemoteException(ScosuCollectionErrorStrings.UnexpectedAnswer);
 
         /// <summary>
         /// Carries out a previewed plan. The online side is written first: if it refuses, nothing local changes.
@@ -375,7 +390,7 @@ namespace osu.Game.Collections.Sync
             else if (plan.ChangesOnline)
             {
                 if (online!.Revision == null)
-                    throw new CollectionRemoteException("This server can't safely update online collections yet.");
+                    throw new CollectionRemoteException(ScosuCollectionErrorStrings.UpdatesUnsupported);
 
                 if (plan.Choices.ApplyRemovals && plan.RemovedHere.Count > 0)
                     backupName = Backups.Write(new[] { describeForBackup($"{online.Name} (online before upload)", session.OnlineEntries) });
@@ -388,11 +403,11 @@ namespace osu.Game.Collections.Sync
                 }
                 catch (CollectionRemoteException e) when (e.StatusCode == HttpStatusCode.Conflict)
                 {
-                    throw new CollectionSyncConflictException("The online collection changed since this preview. Nothing was changed; review it again.");
+                    throw new CollectionSyncConflictException(ScosuCollectionErrorStrings.OnlineChanged);
                 }
                 catch (CollectionRemoteException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
                 {
-                    throw new CollectionRemoteException("The online collection is gone, or this server can't update it. Nothing was changed.", e.StatusCode, e);
+                    throw new CollectionRemoteException(ScosuCollectionErrorStrings.OnlineGone, e.StatusCode, e);
                 }
             }
             else if (plan.LocalRemovals)
@@ -401,7 +416,7 @@ namespace osu.Game.Collections.Sync
                 var latest = await fetchAsync(online!.Id, cancellationToken).ConfigureAwait(false);
 
                 if (latest.Revision != online.Revision)
-                    throw new CollectionSyncConflictException("The online collection changed since this preview. Nothing was changed; review it again.");
+                    throw new CollectionSyncConflictException(ScosuCollectionErrorStrings.OnlineChanged);
             }
 
             // After an upload there is no going back: stopping here would leave it unrecorded. The local
@@ -412,7 +427,7 @@ namespace osu.Game.Collections.Sync
                 requireUnchanged(session.Local);
             }
             else if (session.Local != null && (add.Count > 0 || remove.Count > 0) && LocalCollections().All(c => c.Id != session.Local.Id))
-                throw new CollectionSyncConflictException("The online collection was updated, but the local one was deleted meanwhile.");
+                throw new CollectionSyncConflictException(ScosuCollectionErrorStrings.LocalDeletedMeanwhile);
 
             Guid localId = session.Local?.Id ?? Guid.Empty;
             IReadOnlyList<AppliedChange> applied = Array.Empty<AppliedChange>();
@@ -448,7 +463,8 @@ namespace osu.Game.Collections.Sync
             {
                 LastChange = new UndoRecord
                 {
-                    Description = $"sync of \"{applied[0].Name}\"",
+                    UndoText = ScosuCollectionLibraryStrings.UndoSync(applied[0].Name),
+                    UndoneText = ScosuCollectionLibraryStrings.SyncUndone(applied[0].Name),
                     Changes = applied,
                     Account = session.Account,
                     LinkedLocalId = localId,
@@ -479,7 +495,7 @@ namespace osu.Game.Collections.Sync
                 : l.OnlineId == session.Online!.Id && collections.Any(c => c.Id == l.LocalId));
 
             if (done)
-                throw new CollectionSyncConflictException("This was already done. Review the collection again.");
+                throw new CollectionSyncConflictException(ScosuCollectionErrorStrings.AlreadyDone);
         }
 
         /// <summary>
@@ -599,12 +615,12 @@ namespace osu.Game.Collections.Sync
         /// <summary>
         /// Reverses <see cref="LastChange"/> on this device. Uploads are not reversed.
         /// </summary>
-        public Task<string?> UndoAsync() => exclusively(() =>
+        public Task<LocalisableString?> UndoAsync() => exclusively(() =>
         {
             var undo = LastChange;
 
             if (undo == null)
-                return Task.FromResult<string?>(null);
+                return Task.FromResult<LocalisableString?>(null);
 
             CollectionChanges.Revert(realm, undo.Changes);
 
@@ -622,7 +638,7 @@ namespace osu.Game.Collections.Sync
             }
 
             LastChange = null;
-            return Task.FromResult<string?>(undo.Description);
+            return Task.FromResult<LocalisableString?>(undo.UndoneText);
         });
 
         private Task<T> exclusively<T>(Func<Task<T>> action) => Task.Run(async () =>
@@ -639,12 +655,12 @@ namespace osu.Game.Collections.Sync
             }
         });
 
-        private CollectionAccount requireAccount() => Remote.Account ?? throw new CollectionRemoteException("Sign in to use online collections.");
+        private CollectionAccount requireAccount() => Remote.Account ?? throw new CollectionRemoteException(ScosuCollectionErrorStrings.SignInRequired);
 
         private void requireSameAccount(CollectionAccount account)
         {
             if (Remote.Account != account)
-                throw new CollectionSyncConflictException("You signed out or switched accounts, so nothing further was done.");
+                throw new CollectionSyncConflictException(ScosuCollectionErrorStrings.AccountChanged);
         }
 
         private void requireUnchanged(LocalCollectionSnapshot? expected)
@@ -655,7 +671,7 @@ namespace osu.Game.Collections.Sync
             var current = LocalCollections().FirstOrDefault(c => c.Id == expected.Id);
 
             if (current == null || !current.Hashes.SequenceEqual(expected.Hashes))
-                throw new CollectionSyncConflictException("The local collection changed since this preview. Nothing was changed; review it again.");
+                throw new CollectionSyncConflictException(ScosuCollectionErrorStrings.LocalChanged);
         }
 
         private string? backup(IEnumerable<Guid> ids)
@@ -765,7 +781,7 @@ namespace osu.Game.Collections.Sync
                 }
                 catch (CollectionRemoteException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
                 {
-                    throw new CollectionRemoteException("This server doesn't support collection sync yet.", e.StatusCode, e);
+                    throw new CollectionRemoteException(ScosuCollectionErrorStrings.SyncUnsupported, e.StatusCode, e);
                 }
 
                 foreach (var beatmap in result.Beatmaps.Where(b => b != null))

@@ -990,7 +990,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             if (queue.IsActive)
             {
-                statusText.Text = $@"{OnlineCollectionDetailStrings.Downloading}: {OnlineCollectionDetailStrings.DownloadProgress(queue.CompletedCount, entries.Count)}";
+                statusText.Text = LocalisableString.Interpolate($@"{OnlineCollectionDetailStrings.Downloading}: {OnlineCollectionDetailStrings.DownloadProgress(queue.CompletedCount, entries.Count)}");
                 progressBar.Show();
                 progressFill.ResizeWidthTo(queue.OverallProgress, 200, Easing.OutQuint);
 

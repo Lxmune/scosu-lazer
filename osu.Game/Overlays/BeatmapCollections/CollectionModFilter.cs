@@ -17,6 +17,7 @@ using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Utils;
@@ -160,11 +161,13 @@ namespace osu.Game.Overlays.BeatmapCollections
             _ => null,
         };
 
-        public string Label => Mode switch
+        public string Label => LabelText.ToEnglish();
+
+        public LocalisableString LabelText => Mode switch
         {
-            FilterMode.NoMods => @"No mods",
+            FilterMode.NoMods => ScosuCollectionsStrings.NoMods,
             FilterMode.Exact => string.Concat(mods.Select(m => m.Acronym)),
-            _ => @"Any",
+            _ => ScosuCollectionsStrings.Any,
         };
 
         private static readonly ModType[] grouped_types = { ModType.DifficultyReduction, ModType.DifficultyIncrease, ModType.Conversion };
@@ -293,7 +296,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private void updateState()
         {
-            label.Text = $@"Mods: {selection.Label}";
+            label.Text = ScosuCollectionsStrings.SelectedMods(selection.LabelText);
             chevron.Icon = open ? FontAwesome.Solid.ChevronUp : FontAwesome.Solid.ChevronDown;
             background.Colour = open || IsHovered ? colourProvider.Background4 : colourProvider.Background5;
             label.Colour = selection.IsDefault ? colourProvider.Content1 : colourProvider.Highlight1;
@@ -334,7 +337,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         /// <summary>
         /// The line under the mods, describing the selection. Defaults to describing a leaderboard filter.
         /// </summary>
-        public Func<CollectionModSelection, string>? Describe;
+        public Func<CollectionModSelection, LocalisableString>? Describe;
 
         /// <summary>
         /// The open card, for placing and clicking in tests.
@@ -372,8 +375,8 @@ namespace osu.Game.Overlays.BeatmapCollections
                         Spacing = new Vector2(6, 0),
                         Children = new Drawable[]
                         {
-                            anyChip = new ModeChip(@"Any mods") { Action = selection.SetAny, Alpha = selection.AllowAny ? 1 : 0 },
-                            noModsChip = new ModeChip(@"No mods") { Action = selection.SetNoMods },
+                            anyChip = new ModeChip(ScosuCollectionsStrings.AnyMods) { Action = selection.SetAny, Alpha = selection.AllowAny ? 1 : 0 },
+                            noModsChip = new ModeChip(ScosuCollectionsStrings.NoMods) { Action = selection.SetNoMods },
                         },
                     },
                     groupsFlow = new FillFlowContainer
@@ -385,7 +388,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     },
                     emptyText = new OsuSpriteText
                     {
-                        Text = @"No mods to pick for this ruleset.",
+                        Text = ScosuCollectionsStrings.NoModsAvailable,
                         Font = OsuFont.GetFont(size: 12),
                         Colour = colourProvider.Content2,
                     },
@@ -530,17 +533,19 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             summary.Text = Describe?.Invoke(selection) ?? selection.Mode switch
             {
-                CollectionModSelection.FilterMode.NoMods => @"Only scores set without mods (Classic aside).",
-                CollectionModSelection.FilterMode.Exact => $@"Only scores set with exactly {string.Join(@" + ", selection.Mods.Select(m => m.Acronym))}, nothing more or less (Classic aside). Click mods to add or remove them.",
-                _ => @"Scores with any mods count. Click mods to build an exact combination.",
+                CollectionModSelection.FilterMode.NoMods => ScosuCollectionsStrings.NoModsHint,
+                CollectionModSelection.FilterMode.Exact => ScosuCollectionsStrings.ExactModsHint(string.Join(@" + ", selection.Mods.Select(m => m.Acronym))),
+                _ => ScosuCollectionsStrings.AnyModsHint,
             };
         }
 
-        private static string groupName(ModType type) => type switch
+        private static LocalisableString groupName(ModType type) => type switch
         {
-            ModType.DifficultyReduction => @"DIFFICULTY REDUCTION",
-            ModType.DifficultyIncrease => @"DIFFICULTY INCREASE",
-            ModType.Conversion => @"CONVERSION",
+            ModType.DifficultyReduction => ScosuCollectionsStrings.DifficultyReduction,
+            ModType.DifficultyIncrease => ScosuCollectionsStrings.DifficultyIncrease,
+            ModType.Conversion => ScosuCollectionsStrings.Conversion,
+            ModType.Automation => ScosuCollectionsStrings.Automation,
+            ModType.Fun => ScosuCollectionsStrings.Fun,
             _ => type.ToString().ToUpperInvariant(),
         };
 
@@ -603,10 +608,10 @@ namespace osu.Game.Overlays.BeatmapCollections
             [Resolved]
             protected OverlayColourProvider ColourProvider { get; private set; } = null!;
 
-            private readonly string text;
+            private readonly LocalisableString text;
             private readonly float fontSize;
 
-            protected Chip(string text, float fontSize)
+            protected Chip(LocalisableString text, float fontSize)
             {
                 this.text = text;
                 this.fontSize = fontSize;
@@ -661,7 +666,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
         private partial class ModeChip : Chip
         {
-            public ModeChip(string text)
+            public ModeChip(LocalisableString text)
                 : base(text, 12)
             {
                 Width = 96;

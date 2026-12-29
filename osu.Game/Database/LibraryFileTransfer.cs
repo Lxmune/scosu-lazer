@@ -11,6 +11,7 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Extensions;
 using osu.Game.IO;
+using osu.Game.Localisation;
 using osu.Game.Models;
 using FileInfo = System.IO.FileInfo;
 
@@ -112,7 +113,7 @@ namespace osu.Game.Database
             if (needed > available)
             {
                 throw new LazerImportException(
-                    $@"The files have to be copied, as both libraries aren't on the same drive. This needs {needed.Bytes().Humanize(@"0.#")}, and only {available.Bytes().Humanize(@"0.#")} are free.");
+                    ScosuImportStrings.NotEnoughSpaceToCopy(needed.Bytes().Humanize(@"0.#"), available.Bytes().Humanize(@"0.#")));
             }
         }
 

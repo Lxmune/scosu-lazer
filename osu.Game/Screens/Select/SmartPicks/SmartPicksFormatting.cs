@@ -6,7 +6,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.LocalisationExtensions;
+using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Rulesets;
@@ -52,16 +55,30 @@ namespace osu.Game.Screens.Select.SmartPicks
         public static string FormatStars(double stars)
             => stars.ToString(@"0.00", CultureInfo.InvariantCulture);
 
-        public static string FormatStatus(string? status)
+        public static string FormatStatus(string? status) => FormatStatusText(status).ToEnglish();
+
+        public static LocalisableString FormatStatusText(string? status)
         {
             if (string.IsNullOrWhiteSpace(status))
-                return @"Ranked";
+                return ScosuSmartPicksStrings.Ranked;
 
             string trimmed = status.Trim().Replace('_', ' ');
-            return char.ToUpperInvariant(trimmed[0]) + trimmed[1..].ToLowerInvariant();
+            return trimmed.ToLowerInvariant() switch
+            {
+                @"ranked" => ScosuSmartPicksStrings.Ranked,
+                @"loved" => ScosuSmartPicksStrings.Loved,
+                @"approved" => ScosuSmartPicksStrings.Approved,
+                @"qualified" => ScosuSmartPicksStrings.Qualified,
+                @"pending" => ScosuSmartPicksStrings.Pending,
+                @"graveyard" => ScosuSmartPicksStrings.Graveyard,
+                @"wip" => ScosuSmartPicksStrings.Wip,
+                _ => char.ToUpperInvariant(trimmed[0]) + trimmed[1..].ToLowerInvariant(),
+            };
         }
 
-        public static string FormatScoreSummary(long bestScore, long targetScore, double accuracy)
+        public static string FormatScoreSummary(long bestScore, long targetScore, double accuracy) => FormatScoreSummaryText(bestScore, targetScore, accuracy).ToEnglish();
+
+        public static LocalisableString FormatScoreSummaryText(long bestScore, long targetScore, double accuracy)
         {
             string target = Math.Max(0, targetScore).ToString(@"N0", CultureInfo.InvariantCulture);
             string acc = accuracy.ToString(@"0.#", CultureInfo.InvariantCulture);
@@ -69,45 +86,53 @@ namespace osu.Game.Screens.Select.SmartPicks
             if (bestScore > 0)
             {
                 string best = bestScore.ToString(@"N0", CultureInfo.InvariantCulture);
-                return $@"Best {best} → {target} at {acc}% FC";
+                return ScosuSmartPicksStrings.BestToTarget(best, target, acc);
             }
 
-            return $@"No best → {target} at {acc}% FC";
+            return ScosuSmartPicksStrings.NoBestToTarget(target, acc);
         }
 
-        public static string FormatPicksCount(int count)
-            => count == 1 ? @"1 PICK" : $@"{count} PICKS";
+        public static string FormatPicksCount(int count) => FormatPicksCountText(count).ToEnglish();
+
+        public static LocalisableString FormatPicksCountText(int count)
+            => ScosuSmartPicksStrings.PickCount(count);
 
         /// <summary>
         /// "up to +133K" over all picks, for the list's header.
         /// </summary>
-        public static string FormatTotalGain(IEnumerable<APISmartPick> picks)
-            => $@"up to {FormatGain(picks.Sum(p => Math.Max(0, p.EstimatedGain)))}";
+        public static string FormatTotalGain(IEnumerable<APISmartPick> picks) => FormatTotalGainText(picks).ToEnglish();
+
+        public static LocalisableString FormatTotalGainText(IEnumerable<APISmartPick> picks)
+            => ScosuSmartPicksStrings.TotalGain(FormatGain(picks.Sum(p => Math.Max(0, p.EstimatedGain))));
 
         /// <summary>
         /// The list's header: "15 PICKS  ·  UP TO +1.2M", then "SET 2" after a refresh, or "FROM THE TOP" once a refresh
         /// has run out of new picks and started again. When filters leave picks out, the count reads "4 OF 15 PICKS".
         /// </summary>
-        public static string FormatPicksHeader(IReadOnlyList<APISmartPick> picks, int round, bool startedOver, int? total = null)
+        public static string FormatPicksHeader(IReadOnlyList<APISmartPick> picks, int round, bool startedOver, int? total = null) => FormatPicksHeaderText(picks, round, startedOver, total).ToEnglish();
+
+        public static LocalisableString FormatPicksHeaderText(IReadOnlyList<APISmartPick> picks, int round, bool startedOver, int? total = null)
         {
-            string count = total > picks.Count ? $@"{picks.Count} OF {FormatPicksCount(total.Value)}" : FormatPicksCount(picks.Count);
-            string header = $@"{count}  ·  {FormatTotalGain(picks).ToUpperInvariant()}";
+            LocalisableString count = total > picks.Count ? ScosuSmartPicksStrings.ShownPicks(picks.Count, total.Value) : FormatPicksCountText(picks.Count);
+            var header = LocalisableString.Interpolate($@"{count}  ·  {FormatTotalGainText(picks).ToUpper()}");
 
             if (startedOver)
-                return $@"{header}  ·  FROM THE TOP";
+                return ScosuSmartPicksStrings.FromTop(header);
 
-            return round > 1 ? $@"{header}  ·  SET {round}" : header;
+            return round > 1 ? ScosuSmartPicksStrings.SetNumber(header, round) : header;
         }
 
         /// <summary>
         /// The estimated gain per minute of play ("+12.4K / min"), or empty when the length is unknown.
         /// </summary>
-        public static string FormatGainPerMinute(long gain, int lengthSeconds)
+        public static string FormatGainPerMinute(long gain, int lengthSeconds) => FormatGainPerMinuteText(gain, lengthSeconds).ToEnglish();
+
+        public static LocalisableString FormatGainPerMinuteText(long gain, int lengthSeconds)
         {
             if (lengthSeconds <= 0 || gain <= 0)
                 return string.Empty;
 
-            return $@"{FormatGain((long)Math.Round(gain * 60.0 / lengthSeconds))} / min";
+            return ScosuSmartPicksStrings.PerMinute(FormatGain((long)Math.Round(gain * 60.0 / lengthSeconds)));
         }
 
         public const string KIND_ALMOST_FC = @"almost_fc";
@@ -125,11 +150,13 @@ namespace osu.Game.Screens.Select.SmartPicks
             return pick.BestScore > 0 ? KIND_IMPROVE : KIND_DISCOVER;
         }
 
-        public static string FormatKind(string kind) => kind switch
+        public static string FormatKind(string kind) => FormatKindText(kind).ToEnglish();
+
+        public static LocalisableString FormatKindText(string kind) => kind switch
         {
-            KIND_ALMOST_FC => @"ALMOST FC",
-            KIND_DISCOVER => @"DISCOVER",
-            _ => @"IMPROVE",
+            KIND_ALMOST_FC => ScosuSmartPicksStrings.KindAlmostFc,
+            KIND_DISCOVER => ScosuSmartPicksStrings.KindDiscover,
+            _ => ScosuSmartPicksStrings.KindImprove,
         };
 
         public static Color4 GetKindColour(string kind) => kind switch
@@ -164,7 +191,9 @@ namespace osu.Game.Screens.Select.SmartPicks
         public static IReadOnlyList<APIMod> ExtractApiMods(IEnumerable<Mod>? mods)
             => mods?.Select(m => new APIMod(m)).ToArray() ?? Array.Empty<APIMod>();
 
-        public static string FormatModsSummary(IEnumerable<Mod>? mods)
+        public static string FormatModsSummary(IEnumerable<Mod>? mods) => FormatModsSummaryText(mods).ToEnglish();
+
+        public static LocalisableString FormatModsSummaryText(IEnumerable<Mod>? mods)
         {
             var selected = (mods ?? Enumerable.Empty<Mod>())
                            .Where(m => !string.IsNullOrWhiteSpace(m.Acronym) && !string.Equals(m.Acronym.Trim(), @"NM", StringComparison.OrdinalIgnoreCase))
@@ -172,17 +201,17 @@ namespace osu.Game.Screens.Select.SmartPicks
                            .OrderBy(m => m.Acronym.Trim().ToUpperInvariant(), StringComparer.Ordinal)
                            .ToArray();
 
-            return selected.Length == 0 ? @"No Mod" : string.Join(@", ", selected.Select(formatMod));
+            return selected.Length == 0 ? ScosuSmartPicksStrings.NoMod : ScosuTextFormatting.Join(selected.Select(formatMod), @", ");
 
             // Custom settings are part of what the picks are for: "DT 1.20x", or "DA (custom)" when they don't fit in a word.
-            static string formatMod(Mod mod)
+            static LocalisableString formatMod(Mod mod)
             {
                 string acronym = mod.Acronym.Trim().ToUpperInvariant();
 
                 if (mod.UsesDefaultConfiguration)
                     return acronym;
 
-                return string.IsNullOrEmpty(mod.ExtendedIconInformation) ? $@"{acronym} (custom)" : $@"{acronym} {mod.ExtendedIconInformation}";
+                return string.IsNullOrEmpty(mod.ExtendedIconInformation) ? ScosuSmartPicksStrings.CustomMod(acronym) : $@"{acronym} {mod.ExtendedIconInformation}";
             }
         }
 

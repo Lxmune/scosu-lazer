@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Localisation;
 using osu.Game.Graphics.Containers;
 using osuTK.Graphics;
 
@@ -30,6 +31,16 @@ namespace osu.Game.Graphics
             if (errors == null) return;
 
             foreach (string error in errors)
+                errorTextParts.Add(AddParagraph(error, cp => cp.Colour = Color4.Red));
+        }
+
+        public void AddErrors(LocalisableString[]? errors)
+        {
+            ClearErrors();
+
+            if (errors == null) return;
+
+            foreach (var error in errors)
                 errorTextParts.Add(AddParagraph(error, cp => cp.Colour = Color4.Red));
         }
     }

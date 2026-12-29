@@ -7,11 +7,13 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osuTK;
 using osuTK.Graphics;
@@ -110,7 +112,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             Children = new Drawable[]
                             {
                                 CreateTag(@"FC", colours.Lime1, score.FullCombo),
-                                CreateTag(@"UNRANKED", colours.Yellow, !score.CountsRanked),
+                                CreateTag(ScosuCollectionsStrings.Unranked, colours.Yellow, !score.CountsRanked),
                                 new OsuSpriteText
                                 {
                                     Anchor = Anchor.CentreRight,
@@ -194,7 +196,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             };
         }
 
-        internal static Drawable CreateTag(string text, Color4 colour, bool visible = true) => new Container
+        internal static Drawable CreateTag(LocalisableString text, Color4 colour, bool visible = true) => new Container
         {
             Anchor = Anchor.CentreRight,
             Origin = Anchor.CentreRight,

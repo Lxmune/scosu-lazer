@@ -24,6 +24,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -41,26 +42,28 @@ namespace osu.Game.Overlays.BeatmapCollections
     /// </summary>
     public enum SmartPickSort
     {
-        [System.ComponentModel.Description("Efficiency")]
+        [LocalisableDescription(typeof(ScosuCollectionPicksStrings), nameof(ScosuCollectionPicksStrings.Efficiency))]
         GainPerMinute,
 
-        [System.ComponentModel.Description("Total gain")]
+        [LocalisableDescription(typeof(ScosuCollectionPicksStrings), nameof(ScosuCollectionPicksStrings.TotalGain))]
         Gain,
 
-        [System.ComponentModel.Description("Easiest first")]
+        [LocalisableDescription(typeof(ScosuCollectionPicksStrings), nameof(ScosuCollectionPicksStrings.EasiestFirst))]
         Stars,
     }
 
     /// <summary>
     /// One kind of pick the server suggests, with its look. <see cref="Key"/> is null for "All".
     /// </summary>
-    public sealed record SmartPickKind(string? Key, string Label, IconUsage Icon, Color4 Colour)
+    public sealed record SmartPickKind(string? Key, LocalisableString LabelText, IconUsage Icon, Color4 Colour)
     {
-        public static readonly SmartPickKind ALL = new SmartPickKind(null, @"All", FontAwesome.Solid.LayerGroup, Color4.White);
-        public static readonly SmartPickKind NEAR_FC = new SmartPickKind(@"near_fc", @"Near FC", FontAwesome.Solid.Bullseye, Color4Extensions.FromHex(@"ffcc22"));
-        public static readonly SmartPickKind IMPROVE = new SmartPickKind(@"improve", @"Improve", FontAwesome.Solid.ChartLine, Color4Extensions.FromHex(@"66ccff"));
-        public static readonly SmartPickKind UNPLAYED = new SmartPickKind(@"unplayed", @"New", FontAwesome.Solid.PlusCircle, Color4Extensions.FromHex(@"a58cff"));
-        public static readonly SmartPickKind OTHER = new SmartPickKind(@"", @"Other", FontAwesome.Solid.Lightbulb, Color4Extensions.FromHex(@"b4b4c4"));
+        public string Label => LabelText.ToEnglish();
+
+        public static readonly SmartPickKind ALL = new SmartPickKind(null, ScosuCollectionPicksStrings.All, FontAwesome.Solid.LayerGroup, Color4.White);
+        public static readonly SmartPickKind NEAR_FC = new SmartPickKind(@"near_fc", ScosuCollectionPicksStrings.NearFc, FontAwesome.Solid.Bullseye, Color4Extensions.FromHex(@"ffcc22"));
+        public static readonly SmartPickKind IMPROVE = new SmartPickKind(@"improve", ScosuCollectionPicksStrings.Improve, FontAwesome.Solid.ChartLine, Color4Extensions.FromHex(@"66ccff"));
+        public static readonly SmartPickKind UNPLAYED = new SmartPickKind(@"unplayed", ScosuCollectionPicksStrings.New, FontAwesome.Solid.PlusCircle, Color4Extensions.FromHex(@"a58cff"));
+        public static readonly SmartPickKind OTHER = new SmartPickKind(@"", ScosuCollectionPicksStrings.Other, FontAwesome.Solid.Lightbulb, Color4Extensions.FromHex(@"b4b4c4"));
 
         public static SmartPickKind For(string? key) => key switch
         {
@@ -431,9 +434,9 @@ namespace osu.Game.Overlays.BeatmapCollections
             modsPicker.SetGroups(CollectionModSelection.Group(available));
         }
 
-        private static string describeMods(CollectionModSelection selection) => selection.Mode == CollectionModSelection.FilterMode.Exact
-            ? $@"Estimates for playing with {string.Join(@" + ", selection.Mods.Select(m => m.Acronym))}. Click mods to add or remove them."
-            : @"Estimates for playing without mods. Click mods to estimate a combination.";
+        private static LocalisableString describeMods(CollectionModSelection selection) => selection.Mode == CollectionModSelection.FilterMode.Exact
+            ? ScosuCollectionPicksStrings.ModsHint(string.Join(@" + ", selection.Mods.Select(m => m.Acronym)))
+            : ScosuCollectionPicksStrings.NoModsHint;
 
         /// <summary>
         /// Fetches once the clicks settle: flicking through pills costs one estimate, not one per click.
@@ -445,7 +448,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             pendingFetch?.Cancel();
 
             clearResults();
-            showMessage(@"Working out your picks...");
+            showMessage(ScosuCollectionPicksStrings.Loading);
             spinner.Show();
 
             pendingFetch = Scheduler.AddDelayed(() => Fetch(reset: true), fetch_debounce_ms);
@@ -497,7 +500,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 generation++;
                 clearResults();
-                showMessage(@"Sign in to see personalised Smart Picks for this collection.");
+                showMessage(ScosuCollectionPicksStrings.SignIn);
                 spinner.Hide();
                 return;
             }
@@ -509,7 +512,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             if (reset)
             {
                 clearResults();
-                showMessage(@"Working out your picks...");
+                showMessage(ScosuCollectionPicksStrings.Loading);
             }
 
             actionButton.Enabled.Value = false;
@@ -545,7 +548,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 spinner.Hide();
 
                 bool rateLimited = APIRequestBackoff.ExtractStatusCode(req.ResponseStatusCode, ex) == HttpStatusCode.TooManyRequests;
-                var message = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't load Smart Picks for this collection.");
+                var message = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuCollectionPicksStrings.LoadFailed);
 
                 // A failed page keeps what is shown; a failed first load has nothing else to say.
                 if (items.Count == 0)
@@ -572,17 +575,17 @@ namespace osu.Game.Overlays.BeatmapCollections
             if (latest == null)
                 return;
 
-            var parts = new List<string>();
+            var parts = new List<LocalisableString>();
 
             if (nextOffset.HasValue)
-                parts.Add($@"Checked {totalEvaluated} of {latest.TotalCandidates} maps");
+                parts.Add(ScosuCollectionPicksStrings.Checked(totalEvaluated, latest.TotalCandidates));
             if (latest.Unavailable > 0)
-                parts.Add($@"{OnlineBeatmapCollectionStrings.Plural(latest.Unavailable, @"map")} couldn't be estimated");
+                parts.Add(ScosuCollectionPicksStrings.Unavailable(latest.Unavailable));
 
-            footerText.Text = string.Join(@" · ", parts);
+            footerText.Text = ScosuTextFormatting.Join(parts);
 
             if (nextOffset.HasValue)
-                showAction(@"Evaluate more", () => Fetch(reset: false));
+                showAction(ScosuCollectionPicksStrings.EvaluateMore, () => Fetch(reset: false));
             else
                 actionButton.Alpha = 0;
         }
@@ -620,13 +623,20 @@ namespace osu.Game.Overlays.BeatmapCollections
             if (items.Count == 0)
             {
                 showMessage(nextOffset.HasValue
-                    ? $@"Nothing to gain in the first {totalEvaluated} maps checked. Evaluate more to keep looking."
-                    : @"Nothing left to gain here with these mods. Try other mods, or come back after adding maps.");
+                    ? ScosuCollectionPicksStrings.NoGain(totalEvaluated)
+                    : ScosuCollectionPicksStrings.NothingLeft);
                 return;
             }
 
             if (shown.Count == 0)
-                showMessage($@"No {selectedKind.Label} picks here. Choose All to see the rest.");
+                {
+                showMessage(selectedKind.Key switch
+                {
+                    @"near_fc" => ScosuCollectionPicksStrings.NoNearFcPicks,
+                    @"improve" => ScosuCollectionPicksStrings.NoImprovePicks,
+                    _ => ScosuCollectionPicksStrings.NoNewPicks,
+                });
+            }
             else
                 hideMessage();
 
@@ -651,28 +661,25 @@ namespace osu.Game.Overlays.BeatmapCollections
             summaryFlow.Alpha = 1;
 
             potentialStat.Set(OnlineCollectionFilterEngine.FormatScoreGain(shown.Sum(i => i.Gain)),
-                $@"potential from {OnlineBeatmapCollectionStrings.Plural(shown.Count, @"pick")}");
+                ScosuCollectionPicksStrings.Potential(shown.Count));
 
             double accuracy = res.MedianAccuracy ?? res.AssumedAccuracy;
-            accuracyStat.Set(accuracy > 0 ? formatPercent(accuracy) : string.Empty, res.ColdStart ? @"assumed accuracy" : @"usual accuracy");
+            accuracyStat.Set(accuracy > 0 ? formatPercent(accuracy) : string.Empty, res.ColdStart ? ScosuCollectionPicksStrings.AssumedAccuracy : ScosuCollectionPicksStrings.UsualAccuracy);
 
             var range = res.StarRange;
             bool hasRange = !res.ColdStart && range is { Length: 2 } && range[1] > 0;
-            rangeStat.Set(hasRange ? string.Format(CultureInfo.InvariantCulture, @"{0:0.0}–{1:0.0}★", range![0], range[1]) : string.Empty, @"usual stars");
+            rangeStat.Set(hasRange ? string.Format(CultureInfo.InvariantCulture, @"{0:0.0}–{1:0.0}★", range![0], range[1]) : string.Empty, ScosuCollectionPicksStrings.UsualStars);
 
             bool modded = res.Mods is { Count: > 0 };
-            modsStat.Set(modded ? string.Join(@" ", res.Mods!) : @"No mod", modded ? @"mods" : string.Empty);
+            modsStat.Set(modded ? string.Join(@" ", res.Mods!) : ScosuCollectionPicksStrings.NoMod, modded ? ScosuCollectionPicksStrings.Mods : string.Empty);
 
             coldStartNote.Alpha = res.ColdStart ? 1 : 0;
 
             if (res.ColdStart)
             {
-                string known = res.Passes > 0
-                    ? $@"Only {OnlineBeatmapCollectionStrings.Plural(res.Passes, @"recent pass", @"recent passes")} to go on"
-                    : @"No recent passes yet";
-                string assumed = accuracy > 0 ? $@"these assume {formatPercent(accuracy)} accuracy" : @"these are rough estimates";
-
-                coldStartNote.Text = $@"{known}, so {assumed}. Set a few more scores for sharper picks.";
+                coldStartNote.Text = res.Passes > 0
+                    ? accuracy > 0 ? ScosuCollectionPicksStrings.KnownAccuracy(res.Passes, formatPercent(accuracy)) : ScosuCollectionPicksStrings.Known(res.Passes)
+                    : accuracy > 0 ? ScosuCollectionPicksStrings.NoKnownAccuracy(formatPercent(accuracy)) : ScosuCollectionPicksStrings.NoKnown;
             }
         }
 
@@ -704,37 +711,36 @@ namespace osu.Game.Overlays.BeatmapCollections
         /// <summary>
         /// Why a map is worth playing, in plain words.
         /// </summary>
-        public static string DescribeReason(APIBeatmapCollectionPotentialItem item)
+        public static string DescribeReason(APIBeatmapCollectionPotentialItem item) => DescribeReasonText(item).ToEnglish();
+
+        public static LocalisableString DescribeReasonText(APIBeatmapCollectionPotentialItem item)
         {
             string? accuracy = item.TargetAccuracy > 0 ? formatPercent(item.TargetAccuracy) : null;
 
             switch (item.Kind)
             {
                 case @"near_fc":
-                    string distance = item.Breaks is > 0
-                        ? $@"{OnlineBeatmapCollectionStrings.Plural(item.Breaks.Value, @"miss", @"misses")} away from an FC"
-                        : @"Close to an FC";
+                    if (item.Breaks is > 0)
+                        return accuracy == null ? ScosuCollectionPicksStrings.Distance(item.Breaks.Value) : ScosuCollectionPicksStrings.DistanceAt(item.Breaks.Value, accuracy);
 
-                    return accuracy == null ? distance : $@"{distance} at {accuracy}";
+                    return accuracy == null ? ScosuCollectionPicksStrings.CloseDistance : ScosuCollectionPicksStrings.CloseDistanceAt(accuracy);
 
                 case @"unplayed":
-                    return accuracy == null ? @"Not played yet" : $@"Not played yet: aim for a {accuracy} FC";
+                    return accuracy == null ? ScosuCollectionPicksStrings.NotPlayed : ScosuCollectionPicksStrings.UnplayedTarget(accuracy);
 
                 case @"improve":
                     if (accuracy == null)
-                        return @"A full combo would beat your score";
+                        return ScosuCollectionPicksStrings.FullCombo;
 
-                    string whose = item.AccuracySource switch
+                    return item.AccuracySource switch
                     {
-                        @"own_best" => $@"your best {accuracy}",
-                        @"assumed" => $@"an assumed {accuracy}",
-                        _ => $@"your usual {accuracy}",
+                        @"own_best" => ScosuCollectionPicksStrings.OwnAccuracyHint(accuracy),
+                        @"assumed" => ScosuCollectionPicksStrings.AssumedAccuracyHint(accuracy),
+                        _ => ScosuCollectionPicksStrings.UsualAccuracyHint(accuracy),
                     };
 
-                    return $@"An FC at {whose} beats your score";
-
                 default:
-                    return accuracy == null ? @"Worth another play" : $@"Worth a {accuracy} FC";
+                    return accuracy == null ? ScosuCollectionPicksStrings.WorthAnotherPlay : ScosuCollectionPicksStrings.WorthFc(accuracy);
             }
         }
 
@@ -778,11 +784,11 @@ namespace osu.Game.Overlays.BeatmapCollections
                 };
             }
 
-            public void Set(string newValue, string newCaption)
+            public void Set(LocalisableString newValue, LocalisableString newCaption)
             {
                 value.Text = newValue;
                 caption.Text = newCaption;
-                Alpha = newValue.Length > 0 ? 1 : 0;
+                Alpha = !LocalisableString.IsNullOrEmpty(newValue) ? 1 : 0;
             }
         }
 
@@ -852,7 +858,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             {
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
-                                Text = Kind.Label,
+                                Text = Kind.LabelText,
                                 Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
                             },
                             countText = new OsuSpriteText
@@ -911,9 +917,10 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             public Action? Play { get; init; }
 
-            public string Title { get; }
+            public LocalisableString Title { get; }
 
-            public string Reason { get; }
+            private readonly LocalisableString reason;
+            public string Reason => reason.ToEnglish();
 
             /// <summary>
             /// How far the current score is towards the target, from 0 to 1.
@@ -938,9 +945,9 @@ namespace osu.Game.Overlays.BeatmapCollections
                 string title = map?.Title ?? item.Title;
                 string difficulty = map?.Difficulty ?? item.Difficulty;
 
-                Title = string.IsNullOrWhiteSpace(title) ? $@"Beatmap #{item.BeatmapId}" : $@"{title} [{difficulty}]";
+                Title = string.IsNullOrWhiteSpace(title) ? ScosuCollectionPicksStrings.BeatmapId(item.BeatmapId) : $@"{title} [{difficulty}]";
                 artist = map?.Artist ?? item.Artist;
-                Reason = DescribeReason(item);
+                reason = DescribeReasonText(item);
                 Progress = item.TargetScore > 0 ? Math.Clamp((float)item.CurrentScore / item.TargetScore, 0f, 1f) : 0f;
 
                 RelativeSizeAxes = Axes.X;
@@ -967,15 +974,15 @@ namespace osu.Game.Overlays.BeatmapCollections
                     Spacing = new Vector2(8, 0),
                     Children = new Drawable[]
                     {
-                        new OsuSpriteText { Text = Reason, Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold), Colour = kind.Colour },
+                        new OsuSpriteText { Text = reason, Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold), Colour = kind.Colour },
                         new OsuSpriteText { Text = meta, Font = OsuFont.GetFont(size: 12), Colour = colourProvider.Content2 },
                     },
                 };
 
                 if (isAboveRange(Item))
-                    metaFlow.Add(new OsuSpriteText { Text = @"above your usual stars", Font = OsuFont.GetFont(size: 12), Colour = colours.Orange1 });
+                    metaFlow.Add(new OsuSpriteText { Text = ScosuCollectionPicksStrings.AboveYourUsualStars, Font = OsuFont.GetFont(size: 12), Colour = colours.Orange1 });
 
-                string current = Item.CurrentScore > 0 ? OnlineCollectionFilterEngine.FormatCompactScore(Item.CurrentScore) : @"New";
+                LocalisableString current = Item.CurrentScore > 0 ? OnlineCollectionFilterEngine.FormatCompactScore(Item.CurrentScore) : ScosuCollectionPicksStrings.New;
 
                 Children = new Drawable[]
                 {
@@ -1044,7 +1051,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                                     {
                                         new OsuSpriteText
                                         {
-                                            Text = $@"{current} → {OnlineCollectionFilterEngine.FormatCompactScore(Item.TargetScore)}",
+                                            Text = LocalisableString.Interpolate($@"{current} → {OnlineCollectionFilterEngine.FormatCompactScore(Item.TargetScore)}"),
                                             Font = OsuFont.GetFont(size: 12),
                                             Colour = colourProvider.Content2,
                                         },
@@ -1113,7 +1120,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
 
-            public override LocalisableString TooltipText => isInstalled ? @"Play in song select" : @"Not installed: open its beatmap page";
+            public override LocalisableString TooltipText => isInstalled ? ScosuCollectionPicksStrings.PlayInSongSelect : ScosuCollectionPicksStrings.NotInstalledOpenItsBeatmapPage;
 
             public SmartPickPlayButton(bool isInstalled)
             {

@@ -8,6 +8,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -637,7 +638,7 @@ namespace osu.Game.Overlays.Dashboard.Now
         /// </summary>
         public static OsuSpriteText Label(LocalisableString text, OverlayColourProvider colourProvider) => new OsuSpriteText
         {
-            Text = text.ToString().ToUpperInvariant(),
+            Text = text.ToUpper(),
             Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
             Spacing = new Vector2(1.2f, 0),
             Colour = colourProvider.Content2,

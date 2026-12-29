@@ -5,6 +5,7 @@ using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -176,7 +177,7 @@ namespace osu.Game.Overlays.Toolbar
                     statusDot.FadeColour(online_colour, 200, Easing.OutQuint);
                     label.Colour = Color4.White;
                     label.Text = FormatOnlineLabel(onlineCount);
-                    TooltipText = $@"{host} · {onlineCount} online";
+                    TooltipText = ScosuMenuStrings.ServerStatusOnline(host, onlineCount.ToLocalisableString());
                     content.FadeIn(200, Easing.OutQuint);
                     return;
                 }
@@ -186,7 +187,7 @@ namespace osu.Game.Overlays.Toolbar
                     statusDot.FadeColour(warning_colour, 200, Easing.OutQuint);
                     label.Colour = warning_colour;
                     label.Text = @"...";
-                    TooltipText = $@"{host} · {ScosuMenuStrings.ServerStatusConnecting}";
+                    TooltipText = LocalisableString.Interpolate($@"{host} · {ScosuMenuStrings.ServerStatusConnecting}");
                     break;
 
                 case APIState.Failing:
@@ -200,7 +201,7 @@ namespace osu.Game.Overlays.Toolbar
                     statusDot.FadeColour(offline_colour, 200, Easing.OutQuint);
                     label.Colour = OsuColour.Gray(0.65f);
                     label.Text = ScosuMenuStrings.ServerStatusOffline;
-                    TooltipText = $@"{host} · {ScosuMenuStrings.ServerStatusOffline}";
+                    TooltipText = LocalisableString.Interpolate($@"{host} · {ScosuMenuStrings.ServerStatusOffline}");
                     break;
             }
 

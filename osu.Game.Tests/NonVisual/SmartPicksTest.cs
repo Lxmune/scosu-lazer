@@ -285,7 +285,7 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(SmartPicksFormatting.FormatCombo(64, 71), Is.EqualTo(@"64x / 71x"));
             Assert.That(SmartPicksFormatting.FormatCombo(1200, 0), Is.EqualTo(@"1,200x"));
             Assert.That(SmartPicksFormatting.FormatKind(SmartPicksFormatting.KIND_DISCOVER), Is.EqualTo(@"DISCOVER"));
-            Assert.That(SmartPicksCategory.Unplayed.ToDisplayLabel(), Is.EqualTo(@"Discover"));
+            Assert.That(SmartPicksCategory.Unplayed.ToDisplayLabel().ToString(), Is.EqualTo(@"Discover"));
         }
 
         [Test]

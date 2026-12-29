@@ -18,6 +18,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -29,9 +30,9 @@ namespace osu.Game.Overlays.BeatmapCollections
     /// <summary>
     /// A named accent colour a collection can have; <see cref="Hex"/> is empty for none.
     /// </summary>
-    public sealed record OnlineCollectionAccent(string Name, string Hex)
+    public sealed record OnlineCollectionAccent(LocalisableString Name, string Hex)
     {
-        public override string ToString() => Name;
+        public override string ToString() => Name.ToString();
     }
 
     /// <summary>
@@ -39,19 +40,19 @@ namespace osu.Game.Overlays.BeatmapCollections
     /// </summary>
     public static class OnlineCollectionAccentPalette
     {
-        public static readonly OnlineCollectionAccent NONE = new OnlineCollectionAccent(@"None", string.Empty);
+        public static readonly OnlineCollectionAccent NONE = new OnlineCollectionAccent(ScosuCollectionsStrings.None, string.Empty);
 
         public static readonly IReadOnlyList<OnlineCollectionAccent> COLOURS = new[]
         {
-            new OnlineCollectionAccent(@"Violet", @"#a58cff"),
-            new OnlineCollectionAccent(@"Mint", @"#81f5d0"),
-            new OnlineCollectionAccent(@"Rose", @"#ff66aa"),
-            new OnlineCollectionAccent(@"Gold", @"#ffcc22"),
-            new OnlineCollectionAccent(@"Cyan", @"#66ccff"),
-            new OnlineCollectionAccent(@"Red", @"#ff6666"),
-            new OnlineCollectionAccent(@"Lime", @"#b2ff66"),
-            new OnlineCollectionAccent(@"Orange", @"#ff9966"),
-            new OnlineCollectionAccent(@"Blue", @"#6699ff"),
+            new OnlineCollectionAccent(ScosuCollectionsStrings.Violet, @"#a58cff"),
+            new OnlineCollectionAccent(ScosuCollectionsStrings.Mint, @"#81f5d0"),
+            new OnlineCollectionAccent(ScosuCollectionsStrings.Rose, @"#ff66aa"),
+            new OnlineCollectionAccent(ScosuCollectionsStrings.Gold, @"#ffcc22"),
+            new OnlineCollectionAccent(ScosuCollectionsStrings.Cyan, @"#66ccff"),
+            new OnlineCollectionAccent(ScosuCollectionsStrings.Red, @"#ff6666"),
+            new OnlineCollectionAccent(ScosuCollectionsStrings.Lime, @"#b2ff66"),
+            new OnlineCollectionAccent(ScosuCollectionsStrings.Orange, @"#ff9966"),
+            new OnlineCollectionAccent(ScosuCollectionsStrings.Blue, @"#6699ff"),
         };
 
         /// <summary>
@@ -63,7 +64,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 return NONE;
 
             return COLOURS.FirstOrDefault(c => string.Equals(c.Hex, hex, StringComparison.OrdinalIgnoreCase))
-                   ?? new OnlineCollectionAccent($@"Custom ({hex})", hex);
+                   ?? new OnlineCollectionAccent(ScosuCollectionsStrings.CustomColour(hex), hex);
         }
 
         /// <summary>
@@ -468,7 +469,7 @@ namespace osu.Game.Overlays.BeatmapCollections
 
                 long firstSetId = detail.Beatmaps.FirstOrDefault(b => b.BeatmapSetId > 0)?.BeatmapSetId ?? 0;
 
-                void addCoverPill(long setId, string label)
+                void addCoverPill(long setId, LocalisableString label)
                 {
                     var btn = new CollectionPillButton(label)
                     {
@@ -483,7 +484,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     setFlow.Add(btn);
                 }
 
-                addCoverPill(0, @"Auto cover");
+                addCoverPill(0, ScosuCollectionsStrings.AutoCover);
 
                 foreach (var setGroup in detail.Beatmaps.Where(b => b.BeatmapSetId > 0).GroupBy(b => b.BeatmapSetId).Take(6))
                     addCoverPill(setGroup.Key, APIBeatmapCollection.Truncate(setGroup.First().Title, 18));

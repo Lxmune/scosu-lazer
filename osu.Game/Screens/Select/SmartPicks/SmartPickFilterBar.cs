@@ -9,6 +9,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Threading;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 
 namespace osu.Game.Screens.Select.SmartPicks
@@ -68,49 +69,49 @@ namespace osu.Game.Screens.Select.SmartPicks
                 SortButton = new SmartPickFilterButton(132)
                 {
                     Icon = FontAwesome.Solid.SortAmountDown,
-                    TooltipText = @"Sort order (right click to go back)",
+                    TooltipText = ScosuSmartPicksStrings.SortTooltip,
                     Action = () => update(c => c.Sort = SmartPickFilterLabels.Cycle(c.Sort, 1)),
                     SecondaryAction = () => update(c => c.Sort = SmartPickFilterLabels.Cycle(c.Sort, -1)),
                 },
                 LengthButton = new SmartPickFilterButton(106)
                 {
                     Icon = FontAwesome.Regular.Clock,
-                    TooltipText = @"Map length (right click to go back)",
+                    TooltipText = ScosuSmartPicksStrings.LengthTooltip,
                     Action = () => update(c => c.Length = SmartPickFilterLabels.Cycle(c.Length, 1)),
                     SecondaryAction = () => update(c => c.Length = SmartPickFilterLabels.Cycle(c.Length, -1)),
                 },
                 StarsButton = new SmartPickFilterButton(78)
                 {
                     Icon = FontAwesome.Solid.Star,
-                    TooltipText = @"Star rating (right click to go back)",
+                    TooltipText = ScosuSmartPicksStrings.StarsTooltip,
                     Action = () => update(c => c.Stars = SmartPickFilterLabels.Cycle(c.Stars, 1)),
                     SecondaryAction = () => update(c => c.Stars = SmartPickFilterLabels.Cycle(c.Stars, -1)),
                 },
                 BpmButton = new SmartPickFilterButton(120)
                 {
                     Icon = FontAwesome.Solid.Music,
-                    TooltipText = @"BPM (right click to go back)",
+                    TooltipText = ScosuSmartPicksStrings.BpmTooltip,
                     Action = () => update(c => c.Bpm = SmartPickFilterLabels.Cycle(c.Bpm, 1)),
                     SecondaryAction = () => update(c => c.Bpm = SmartPickFilterLabels.Cycle(c.Bpm, -1)),
                 },
                 PlayedButton = new SmartPickFilterButton(102)
                 {
                     Icon = FontAwesome.Solid.History,
-                    TooltipText = @"Played before or not (right click to go back)",
+                    TooltipText = ScosuSmartPicksStrings.PlayedTooltip,
                     Action = () => update(c => c.Played = SmartPickFilterLabels.Cycle(c.Played, 1)),
                     SecondaryAction = () => update(c => c.Played = SmartPickFilterLabels.Cycle(c.Played, -1)),
                 },
                 InstalledButton = new SmartPickFilterButton(106)
                 {
                     Icon = FontAwesome.Solid.Download,
-                    Text = @"Installed",
-                    TooltipText = @"Only maps already downloaded",
+                    Text = ScosuSmartPicksStrings.Installed,
+                    TooltipText = ScosuSmartPicksStrings.OnlyMapsAlreadyDownloaded,
                     Action = () => update(c => c.InstalledOnly = !c.InstalledOnly),
                 },
                 ResetButton = new SmartPickFilterButton(44)
                 {
                     Icon = FontAwesome.Solid.Undo,
-                    TooltipText = @"Clear search and filters",
+                    TooltipText = ScosuSmartPicksStrings.ClearSearchAndFilters,
                     Action = Reset,
                 },
             };
@@ -141,7 +142,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             base.LoadComplete();
 
             // The box sets its default placeholder while loading, so ours goes in afterwards.
-            SearchBox.PlaceholderText = @"Search picks";
+            SearchBox.PlaceholderText = ScosuSmartPicksStrings.SearchPicks;
 
             SearchBox.Current.BindValueChanged(e =>
             {
@@ -208,19 +209,19 @@ namespace osu.Game.Screens.Select.SmartPicks
             if (!IsLoaded && SortButton == null)
                 return;
 
-            SortButton.Text = SmartPickFilterLabels.FormatSort(Criteria.Sort);
+            SortButton.Text = SmartPickFilterLabels.FormatSortText(Criteria.Sort);
             SortButton.Active = Criteria.Sort != SmartPickSortMode.Recommended;
 
-            LengthButton.Text = SmartPickFilterLabels.FormatLength(Criteria.Length);
+            LengthButton.Text = SmartPickFilterLabels.FormatLengthText(Criteria.Length);
             LengthButton.Active = Criteria.Length != SmartPickLengthFilter.Any;
 
-            StarsButton.Text = SmartPickFilterLabels.FormatStars(Criteria.Stars);
+            StarsButton.Text = SmartPickFilterLabels.FormatStarsText(Criteria.Stars);
             StarsButton.Active = Criteria.Stars != SmartPickStarsFilter.Any;
 
-            BpmButton.Text = SmartPickFilterLabels.FormatBpm(Criteria.Bpm);
+            BpmButton.Text = SmartPickFilterLabels.FormatBpmText(Criteria.Bpm);
             BpmButton.Active = Criteria.Bpm != SmartPickBpmFilter.Any;
 
-            PlayedButton.Text = SmartPickFilterLabels.FormatPlayed(Criteria.Played);
+            PlayedButton.Text = SmartPickFilterLabels.FormatPlayedText(Criteria.Played);
             PlayedButton.Active = Criteria.Played != SmartPickPlayedFilter.Any;
 
             InstalledButton.Active = Criteria.InstalledOnly;

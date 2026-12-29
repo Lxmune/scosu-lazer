@@ -15,6 +15,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.Chat;
 using osuTK;
@@ -30,7 +31,7 @@ namespace osu.Game.Screens.Menu
             private ChatPicker? picker;
 
             // The pointer is still on the button when the picker opens: the tooltip would cover it.
-            public override LocalisableString TooltipText => picker?.State.Value == Visibility.Visible ? string.Empty : "Add or switch chats • Right-click a tab for options";
+            public override LocalisableString TooltipText => picker?.State.Value == Visibility.Visible ? string.Empty : ScosuMenuStrings.MenuChatPickerTooltip;
 
             public ChatPickerButton(MenuChatCard owner)
             {
@@ -68,13 +69,13 @@ namespace osu.Game.Screens.Menu
                     Spacing = new Vector2(0, 6),
                     Children = new Drawable[]
                     {
-                        new OsuSpriteText { Text = "Add or switch chats", Font = OsuFont.GetFont(size: 17, weight: FontWeight.Bold) },
+                        new OsuSpriteText { Text = ScosuMenuStrings.MenuChatPickerTitle, Font = OsuFont.GetFont(size: 17, weight: FontWeight.Bold) },
                         search = new OsuTextBox
                         {
                             RelativeSizeAxes = Axes.X,
                             Height = 32,
                             FontSize = 15,
-                            PlaceholderText = "Find a channel or enter a username",
+                            PlaceholderText = ScosuMenuStrings.MenuChatPickerPlaceholder,
                         },
                         new OsuScrollContainer
                         {
@@ -92,7 +93,7 @@ namespace osu.Game.Screens.Menu
                         {
                             RelativeSizeAxes = Axes.X,
                             Height = 32,
-                            Text = "Start a direct message",
+                            Text = ScosuMenuStrings.MenuChatStartDirectMessage,
                             BackgroundColour = ScosuMenuStyle.VIOLET_DEEP,
                             Action = startMessage,
                         },
@@ -111,7 +112,7 @@ namespace osu.Game.Screens.Menu
                 lookup?.Cancel();
                 lookup = null;
                 string term = search.Text.Trim();
-                message.Text = "Start a direct message";
+                message.Text = ScosuMenuStrings.MenuChatStartDirectMessage;
                 message.Enabled.Value = term.Length > 0 && !term.StartsWith('#');
                 results.Clear();
 
@@ -124,7 +125,7 @@ namespace osu.Game.Screens.Menu
 
                 foreach (var channel in chats)
                 {
-                    string label = owner.channelTabs.ContainsKey(channel) ? "Switch" : owner.joinedChannels.Contains(channel) ? "Restore" : "Join";
+                    LocalisableString label = owner.channelTabs.ContainsKey(channel) ? ScosuMenuStrings.MenuChatSwitch : owner.joinedChannels.Contains(channel) ? ScosuMenuStrings.MenuChatRestore : ScosuMenuStrings.MenuChatJoin;
                     results.Add(new OsuHoverContainer
                     {
                         HoverColour = ScosuMenuStyle.VIOLET_INK,
@@ -160,7 +161,7 @@ namespace osu.Game.Screens.Menu
                 }
 
                 if (results.Count == 0)
-                    results.Add(new OsuSpriteText { Text = "No matching chats", Font = OsuFont.GetFont(size: 14) });
+                    results.Add(new OsuSpriteText { Text = ScosuMenuStrings.MenuChatNoMatches, Font = OsuFont.GetFont(size: 14) });
             }
 
             private void startMessage()
@@ -169,7 +170,7 @@ namespace osu.Game.Screens.Menu
                     return;
 
                 message.Enabled.Value = false;
-                message.Text = "Looking up player…";
+                message.Text = ScosuMenuStrings.MenuChatLookingUpPlayer;
                 var request = lookup = new GetUserRequest(search.Text.Trim());
                 request.Success += user =>
                 {
@@ -178,7 +179,7 @@ namespace osu.Game.Screens.Menu
 
                     if (user.Id == owner.api.LocalUser.Value.Id)
                     {
-                        message.Text = "Choose another player";
+                        message.Text = ScosuMenuStrings.MenuChatChooseAnotherPlayer;
                         return;
                     }
 
@@ -191,7 +192,7 @@ namespace osu.Game.Screens.Menu
                     if (lookup != request || State.Value != Visibility.Visible)
                         return;
 
-                    message.Text = "Lookup failed • Retry";
+                    message.Text = ScosuMenuStrings.MenuChatLookupFailed;
                     message.Enabled.Value = true;
                 };
                 owner.api.Queue(request);

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using osu.Framework.Localisation;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 
@@ -17,74 +18,74 @@ namespace osu.Game.Overlays.BeatmapCollections
     /// </summary>
     public static class OnlineBeatmapCollectionStrings
     {
-        public static LocalisableString Title => @"Online collections";
-        public static LocalisableString Subtitle => @"Shareable beatmap collections hosted on scosu";
+        public static LocalisableString Title => ScosuCollectionsStrings.Title;
+        public static LocalisableString Subtitle => ScosuCollectionsStrings.Subtitle;
 
-        public static LocalisableString FooterButton => @"Online collections";
-        public static LocalisableString MenuViewForDifficulty => @"Online collections";
-        public static LocalisableString MenuAddToCollection => @"Add to online collection...";
+        public static LocalisableString FooterButton => ScosuCollectionsStrings.FooterButton;
+        public static LocalisableString MenuViewForDifficulty => ScosuCollectionsStrings.MenuViewForDifficulty;
+        public static LocalisableString MenuAddToCollection => ScosuCollectionsStrings.MenuAddToCollection;
 
-        public static LocalisableString TabBrowse => @"Browse";
-        public static LocalisableString TabMine => @"Mine";
-        public static LocalisableString TabFavourites => @"Favourites";
-        public static LocalisableString TabSubscribed => @"Subscribed";
-        public static LocalisableString TabDynamic => @"Dynamic";
-        public static LocalisableString TabThisDifficulty => @"This map";
-        public static LocalisableString Library => @"Library";
-        public static LocalisableString NewDynamic => @"New dynamic";
-        public static LocalisableString LoggedOutSubscribed => @"Sign in to view your subscribed collections.";
-        public static LocalisableString LoggedOutDynamic => @"Sign in to create and view your dynamic collections.";
-        public static LocalisableString EmptySubscribed => @"You haven't subscribed to any collections yet.";
-        public static LocalisableString EmptyDynamic => @"No saved dynamic collections yet. Create one to auto-update with your scores!";
+        public static LocalisableString TabBrowse => ScosuCollectionsStrings.TabBrowse;
+        public static LocalisableString TabMine => ScosuCollectionsStrings.TabMine;
+        public static LocalisableString TabFavourites => ScosuCollectionsStrings.TabFavourites;
+        public static LocalisableString TabSubscribed => ScosuCollectionsStrings.TabSubscribed;
+        public static LocalisableString TabDynamic => ScosuCollectionsStrings.TabDynamic;
+        public static LocalisableString TabThisDifficulty => ScosuCollectionsStrings.TabThisDifficulty;
+        public static LocalisableString Library => ScosuCollectionsStrings.Library;
+        public static LocalisableString NewDynamic => ScosuCollectionsStrings.NewDynamic;
+        public static LocalisableString LoggedOutSubscribed => ScosuCollectionsStrings.LoggedOutSubscribed;
+        public static LocalisableString LoggedOutDynamic => ScosuCollectionsStrings.LoggedOutDynamic;
+        public static LocalisableString EmptySubscribed => ScosuCollectionsStrings.EmptySubscribed;
+        public static LocalisableString EmptyDynamic => ScosuCollectionsStrings.EmptyDynamic;
 
-        public static LocalisableString SortUpdated => @"Updated";
-        public static LocalisableString SortPopular => @"Popular";
-        public static LocalisableString SortDifficulty => @"Difficulty";
+        public static LocalisableString SortUpdated => ScosuCollectionsStrings.SortUpdated;
+        public static LocalisableString SortPopular => ScosuCollectionsStrings.SortPopular;
+        public static LocalisableString SortDifficulty => ScosuCollectionsStrings.SortDifficulty;
 
-        public static LocalisableString FilterAllRulesets => @"All modes";
+        public static LocalisableString FilterAllRulesets => ScosuCollectionsStrings.FilterAllRulesets;
         public static LocalisableString FilterStarsPlaceholder => @"★";
-        public static LocalisableString ClearFilters => @"Clear";
+        public static LocalisableString ClearFilters => ScosuCollectionsStrings.ClearFilters;
 
-        public static LocalisableString Favourite => @"Favourite";
-        public static LocalisableString Unfavourite => @"Unfavourite";
-        public static LocalisableString ViewProfile => @"View profile";
+        public static LocalisableString Favourite => ScosuCollectionsStrings.Favourite;
+        public static LocalisableString Unfavourite => ScosuCollectionsStrings.Unfavourite;
+        public static LocalisableString ViewProfile => ScosuCollectionsStrings.ViewProfile;
 
-        public static LocalisableString SearchPlaceholder => @"Search public collections...";
-        public static LocalisableString SearchBeatmapsPlaceholder => @"Search installed beatmaps by title, artist, difficulty or mapper...";
+        public static LocalisableString SearchPlaceholder => ScosuCollectionsStrings.SearchPlaceholder;
+        public static LocalisableString SearchBeatmapsPlaceholder => ScosuCollectionsStrings.SearchBeatmapsPlaceholder;
 
-        public static LocalisableString CreateNew => @"New collection";
-        public static LocalisableString AddCurrentDifficulty => @"Add current difficulty";
-        public static LocalisableString AddBeatmap => @"Add beatmaps";
-        public static LocalisableString Add => @"Add";
-        public static LocalisableString Added => @"Added";
-        public static LocalisableString Remove => @"Remove";
-        public static LocalisableString Edit => @"Edit";
-        public static LocalisableString Delete => @"Delete";
-        public static LocalisableString CopyShareLink => @"Copy link";
-        public static LocalisableString LinkCopied => @"Copied!";
-        public static LocalisableString Back => @"Back";
-        public static LocalisableString Done => @"Done";
-        public static LocalisableString Cancel => @"Cancel";
-        public static LocalisableString Save => @"Save";
-        public static LocalisableString Create => @"Create";
-        public static LocalisableString Retry => @"Retry";
-        public static LocalisableString SignIn => @"Sign in";
-        public static LocalisableString LoadMore => @"Load more";
-        public static LocalisableString LoadingMore => @"Loading...";
-        public static string PickerTruncated(int shown, int total) => $@"Showing the first {shown.ToString(@"N0", CultureInfo.InvariantCulture)} of {Plural(total, @"match", @"matches")}. Search to narrow them down.";
-        public static LocalisableString Open => @"Open";
-        public static LocalisableString Download => @"Download";
-        public static LocalisableString Installed => @"Installed";
-        public static LocalisableString NotInstalled => @"Not installed";
+        public static LocalisableString CreateNew => ScosuCollectionsStrings.CreateNew;
+        public static LocalisableString AddCurrentDifficulty => ScosuCollectionsStrings.AddCurrentDifficulty;
+        public static LocalisableString AddBeatmap => ScosuCollectionsStrings.AddBeatmap;
+        public static LocalisableString Add => ScosuCollectionsStrings.Add;
+        public static LocalisableString Added => ScosuCollectionsStrings.Added;
+        public static LocalisableString Remove => ScosuCollectionsStrings.Remove;
+        public static LocalisableString Edit => ScosuCollectionsStrings.Edit;
+        public static LocalisableString Delete => ScosuCollectionsStrings.Delete;
+        public static LocalisableString CopyShareLink => ScosuCollectionsStrings.CopyShareLink;
+        public static LocalisableString LinkCopied => ScosuCollectionsStrings.LinkCopied;
+        public static LocalisableString Back => ScosuCollectionsStrings.Back;
+        public static LocalisableString Done => ScosuCollectionsStrings.Done;
+        public static LocalisableString Cancel => ScosuCollectionsStrings.Cancel;
+        public static LocalisableString Save => ScosuCollectionsStrings.Save;
+        public static LocalisableString Create => ScosuCollectionsStrings.Create;
+        public static LocalisableString Retry => ScosuCollectionsStrings.Retry;
+        public static LocalisableString SignIn => ScosuCollectionsStrings.SignIn;
+        public static LocalisableString LoadMore => ScosuCollectionsStrings.LoadMore;
+        public static LocalisableString LoadingMore => ScosuCollectionsStrings.LoadingMore;
+        public static LocalisableString PickerTruncated(int shown, int total) => ScosuCollectionsStrings.PickerTruncated(shown, total);
+        public static LocalisableString Open => ScosuCollectionsStrings.Open;
+        public static LocalisableString Download => ScosuCollectionsStrings.Download;
+        public static LocalisableString Installed => ScosuCollectionsStrings.Installed;
+        public static LocalisableString NotInstalled => ScosuCollectionsStrings.NotInstalled;
 
-        public static LocalisableString Public => @"Public";
-        public static LocalisableString Private => @"Private";
-        public static LocalisableString Full => @"Full";
+        public static LocalisableString Public => ScosuCollectionsStrings.Public;
+        public static LocalisableString Private => ScosuCollectionsStrings.Private;
+        public static LocalisableString Full => ScosuCollectionsStrings.Full;
 
-        public static LocalisableString BeatmapCount(int count) => count == 1 ? @"1 beatmap" : LocalisableString.Interpolate($@"{count} beatmaps");
-        public static LocalisableString BeatmapInstalledProgress(int installed, int total) => LocalisableString.Interpolate($@"{installed}/{total} installed");
-        public static LocalisableString BeatmapCountOfMax(int count) => LocalisableString.Interpolate($@"{count} / {APIBeatmapCollection.MAX_BEATMAPS} beatmaps");
-        public static LocalisableString CurrentDifficultyContext(string description) => LocalisableString.Interpolate($@"Selected: {description}");
+        public static LocalisableString BeatmapCount(int count) => ScosuCollectionsStrings.BeatmapCount(count);
+        public static LocalisableString BeatmapInstalledProgress(int installed, int total) => ScosuCollectionsStrings.BeatmapInstalledProgress(installed, total);
+        public static LocalisableString BeatmapCountOfMax(int count) => ScosuCollectionsStrings.BeatmapCountOfMax(count, APIBeatmapCollection.MAX_BEATMAPS);
+        public static LocalisableString CurrentDifficultyContext(string description) => ScosuCollectionsStrings.CurrentDifficultyContext(description);
         public static LocalisableString CharacterCount(int current, int max) => LocalisableString.Interpolate($@"{current} / {max}");
 
         public static string FormatAverageStars(double averageStars)
@@ -126,35 +127,35 @@ namespace osu.Game.Overlays.BeatmapCollections
         }
 
         // Status / empty / error states
-        public static LocalisableString Loading => @"Loading collections...";
-        public static LocalisableString LoadingDetail => @"Loading collection...";
-        public static LocalisableString EmptyBrowse => @"No public online collections yet.";
-        public static LocalisableString EmptyBrowseSearch(string query) => LocalisableString.Interpolate($@"No public collections matching ""{query}"".");
-        public static LocalisableString EmptyBrowseFiltered => @"No public collections match the current filters.";
-        public static LocalisableString EmptyMine => @"You haven't created any online collections yet.";
-        public static LocalisableString EmptyFavourites => @"You haven't favourited any online collections yet.";
-        public static LocalisableString EmptyFiltered => @"No collections match the current filters.";
-        public static LocalisableString EmptyDifficulty => @"No online collections contain this difficulty yet.";
-        public static LocalisableString EmptyCollectionBeatmaps => @"This collection has no beatmaps yet.";
-        public static LocalisableString LoggedOutBrowse => @"Sign in to browse online collections.";
-        public static LocalisableString LoggedOutMine => @"Sign in to view and manage your online collections.";
-        public static LocalisableString LoggedOutFavourites => @"Sign in to view your favourited online collections.";
-        public static LocalisableString LoggedOutDifficulty => @"Sign in to view online collections for this difficulty.";
-        public static LocalisableString NoDifficultySelected => @"Select a beatmap in song select to see online collections containing it.";
-        public static LocalisableString LocalOnlyDifficulty => @"This difficulty does not have an online ID, so it cannot be in online collections.";
-        public static LocalisableString LoadFailed => @"Could not load online collections.";
-        public static LocalisableString DetailLoadFailed => @"Could not load this collection.";
-        public static LocalisableString ActionFailed => @"Request failed. Please try again.";
-        public static LocalisableString ActionUpstreamUnavailable => @"osu! beatmap lookup is temporarily unavailable. Please wait a moment and try again.";
-        public static LocalisableString ActionRateLimited => @"Too many requests right now. Please wait a moment and try again.";
-        public static LocalisableString ActionBeatmapNotFound => @"This beatmap couldn't be found online, so it cannot be added.";
-        public static LocalisableString ActionCollectionNotFound => @"This collection is no longer available.";
-        public static LocalisableString ActionForbidden => @"You don't have permission to modify this collection.";
-        public static LocalisableString ActionUnauthorized => @"Sign in again to modify your online collections.";
-        public static LocalisableString ActionConflict => @"This collection changed elsewhere. Reload and try again.";
-        public static LocalisableString ActionServerError => @"The server encountered an error. Please try again later.";
-        public static LocalisableString ActionNetworkError => @"Could not reach the server. Check your connection and try again.";
-        public static LocalisableString CollectionFullHint => LocalisableString.Interpolate($@"This collection has reached the limit of {APIBeatmapCollection.MAX_BEATMAPS} beatmaps.");
+        public static LocalisableString Loading => ScosuCollectionsStrings.Loading;
+        public static LocalisableString LoadingDetail => ScosuCollectionsStrings.LoadingDetail;
+        public static LocalisableString EmptyBrowse => ScosuCollectionsStrings.EmptyBrowse;
+        public static LocalisableString EmptyBrowseSearch(string query) => ScosuCollectionsStrings.EmptyBrowseSearch(query);
+        public static LocalisableString EmptyBrowseFiltered => ScosuCollectionsStrings.EmptyBrowseFiltered;
+        public static LocalisableString EmptyMine => ScosuCollectionsStrings.EmptyMine;
+        public static LocalisableString EmptyFavourites => ScosuCollectionsStrings.EmptyFavourites;
+        public static LocalisableString EmptyFiltered => ScosuCollectionsStrings.EmptyFiltered;
+        public static LocalisableString EmptyDifficulty => ScosuCollectionsStrings.EmptyDifficulty;
+        public static LocalisableString EmptyCollectionBeatmaps => ScosuCollectionsStrings.EmptyCollectionBeatmaps;
+        public static LocalisableString LoggedOutBrowse => ScosuCollectionsStrings.LoggedOutBrowse;
+        public static LocalisableString LoggedOutMine => ScosuCollectionsStrings.LoggedOutMine;
+        public static LocalisableString LoggedOutFavourites => ScosuCollectionsStrings.LoggedOutFavourites;
+        public static LocalisableString LoggedOutDifficulty => ScosuCollectionsStrings.LoggedOutDifficulty;
+        public static LocalisableString NoDifficultySelected => ScosuCollectionsStrings.NoDifficultySelected;
+        public static LocalisableString LocalOnlyDifficulty => ScosuCollectionsStrings.LocalOnlyDifficulty;
+        public static LocalisableString LoadFailed => ScosuCollectionsStrings.LoadFailed;
+        public static LocalisableString DetailLoadFailed => ScosuCollectionsStrings.DetailLoadFailed;
+        public static LocalisableString ActionFailed => ScosuCollectionsStrings.ActionFailed;
+        public static LocalisableString ActionUpstreamUnavailable => ScosuCollectionsStrings.ActionUpstreamUnavailable;
+        public static LocalisableString ActionRateLimited => ScosuCollectionsStrings.ActionRateLimited;
+        public static LocalisableString ActionBeatmapNotFound => ScosuCollectionsStrings.ActionBeatmapNotFound;
+        public static LocalisableString ActionCollectionNotFound => ScosuCollectionsStrings.ActionCollectionNotFound;
+        public static LocalisableString ActionForbidden => ScosuCollectionsStrings.ActionForbidden;
+        public static LocalisableString ActionUnauthorized => ScosuCollectionsStrings.ActionUnauthorized;
+        public static LocalisableString ActionConflict => ScosuCollectionsStrings.ActionConflict;
+        public static LocalisableString ActionServerError => ScosuCollectionsStrings.ActionServerError;
+        public static LocalisableString ActionNetworkError => ScosuCollectionsStrings.ActionNetworkError;
+        public static LocalisableString CollectionFullHint => ScosuCollectionsStrings.CollectionFullHint(APIBeatmapCollection.MAX_BEATMAPS);
 
         /// <summary>
         /// <see cref="ActionRateLimited"/> when the server answered "asking too fast" (429), otherwise <paramref name="fallback"/>.
@@ -164,12 +165,6 @@ namespace osu.Game.Overlays.BeatmapCollections
             => APIRequestBackoff.ExtractStatusCode(request.ResponseStatusCode, error) == HttpStatusCode.TooManyRequests
                 ? ActionRateLimited
                 : fallback;
-
-        /// <summary>
-        /// "1 map", "2,000 maps".
-        /// </summary>
-        public static string Plural(int count, string one, string? many = null)
-            => $@"{count.ToString(@"N0", CultureInfo.InvariantCulture)} {(count == 1 ? one : many ?? one + @"s")}";
 
         /// <summary>
         /// Turns an API or network failure from a collection mutation into a concise, safe, actionable message.
@@ -256,36 +251,36 @@ namespace osu.Game.Overlays.BeatmapCollections
         }
 
         // Editor
-        public static LocalisableString CreateTitle => @"Create online collection";
-        public static LocalisableString TagsLabel => @"Tags";
-        public static LocalisableString TagsHint => @"Picked automatically from the maps (top 5).";
-        public static LocalisableString TagsPendingHint => @"Tags are picked automatically from the maps (top 5). They appear once maps are added.";
-        public static LocalisableString AppearanceLabel => @"Appearance";
-        public static LocalisableString AccentLabel => @"Accent colour";
+        public static LocalisableString CreateTitle => ScosuCollectionsStrings.CreateTitle;
+        public static LocalisableString TagsLabel => ScosuCollectionsStrings.TagsLabel;
+        public static LocalisableString TagsHint => ScosuCollectionsStrings.TagsHint;
+        public static LocalisableString TagsPendingHint => ScosuCollectionsStrings.TagsPendingHint;
+        public static LocalisableString AppearanceLabel => ScosuCollectionsStrings.AppearanceLabel;
+        public static LocalisableString AccentLabel => ScosuCollectionsStrings.AccentLabel;
 
-        public static LocalisableString EditTitle => @"Edit online collection";
-        public static LocalisableString NameLabel => @"Name";
-        public static LocalisableString NamePlaceholder => @"e.g. Tech maps, Stream practice...";
-        public static LocalisableString DescriptionLabel => @"Description (optional)";
-        public static LocalisableString DescriptionPlaceholder => @"What is this collection about?";
-        public static LocalisableString MakePublicLabel => @"Make collection public";
-        public static LocalisableString VisibilityHint => @"Private by default. Public collections can be searched by anyone and shared by link.";
-        public static LocalisableString IncludeCurrentDifficulty(string description) => LocalisableString.Interpolate($@"Include selected difficulty: {description}");
-        public static LocalisableString NameRequiredError => LocalisableString.Interpolate($@"Name must be 1–{APIBeatmapCollection.MAX_NAME_LENGTH} characters.");
-        public static LocalisableString DescriptionTooLongError => LocalisableString.Interpolate($@"Description must be at most {APIBeatmapCollection.MAX_DESCRIPTION_LENGTH} characters.");
+        public static LocalisableString EditTitle => ScosuCollectionsStrings.EditTitle;
+        public static LocalisableString NameLabel => ScosuCollectionsStrings.NameLabel;
+        public static LocalisableString NamePlaceholder => ScosuCollectionsStrings.NamePlaceholder;
+        public static LocalisableString DescriptionLabel => ScosuCollectionsStrings.DescriptionLabel;
+        public static LocalisableString DescriptionPlaceholder => ScosuCollectionsStrings.DescriptionPlaceholder;
+        public static LocalisableString MakePublicLabel => ScosuCollectionsStrings.MakePublicLabel;
+        public static LocalisableString VisibilityHint => ScosuCollectionsStrings.VisibilityHint;
+        public static LocalisableString IncludeCurrentDifficulty(string description) => ScosuCollectionsStrings.IncludeCurrentDifficulty(description);
+        public static LocalisableString NameRequiredError => ScosuCollectionsStrings.NameRequiredError(APIBeatmapCollection.MAX_NAME_LENGTH);
+        public static LocalisableString DescriptionTooLongError => ScosuCollectionsStrings.DescriptionTooLongError(APIBeatmapCollection.MAX_DESCRIPTION_LENGTH);
 
         // Quick add
-        public static LocalisableString QuickAddTitle => @"Add to online collection";
-        public static LocalisableString QuickAddCreateNew => @"Create new collection with this difficulty";
-        public static LocalisableString QuickAddEmpty => @"You don't have any online collections yet. Create one above to add this difficulty.";
+        public static LocalisableString QuickAddTitle => ScosuCollectionsStrings.QuickAddTitle;
+        public static LocalisableString QuickAddCreateNew => ScosuCollectionsStrings.QuickAddCreateNew;
+        public static LocalisableString QuickAddEmpty => ScosuCollectionsStrings.QuickAddEmpty;
 
         // Beatmap picker
-        public static LocalisableString PickerTitle(string collectionName) => LocalisableString.Interpolate($@"Add beatmaps to {collectionName}");
-        public static LocalisableString PickerEmpty => @"No installed online beatmaps match your search.";
+        public static LocalisableString PickerTitle(string collectionName) => ScosuCollectionsStrings.PickerTitle(collectionName);
+        public static LocalisableString PickerEmpty => ScosuCollectionsStrings.PickerEmpty;
 
         // Delete dialog
-        public static LocalisableString DeleteHeader(string name) => LocalisableString.Interpolate($@"Delete ""{name}""?");
-        public static LocalisableString DeleteBody => @"This permanently deletes the online collection for everyone. Your local beatmaps will not be affected.";
-        public static LocalisableString DeleteConfirm => @"Delete collection";
+        public static LocalisableString DeleteHeader(string name) => ScosuCollectionsStrings.DeleteHeader(name);
+        public static LocalisableString DeleteBody => ScosuCollectionsStrings.DeleteBody;
+        public static LocalisableString DeleteConfirm => ScosuCollectionsStrings.DeleteConfirm;
     }
 }

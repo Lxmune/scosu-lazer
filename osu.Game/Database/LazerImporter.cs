@@ -8,6 +8,7 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Collections;
+using osu.Game.Localisation;
 using osu.Game.Models;
 using osu.Game.Rulesets;
 using osu.Game.Scoring;
@@ -88,7 +89,7 @@ namespace osu.Game.Database
         private Realm open(LazerLibrary library)
         {
             if (library.IsSameAs(storage.GetFullPath(@".")))
-                throw new LazerImportException(@"scosu already uses osu!lazer's library, so there is nothing to import.");
+                throw new LazerImportException(ScosuImportStrings.LibraryAlreadyUsed);
 
             return library.Open();
         }

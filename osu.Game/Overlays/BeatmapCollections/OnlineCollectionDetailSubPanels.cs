@@ -19,6 +19,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -224,9 +225,9 @@ namespace osu.Game.Overlays.BeatmapCollections
             CornerRadius = 8;
 
             var rulesetFlow = makeRow();
-            foreach (var (val, lbl) in new (string?, string)[]
+            foreach (var (val, lbl) in new (string?, LocalisableString)[]
             {
-                (null, @"All"),
+                (null, ScosuCollectionDetailStrings.All),
                 (@"osu", @"osu!"),
                 (@"taiko", @"taiko"),
                 (@"fruits", @"catch"),
@@ -247,13 +248,13 @@ namespace osu.Game.Overlays.BeatmapCollections
             }
 
             var statusFlow = makeRow();
-            foreach (var (val, lbl) in new (string?, string)[]
+            foreach (var (val, lbl) in new (string?, LocalisableString)[]
             {
-                (null, @"Any status"),
-                (@"ranked", @"Ranked"),
-                (@"loved", @"Loved"),
-                (@"qualified", @"Qualified"),
-                (@"pending", @"Pending"),
+                (null, ScosuCollectionDetailStrings.AnyStatus),
+                (@"ranked", ScosuCollectionDetailStrings.Ranked),
+                (@"loved", ScosuCollectionDetailStrings.Loved),
+                (@"qualified", ScosuCollectionDetailStrings.Qualified),
+                (@"pending", ScosuCollectionDetailStrings.Pending),
             })
             {
                 var btn = new CollectionPillButton(lbl)
@@ -272,9 +273,9 @@ namespace osu.Game.Overlays.BeatmapCollections
             var installedFlow = makeRow();
             foreach (var (val, lbl) in new[]
             {
-                (CollectionInstalledFilter.All, @"All maps"),
-                (CollectionInstalledFilter.InstalledOnly, @"Installed"),
-                (CollectionInstalledFilter.MissingOnly, @"Missing"),
+                (CollectionInstalledFilter.All, ScosuCollectionDetailStrings.AllMaps),
+                (CollectionInstalledFilter.InstalledOnly, ScosuCollectionDetailStrings.InstalledFilter),
+                (CollectionInstalledFilter.MissingOnly, ScosuCollectionDetailStrings.Missing),
             })
             {
                 var btn = new CollectionPillButton(lbl)
@@ -291,15 +292,15 @@ namespace osu.Game.Overlays.BeatmapCollections
             }
 
             var stateFlow = makeRow();
-            foreach (var (val, lbl) in new (string?, string)[]
+            foreach (var (val, lbl) in new (string?, LocalisableString)[]
             {
-                (null, @"Any play"),
-                (@"unplayed", @"Unplayed"),
-                (@"played", @"Played"),
-                (@"passed", @"Passed"),
-                (@"not_passed", @"Unpassed"),
+                (null, ScosuCollectionDetailStrings.AnyPlay),
+                (@"unplayed", ScosuCollectionDetailStrings.Unplayed),
+                (@"played", ScosuCollectionDetailStrings.Played),
+                (@"passed", ScosuCollectionDetailStrings.Passed),
+                (@"not_passed", ScosuCollectionDetailStrings.Unpassed),
                 (@"fc", @"FC"),
-                (@"not_fc", @"Not FC"),
+                (@"not_fc", ScosuCollectionDetailStrings.NotFc),
             })
             {
                 var btn = new CollectionPillButton(lbl)
@@ -340,14 +341,14 @@ namespace osu.Game.Overlays.BeatmapCollections
                             {
                                 new Drawable[]
                                 {
-                                    queryBox = makeInput(@"Search title, artist, mapper, difficulty...", 0),
+                                    queryBox = makeInput(ScosuCollectionDetailStrings.SearchPlaceholder, 0),
                                     new RoundedButton
                                     {
                                         Width = 68,
                                         Height = 26,
                                         Margin = new MarginPadding { Left = 6 },
                                         BackgroundColour = colourProvider.Background3,
-                                        Text = @"Clear",
+                                        Text = ScosuCollectionDetailStrings.Clear,
                                         Action = ClearAll,
                                     },
                                 },
@@ -362,8 +363,8 @@ namespace osu.Game.Overlays.BeatmapCollections
                             Spacing = new Vector2(8, 4),
                             Children = new Drawable[]
                             {
-                                makeRangeGroup(@"BPM", out minBpmBox, out maxBpmBox, @"min", @"max"),
-                                makeRangeGroup(@"Sec", out minLenBox, out maxLenBox, @"min", @"max"),
+                                makeRangeGroup(@"BPM", out minBpmBox, out maxBpmBox, ScosuCollectionDetailStrings.Min, ScosuCollectionDetailStrings.Max),
+                                makeRangeGroup(ScosuCollectionDetailStrings.Seconds, out minLenBox, out maxLenBox, ScosuCollectionDetailStrings.Min, ScosuCollectionDetailStrings.Max),
                             },
                         },
                         new FillFlowContainer
@@ -401,17 +402,17 @@ namespace osu.Game.Overlays.BeatmapCollections
                             {
                                 flowCell(new OsuSpriteText
                                 {
-                                    Text = @"Presets:",
+                                    Text = ScosuCollectionDetailStrings.Presets,
                                     Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
                                     Colour = colourProvider.Content2,
                                 }),
-                                flowCell(presetNameBox = makeInput(@"New preset name", 120)),
+                                flowCell(presetNameBox = makeInput(ScosuCollectionDetailStrings.NewPresetName, 120)),
                                 flowCell(savePresetButton = new RoundedButton
                                 {
                                     Width = 54,
                                     Height = 24,
                                     BackgroundColour = colourProvider.Colour3,
-                                    Text = @"Save",
+                                    Text = ScosuCollectionDetailStrings.Save,
                                     Action = savePreset,
                                 }),
                                 flowCell(presetStatusText = new OsuSpriteText
@@ -476,7 +477,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 if (disposed) return;
                 presetsLoaded = false;
-                presetStatusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't load presets.");
+                presetStatusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuCollectionDetailStrings.LoadPresetsFailed);
             });
             api.Queue(req);
         }
@@ -513,20 +514,20 @@ namespace osu.Game.Overlays.BeatmapCollections
 
             if (!isLoggedIn())
             {
-                presetStatusText.Text = @"Sign in to save presets";
+                presetStatusText.Text = ScosuCollectionDetailStrings.SignInToSavePresets;
                 return;
             }
 
             string name = presetNameBox.Text.Trim();
             if (string.IsNullOrEmpty(name))
             {
-                presetStatusText.Text = @"Enter a preset name";
+                presetStatusText.Text = ScosuCollectionDetailStrings.EnterAPresetName;
                 return;
             }
 
             savingPreset = true;
             savePresetButton.Enabled.Value = false;
-            presetStatusText.Text = @"Saving...";
+            presetStatusText.Text = ScosuCollectionDetailStrings.Saving;
             var req = new CreateCollectionFilterPresetRequest(name, state.ToApiValues());
             req.Success += created => Schedule(() =>
             {
@@ -536,7 +537,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 presets.RemoveAll(p => p.Id == created.Id);
                 presets.Add(created);
                 presetNameBox.Text = string.Empty;
-                presetStatusText.Text = @"Saved";
+                presetStatusText.Text = ScosuCollectionDetailStrings.Saved;
                 rebuildPresetPills();
             });
             req.Failure += ex => Schedule(() =>
@@ -544,7 +545,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 if (disposed) return;
                 savingPreset = false;
                 savePresetButton.Enabled.Value = true;
-                presetStatusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't save the preset.");
+                presetStatusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuCollectionDetailStrings.SavePresetFailed);
             });
             api.Queue(req);
         }
@@ -567,7 +568,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             {
                 if (disposed) return;
                 deletingPresetIds.Remove(presetId);
-                presetStatusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't delete the preset.");
+                presetStatusText.Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuCollectionDetailStrings.DeletePresetFailed);
             });
             api.Queue(req);
         }
@@ -606,7 +607,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                             Size = new Vector2(18),
                             Icon = FontAwesome.Solid.Times,
                             IconScale = new Vector2(0.6f),
-                            TooltipText = @"Delete preset",
+                            TooltipText = ScosuCollectionDetailStrings.DeletePreset,
                             Action = () => deletePreset(captured.Id),
                         },
                     },
@@ -655,7 +656,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             Spacing = new Vector2(4, 4),
         };
 
-        private OsuTextBox makeInput(string placeholder, float width) => new OsuTextBox
+        private OsuTextBox makeInput(LocalisableString placeholder, float width) => new OsuTextBox
         {
             RelativeSizeAxes = width <= 0 ? Axes.X : Axes.None,
             Width = width <= 0 ? 1 : width,
@@ -664,7 +665,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             PlaceholderText = placeholder,
         };
 
-        private Drawable makeRangeGroup(string label, out OsuTextBox minBox, out OsuTextBox maxBox, string minPh, string maxPh)
+        private Drawable makeRangeGroup(LocalisableString label, out OsuTextBox minBox, out OsuTextBox maxBox, LocalisableString minPh, LocalisableString maxPh)
         {
             minBox = makeInput(minPh, 48);
             maxBox = makeInput(maxPh, 48);
@@ -796,7 +797,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                 render(LoadedStats!);
                 contentFlow.Add(new OsuSpriteText
                 {
-                    Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, @"Couldn't load server stats. These are estimated from this device."),
+                    Text = OnlineBeatmapCollectionStrings.DescribeFailure(req, ex, ScosuCollectionDetailStrings.ServerStatsFailed),
                     Font = OsuFont.GetFont(size: 12),
                     Colour = colourProvider.Content2,
                 });
@@ -815,7 +816,7 @@ namespace osu.Game.Overlays.BeatmapCollections
                     Anchor = Anchor.TopCentre,
                     Origin = Anchor.TopCentre,
                     Margin = new MarginPadding { Top = 36 },
-                    Text = @"No maps in this collection yet.",
+                    Text = ScosuCollectionDetailStrings.NoMapsInThisCollectionYet,
                     Font = OsuFont.GetFont(size: 14),
                     Colour = colourProvider.Content2,
                 });
@@ -831,10 +832,10 @@ namespace osu.Game.Overlays.BeatmapCollections
                 Spacing = new Vector2(8, 6),
                 Children = new Drawable[]
                 {
-                    makeStatCard(@"Maps", stats.BeatmapCount.ToString(@"N0", CultureInfo.InvariantCulture)),
-                    makeStatCard(@"Unique Sets", stats.BeatmapSetCount.ToString(@"N0", CultureInfo.InvariantCulture)),
-                    makeStatCard(@"Total Length", OnlineCollectionDetailStrings.FormatDuration(stats.TotalLengthSeconds)),
-                    makeStatCard(@"Download Size", OnlineCollectionFilterEngine.FormatDownloadEstimate(stats.Download)),
+                    makeStatCard(ScosuCollectionDetailStrings.Maps, stats.BeatmapCount.ToString(@"N0", CultureInfo.InvariantCulture)),
+                    makeStatCard(ScosuCollectionDetailStrings.UniqueSets, stats.BeatmapSetCount.ToString(@"N0", CultureInfo.InvariantCulture)),
+                    makeStatCard(ScosuCollectionDetailStrings.TotalLength, OnlineCollectionDetailStrings.FormatDuration(stats.TotalLengthSeconds)),
+                    makeStatCard(ScosuCollectionDetailStrings.DownloadSize, OnlineCollectionFilterEngine.FormatDownloadEstimateText(stats.Download)),
                 },
             };
             contentFlow.Add(summaryFlow);
@@ -842,7 +843,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             if (stats.Stars != null)
             {
                 contentFlow.Add(makeDistributionSection(
-                    $@"Difficulty Distribution (min {stats.Stars.Min:0.00}★ · med {stats.Stars.Median:0.00}★ · max {stats.Stars.Max:0.00}★)",
+                    ScosuCollectionDetailStrings.DifficultyDistribution(stats.Stars.Min, stats.Stars.Median, stats.Stars.Max),
                     stats.Stars.Buckets,
                     b => b.To.HasValue ? $@"{b.From:0}★" : $@"{b.From:0}+★",
                     OnlineCollectionFilterEngine.VIOLET_ACCENT_COLOUR));
@@ -851,7 +852,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             if (stats.Bpm != null)
             {
                 contentFlow.Add(makeDistributionSection(
-                    $@"BPM Distribution (min {stats.Bpm.Min:0} · med {stats.Bpm.Median:0} · max {stats.Bpm.Max:0})",
+                    ScosuCollectionDetailStrings.BpmDistribution(stats.Bpm.Min, stats.Bpm.Median, stats.Bpm.Max),
                     stats.Bpm.Buckets,
                     b => $@"{b.From:0}",
                     OnlineCollectionFilterEngine.MINT_GAIN_COLOUR));
@@ -876,7 +877,7 @@ namespace osu.Game.Overlays.BeatmapCollections
             }
         }
 
-        private Drawable makeStatCard(string title, string value) => new Container
+        private Drawable makeStatCard(LocalisableString title, LocalisableString value) => new Container
         {
             AutoSizeAxes = Axes.Both,
             Masking = true,
@@ -910,7 +911,7 @@ namespace osu.Game.Overlays.BeatmapCollections
         };
 
         private Drawable makeDistributionSection(
-            string title,
+            LocalisableString title,
             List<APIBeatmapCollectionStatBucket> buckets,
             Func<APIBeatmapCollectionStatBucket, string> labelFn,
             Color4 barColour)

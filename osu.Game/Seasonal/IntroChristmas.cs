@@ -15,6 +15,7 @@ using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Screens.Menu;
 using osuTK;
 using osuTK.Graphics;
@@ -159,25 +160,25 @@ namespace osu.Game.Seasonal
                 using (BeginAbsoluteSequence(0))
                 {
                     using (BeginDelayedSequence(getTimeForBeat(-16)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome to scosu");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = ScosuMenuStrings.WelcomeToScosu);
 
                     using (BeginDelayedSequence(getTimeForBeat(-15)))
                         welcomeText.FadeIn().OnComplete(t => t.Text = "");
 
                     using (BeginDelayedSequence(getTimeForBeat(-14)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome to scosu");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = ScosuMenuStrings.WelcomeToScosu);
 
                     using (BeginDelayedSequence(getTimeForBeat(-13)))
                         welcomeText.FadeIn().OnComplete(t => t.Text = "");
 
                     using (BeginDelayedSequence(getTimeForBeat(-12)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "merry christmas!");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = ScosuMenuStrings.MerryChristmas);
 
                     using (BeginDelayedSequence(getTimeForBeat(-11)))
                         welcomeText.FadeIn().OnComplete(t => t.Text = "");
 
                     using (BeginDelayedSequence(getTimeForBeat(-10)))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "merry christmas!");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = ScosuMenuStrings.MerryChristmas);
 
                     using (BeginDelayedSequence(getTimeForBeat(-9)))
                     {

@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Game.Audio;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Skinning;
 using osuTK;
@@ -146,7 +147,7 @@ namespace osu.Game.Screens.Menu
 
                 scaleContainer.Add(welcomeText = new OsuSpriteText
                 {
-                    Text = "welcome to scosu",
+                    Text = ScosuMenuStrings.WelcomeToScosu,
                     Font = OsuFont.GetFont(weight: FontWeight.Light, size: 64),
                     Spacing = new Vector2(4),
                 });

@@ -8,6 +8,7 @@ using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Localisation;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays.News;
@@ -105,7 +106,7 @@ namespace osu.Game.Screens.Menu.Hub
             Body.Add(new TruncatingSpriteText
             {
                 RelativeSizeAxes = Axes.X,
-                Text = post.PublishedAt.ToLocalTime().ToString(@"d MMM yyyy"),
+                Text = post.PublishedAt.ToLocalTime().ToLocalisableString(@"d MMM yyyy"),
                 Font = ScosuMenuStyle.Body(12),
                 Colour = ScosuMenuStyle.TEXT_DIM,
             });

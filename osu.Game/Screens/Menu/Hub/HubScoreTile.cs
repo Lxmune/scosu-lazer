@@ -247,7 +247,7 @@ namespace osu.Game.Screens.Menu.Hub
         {
             Anchor = anchor,
             Origin = anchor,
-            Text = date.ToString(@"MMM d"),
+            Text = date.ToLocalisableString(@"MMM d"),
             Font = ScosuMenuStyle.Body(10),
             Colour = ScosuMenuStyle.TEXT_DIM,
         };
@@ -258,7 +258,7 @@ namespace osu.Game.Screens.Menu.Hub
 
             public ScoreBar(APIScoreSummary.DailyTotal day, Color4 colour)
             {
-                TooltipText = MenuHubStrings.ScoreHistoryPoint(day.Day.ToString(@"MMM d"), day.Score.ToString(@"N0"));
+                TooltipText = MenuHubStrings.ScoreHistoryPoint(day.Day.ToLocalisableString(@"MMM d"), day.Score.ToLocalisableString(@"N0"));
                 InternalChild = new Box
                 {
                     RelativeSizeAxes = Axes.Both,

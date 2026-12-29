@@ -8,6 +8,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using osu.Game.Localisation;
 
 namespace osu.Game.Collections.Transfer
 {
@@ -67,7 +68,7 @@ namespace osu.Game.Collections.Transfer
             byte[] data = readBounded(stream, CollectionFileLimits.MAX_FILE_BYTES, cancellationToken);
 
             if (data.Length == 0)
-                throw new CollectionFileException("The file is empty.");
+                throw new CollectionFileException(ScosuCollectionErrorStrings.FileEmpty);
 
             // .osdb begins with a short length-prefixed "o!dm…" string.
             bool isOsdb = data.Length > 5 && data[0] >= 4 && data[0] <= 8 && data[1] == 'o' && data[2] == '!' && data[3] == 'd' && data[4] == 'm';
@@ -110,7 +111,7 @@ namespace osu.Game.Collections.Transfer
                 cancellationToken.ThrowIfCancellationRequested();
 
                 if (result.Length + read > maximum)
-                    throw new CollectionFileException($"The file is larger than the supported {maximum / (1024 * 1024)} MiB.");
+                    throw new CollectionFileException(ScosuCollectionErrorStrings.FileTooLarge(maximum / (1024 * 1024)));
 
                 result.Write(buffer, 0, read);
             }
@@ -124,7 +125,7 @@ namespace osu.Game.Collections.Transfer
         private static void addEntry(TransferCollection collection, TransferBeatmap beatmap, ref int total)
         {
             if (++total > CollectionFileLimits.MAX_TOTAL_BEATMAPS)
-                throw new CollectionFileException($"The file holds more than {CollectionFileLimits.MAX_TOTAL_BEATMAPS:N0} maps.");
+                throw new CollectionFileException(ScosuCollectionErrorStrings.FileTooManyMaps(CollectionFileLimits.MAX_TOTAL_BEATMAPS));
 
             beatmap.Md5 = NormaliseHash(beatmap.Md5);
 
@@ -180,9 +181,9 @@ namespace osu.Game.Collections.Transfer
             // Versions are dates (yyyymmdd), or 0 from Collection Manager for sets it didn't load from a file.
             // Anything else means this is some other file.
             if (version != 0 && (version < 20000000 || version > 30000000))
-                throw new CollectionFileException("This is not a collection.db or .osdb file.");
+                throw new CollectionFileException(ScosuCollectionErrorStrings.FileUnknownFormat);
 
-            int count = reader.ReadCount(CollectionFileLimits.MAX_COLLECTIONS, 5, "collections");
+            int count = reader.ReadCount(CollectionFileLimits.MAX_COLLECTIONS, 5, ScosuCollectionErrorStrings.CollectionsOutOfRange, ScosuCollectionErrorStrings.CollectionsTruncated);
             var result = new List<TransferCollection>(count);
             int total = 0;
 
@@ -191,7 +192,7 @@ namespace osu.Game.Collections.Transfer
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var collection = new TransferCollection { Name = reader.ReadStableString(CollectionFileLimits.MAX_NAME_BYTES) };
-                int maps = reader.ReadCount(CollectionFileLimits.MAX_TOTAL_BEATMAPS, 1, "maps");
+                int maps = reader.ReadCount(CollectionFileLimits.MAX_TOTAL_BEATMAPS, 1, ScosuCollectionErrorStrings.MapsOutOfRange, ScosuCollectionErrorStrings.MapsTruncated);
 
                 for (int j = 0; j < maps; j++)
                     addEntry(collection, new TransferBeatmap { Md5 = reader.ReadStableString(CollectionFileLimits.MAX_STRING_BYTES) }, ref total);
@@ -200,7 +201,7 @@ namespace osu.Game.Collections.Transfer
             }
 
             if (reader.Remaining != 0)
-                throw new CollectionFileException("The file has unexpected data after its last collection.");
+                throw new CollectionFileException(ScosuCollectionErrorStrings.FileTrailingData);
 
             return result;
         }
@@ -234,7 +235,7 @@ namespace osu.Game.Collections.Transfer
             string versionString = reader.ReadString(16);
 
             if (!osdb_versions.TryGetValue(versionString, out int version))
-                throw new CollectionFileException($"Unsupported .osdb version \"{versionString}\".");
+                throw new CollectionFileException(ScosuCollectionErrorStrings.OsdbUnsupportedVersion(versionString));
 
             bool minimal = versionString.EndsWith(@"min", StringComparison.Ordinal);
 
@@ -248,17 +249,17 @@ namespace osu.Game.Collections.Transfer
                 }
                 catch (InvalidDataException e)
                 {
-                    throw new CollectionFileException("The .osdb file's compressed data is damaged.", e);
+                    throw new CollectionFileException(ScosuCollectionErrorStrings.OsdbDamagedData, e);
                 }
 
                 if (reader.ReadString(16) != versionString)
-                    throw new CollectionFileException("The .osdb file's header is inconsistent.");
+                    throw new CollectionFileException(ScosuCollectionErrorStrings.OsdbInconsistentHeader);
             }
 
             reader.ReadDouble(); // save date
             reader.ReadString(); // last editor
 
-            int count = reader.ReadCount(CollectionFileLimits.MAX_COLLECTIONS, 5, "collections");
+            int count = reader.ReadCount(CollectionFileLimits.MAX_COLLECTIONS, 5, ScosuCollectionErrorStrings.CollectionsOutOfRange, ScosuCollectionErrorStrings.CollectionsTruncated);
             var result = new List<TransferCollection>(count);
             int total = 0;
 
@@ -271,7 +272,7 @@ namespace osu.Game.Collections.Transfer
                 if (version >= 7)
                     collection.FileOnlineId = reader.ReadInt32();
 
-                int maps = reader.ReadCount(CollectionFileLimits.MAX_TOTAL_BEATMAPS, 5, "maps");
+                int maps = reader.ReadCount(CollectionFileLimits.MAX_TOTAL_BEATMAPS, 5, ScosuCollectionErrorStrings.MapsOutOfRange, ScosuCollectionErrorStrings.MapsTruncated);
 
                 for (int j = 0; j < maps; j++)
                 {
@@ -307,7 +308,7 @@ namespace osu.Game.Collections.Transfer
 
                 if (version >= 3)
                 {
-                    int hashes = reader.ReadCount(CollectionFileLimits.MAX_TOTAL_BEATMAPS, 1, "hashes");
+                    int hashes = reader.ReadCount(CollectionFileLimits.MAX_TOTAL_BEATMAPS, 1, ScosuCollectionErrorStrings.HashesOutOfRange, ScosuCollectionErrorStrings.HashesTruncated);
 
                     for (int j = 0; j < hashes; j++)
                         addEntry(collection, new TransferBeatmap { Md5 = reader.ReadString() }, ref total);
@@ -317,7 +318,7 @@ namespace osu.Game.Collections.Transfer
             }
 
             if (reader.ReadString(64) != osdb_footer)
-                throw new CollectionFileException("The .osdb file's footer is invalid; it may be damaged.");
+                throw new CollectionFileException(ScosuCollectionErrorStrings.OsdbInvalidFooter);
 
             return result;
         }

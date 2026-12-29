@@ -110,19 +110,64 @@ namespace osu.Game.Localisation
         public static LocalisableString ServerStatusUnreachable => new TranslatableString(getKey(@"server_status_unreachable"), @"Unreachable");
 
         /// <summary>
+        /// "Ranked score"
+        /// </summary>
+        public static LocalisableString MeasureRankedScore => new TranslatableString(getKey(@"measure_ranked_score"), @"Ranked score");
+
+        /// <summary>
+        /// "Accuracy"
+        /// </summary>
+        public static LocalisableString MeasureAccuracy => new TranslatableString(getKey(@"measure_accuracy"), @"Accuracy");
+
+        /// <summary>
+        /// "Pass rate"
+        /// </summary>
+        public static LocalisableString MeasurePassRate => new TranslatableString(getKey(@"measure_pass_rate"), @"Pass rate");
+
+        /// <summary>
+        /// "Stars"
+        /// </summary>
+        public static LocalisableString MeasureStars => new TranslatableString(getKey(@"measure_stars"), @"Stars");
+
+        /// <summary>
+        /// "UR"
+        /// </summary>
+        public static LocalisableString MeasureUr => new TranslatableString(getKey(@"measure_ur"), @"UR");
+
+        /// <summary>
+        /// "UR spread"
+        /// </summary>
+        public static LocalisableString MeasureUrSpread => new TranslatableString(getKey(@"measure_ur_spread"), @"UR spread");
+
+        /// <summary>
+        /// "Offset"
+        /// </summary>
+        public static LocalisableString MeasureOffset => new TranslatableString(getKey(@"measure_offset"), @"Offset");
+
+        /// <summary>
+        /// "Stream rush"
+        /// </summary>
+        public static LocalisableString MeasureStreamRush => new TranslatableString(getKey(@"measure_stream_rush"), @"Stream rush");
+
+        /// <summary>
+        /// "Spinner RPM"
+        /// </summary>
+        public static LocalisableString MeasureSpinnerRpm => new TranslatableString(getKey(@"measure_spinner_rpm"), @"Spinner RPM");
+
+        /// <summary>
         /// The name of a weekly report highlight's measure (<c>ur</c>, <c>accuracy</c>, ...), or the measure itself if it isn't known.
         /// </summary>
         public static LocalisableString MeasureName(string measure) => measure switch
         {
-            @"ranked_score" => new TranslatableString(getKey(@"measure_ranked_score"), @"Ranked score"),
-            @"accuracy" => new TranslatableString(getKey(@"measure_accuracy"), @"Accuracy"),
-            @"pass_rate" => new TranslatableString(getKey(@"measure_pass_rate"), @"Pass rate"),
-            @"stars" => new TranslatableString(getKey(@"measure_stars"), @"Stars"),
-            @"ur" => new TranslatableString(getKey(@"measure_ur"), @"UR"),
-            @"ur_spread" => new TranslatableString(getKey(@"measure_ur_spread"), @"UR spread"),
-            @"offset" => new TranslatableString(getKey(@"measure_offset"), @"Offset"),
-            @"stream_rush" => new TranslatableString(getKey(@"measure_stream_rush"), @"Stream rush"),
-            @"spinner_rpm" => new TranslatableString(getKey(@"measure_spinner_rpm"), @"Spinner RPM"),
+            @"ranked_score" => MeasureRankedScore,
+            @"accuracy" => MeasureAccuracy,
+            @"pass_rate" => MeasurePassRate,
+            @"stars" => MeasureStars,
+            @"ur" => MeasureUr,
+            @"ur_spread" => MeasureUrSpread,
+            @"offset" => MeasureOffset,
+            @"stream_rush" => MeasureStreamRush,
+            @"spinner_rpm" => MeasureSpinnerRpm,
             _ => measure,
         };
 
@@ -370,6 +415,181 @@ namespace osu.Game.Localisation
         /// "Nothing to show here. Choose what the hub shows in the settings, under User interface."
         /// </summary>
         public static LocalisableString HubNothingShown => new TranslatableString(getKey(@"hub_nothing_shown"), @"Nothing to show here. Choose what the hub shows in the settings, under User interface.");
+
+        /// <summary>
+        /// "hub"
+        /// </summary>
+        public static LocalisableString Hub => new TranslatableString(getKey(@"hub"), @"hub");
+
+        /// <summary>
+        /// "NEW"
+        /// </summary>
+        public static LocalisableString NewBadge => new TranslatableString(getKey(@"new_badge"), @"NEW");
+
+        /// <summary>
+        /// "Status &amp; help: "
+        /// </summary>
+        public static LocalisableString StatusAndHelp => new TranslatableString(getKey(@"status_and_help"), @"Status & help: ");
+
+        /// <summary>
+        /// "{0} · {1} online"
+        /// </summary>
+        public static LocalisableString ServerStatusOnline(string host, LocalisableString count) => new TranslatableString(getKey(@"server_status_online"), @"{0} · {1} online", host, count);
+
+        /// <summary>
+        /// "Default ({0}°)"
+        /// </summary>
+        public static LocalisableString AccentHueDefault(int degrees) => new TranslatableString(getKey(@"accent_hue_default"), @"Default ({0}°)", degrees);
+
+        /// <summary>
+        /// "rankings and leaderboards go by score, not pp."
+        /// </summary>
+        public static LocalisableString DisclaimerScoreOnly => new TranslatableString(getKey(@"disclaimer_score_only"), @"rankings and leaderboards go by score, not pp.");
+
+        /// <summary>
+        /// "relax and autopilot have leaderboards of their own."
+        /// </summary>
+        public static LocalisableString DisclaimerRelaxLeaderboards => new TranslatableString(getKey(@"disclaimer_relax_leaderboards"), @"relax and autopilot have leaderboards of their own.");
+
+        /// <summary>
+        /// "heads up: "
+        /// </summary>
+        public static LocalisableString DisclaimerHeadsUp => new TranslatableString(getKey(@"disclaimer_heads_up"), @"heads up: ");
+
+        /// <summary>
+        /// "scosu is unofficial and not affiliated with ppy. sign in with a scosu account, not your osu! one."
+        /// </summary>
+        public static LocalisableString DisclaimerUnofficial => new TranslatableString(getKey(@"disclaimer_unofficial"), @"scosu is unofficial and not affiliated with ppy. sign in with a scosu account, not your osu! one.");
+
+        /// <summary>
+        /// "Add or switch chats • Right-click a tab for options"
+        /// </summary>
+        public static LocalisableString MenuChatPickerTooltip => new TranslatableString(getKey(@"menu_chat_picker_tooltip"), @"Add or switch chats • Right-click a tab for options");
+
+        /// <summary>
+        /// "Add or switch chats"
+        /// </summary>
+        public static LocalisableString MenuChatPickerTitle => new TranslatableString(getKey(@"menu_chat_picker_title"), @"Add or switch chats");
+
+        /// <summary>
+        /// "Find a channel or enter a username"
+        /// </summary>
+        public static LocalisableString MenuChatPickerPlaceholder => new TranslatableString(getKey(@"menu_chat_picker_placeholder"), @"Find a channel or enter a username");
+
+        /// <summary>
+        /// "Start a direct message"
+        /// </summary>
+        public static LocalisableString MenuChatStartDirectMessage => new TranslatableString(getKey(@"menu_chat_start_direct_message"), @"Start a direct message");
+
+        /// <summary>
+        /// "Switch"
+        /// </summary>
+        public static LocalisableString MenuChatSwitch => new TranslatableString(getKey(@"menu_chat_switch"), @"Switch");
+
+        /// <summary>
+        /// "Restore"
+        /// </summary>
+        public static LocalisableString MenuChatRestore => new TranslatableString(getKey(@"menu_chat_restore"), @"Restore");
+
+        /// <summary>
+        /// "Join"
+        /// </summary>
+        public static LocalisableString MenuChatJoin => new TranslatableString(getKey(@"menu_chat_join"), @"Join");
+
+        /// <summary>
+        /// "No matching chats"
+        /// </summary>
+        public static LocalisableString MenuChatNoMatches => new TranslatableString(getKey(@"menu_chat_no_matches"), @"No matching chats");
+
+        /// <summary>
+        /// "Looking up player…"
+        /// </summary>
+        public static LocalisableString MenuChatLookingUpPlayer => new TranslatableString(getKey(@"menu_chat_looking_up_player"), @"Looking up player…");
+
+        /// <summary>
+        /// "Choose another player"
+        /// </summary>
+        public static LocalisableString MenuChatChooseAnotherPlayer => new TranslatableString(getKey(@"menu_chat_choose_another_player"), @"Choose another player");
+
+        /// <summary>
+        /// "Lookup failed • Retry"
+        /// </summary>
+        public static LocalisableString MenuChatLookupFailed => new TranslatableString(getKey(@"menu_chat_lookup_failed"), @"Lookup failed • Retry");
+
+        /// <summary>
+        /// "Choose a chat with +"
+        /// </summary>
+        public static LocalisableString MenuChatChooseWithPlus => new TranslatableString(getKey(@"menu_chat_choose_with_plus"), @"Choose a chat with +");
+
+        /// <summary>
+        /// "↓ Latest"
+        /// </summary>
+        public static LocalisableString MenuChatJumpToLatest => new TranslatableString(getKey(@"menu_chat_jump_to_latest"), @"↓ Latest");
+
+        /// <summary>
+        /// "Open in full chat"
+        /// </summary>
+        public static LocalisableString MenuChatOpenInFullChat => new TranslatableString(getKey(@"menu_chat_open_in_full_chat"), @"Open in full chat");
+
+        /// <summary>
+        /// "Hide tab"
+        /// </summary>
+        public static LocalisableString MenuChatHideTab => new TranslatableString(getKey(@"menu_chat_hide_tab"), @"Hide tab");
+
+        /// <summary>
+        /// "Hide other tabs"
+        /// </summary>
+        public static LocalisableString MenuChatHideOtherTabs => new TranslatableString(getKey(@"menu_chat_hide_other_tabs"), @"Hide other tabs");
+
+        /// <summary>
+        /// "Close conversation"
+        /// </summary>
+        public static LocalisableString MenuChatCloseConversation => new TranslatableString(getKey(@"menu_chat_close_conversation"), @"Close conversation");
+
+        /// <summary>
+        /// "Leave channel"
+        /// </summary>
+        public static LocalisableString MenuChatLeaveChannel => new TranslatableString(getKey(@"menu_chat_leave_channel"), @"Leave channel");
+
+        /// <summary>
+        /// "Hide tab • Restore with +"
+        /// </summary>
+        public static LocalisableString MenuChatHideTabTooltip => new TranslatableString(getKey(@"menu_chat_hide_tab_tooltip"), @"Hide tab • Restore with +");
+
+        /// <summary>
+        /// "Compact"
+        /// </summary>
+        public static LocalisableString MenuChatPresetCompact => new TranslatableString(getKey(@"menu_chat_preset_compact"), @"Compact");
+
+        /// <summary>
+        /// "Default"
+        /// </summary>
+        public static LocalisableString MenuChatPresetDefault => new TranslatableString(getKey(@"menu_chat_preset_default"), @"Default");
+
+        /// <summary>
+        /// "Tall"
+        /// </summary>
+        public static LocalisableString MenuChatPresetTall => new TranslatableString(getKey(@"menu_chat_preset_tall"), @"Tall");
+
+        /// <summary>
+        /// "Wide"
+        /// </summary>
+        public static LocalisableString MenuChatPresetWide => new TranslatableString(getKey(@"menu_chat_preset_wide"), @"Wide");
+
+        /// <summary>
+        /// "Large"
+        /// </summary>
+        public static LocalisableString MenuChatPresetLarge => new TranslatableString(getKey(@"menu_chat_preset_large"), @"Large");
+
+        /// <summary>
+        /// "welcome to scosu"
+        /// </summary>
+        public static LocalisableString WelcomeToScosu => new TranslatableString(getKey(@"welcome_to_scosu"), @"welcome to scosu");
+
+        /// <summary>
+        /// "merry christmas!"
+        /// </summary>
+        public static LocalisableString MerryChristmas => new TranslatableString(getKey(@"merry_christmas"), @"merry christmas!");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

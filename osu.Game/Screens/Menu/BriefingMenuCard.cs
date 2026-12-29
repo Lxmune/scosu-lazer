@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -330,7 +329,7 @@ namespace osu.Game.Screens.Menu
 
             if (standing.SilencedUntil is DateTimeOffset until)
             {
-                string when = until.ToLocalTime().ToString(@"g", CultureInfo.CurrentCulture);
+                LocalisableString when = ScosuTextFormatting.ShortDateTime(until.LocalDateTime);
 
                 return string.IsNullOrWhiteSpace(standing.SilenceReason)
                     ? ScosuDailyStrings.SilencedNoReason(when)

@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
@@ -199,7 +200,7 @@ namespace osu.Game.Overlays.Dashboard.Now
                 new OsuSpriteText
                 {
                     Margin = new MarginPadding { Horizontal = 8, Vertical = 3 },
-                    Text = text.ToString().ToUpperInvariant(),
+                    Text = text.ToUpper(),
                     Font = OsuFont.GetFont(size: 10, weight: FontWeight.Bold),
                     Spacing = new Vector2(0.8f, 0),
                     Colour = foreground,

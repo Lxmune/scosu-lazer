@@ -325,7 +325,7 @@ namespace osu.Game.Screens.Menu.Hub
         /// <summary>
         /// "Latest: {0}"
         /// </summary>
-        public static LocalisableString LatestMedal(string date) => new TranslatableString(getKey(@"latest_medal"), @"Latest: {0}", date);
+        public static LocalisableString LatestMedal(LocalisableString date) => new TranslatableString(getKey(@"latest_medal"), @"Latest: {0}", date);
 
         /// <summary>
         /// "Average {0} over your last {1} plays"
@@ -350,7 +350,7 @@ namespace osu.Game.Screens.Menu.Hub
         /// <summary>
         /// "{0} UTC · +{1}"
         /// </summary>
-        public static LocalisableString ScoreHistoryPoint(string date, string score) => new TranslatableString(getKey(@"score_history_point"), @"{0} UTC · +{1}", date, score);
+        public static LocalisableString ScoreHistoryPoint(LocalisableString date, LocalisableString score) => new TranslatableString(getKey(@"score_history_point"), @"{0} UTC · +{1}", date, score);
 
         /// <summary>
         /// "Browse online players"

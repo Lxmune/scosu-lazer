@@ -940,7 +940,7 @@ namespace osu.Game.Screens.Play
                         {
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
-                            Text = "Preparing results…",
+                            Text = Localisation.ScosuResultsStrings.PreparingResults,
                             Depth = -100,
                         });
                         preparingResults.FadeInFromZero(250);

@@ -168,6 +168,21 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString ShareScoreNotSubmitted => new TranslatableString(getKey(@"share_score_not_submitted"), @"This score isn't on the server yet, so it has no link. Try again in a moment.");
 
+        /// <summary>
+        /// "Accuracy Heatmap"
+        /// </summary>
+        public static LocalisableString AccuracyHeatmapHeader => new TranslatableString(getKey(@"accuracy_heatmap_header"), @"Accuracy Heatmap");
+
+        /// <summary>
+        /// "Preparing results…"
+        /// </summary>
+        public static LocalisableString PreparingResults => new TranslatableString(getKey(@"preparing_results"), @"Preparing results…");
+
+        /// <summary>
+        /// "Submitting score…"
+        /// </summary>
+        public static LocalisableString SubmittingScore => new TranslatableString(getKey(@"submitting_score"), @"Submitting score…");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

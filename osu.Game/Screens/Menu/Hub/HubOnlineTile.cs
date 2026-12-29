@@ -404,7 +404,7 @@ namespace osu.Game.Screens.Menu.Hub
                 string? details = current?.GetDetails();
                 LocalisableString activityText = current == null
                     ? MenuHubStrings.OnlineIdle
-                    : string.IsNullOrEmpty(details) ? current.GetStatus() : $@"{current.GetStatus()} · {details}";
+                    : string.IsNullOrEmpty(details) ? current.GetStatus() : LocalisableString.Interpolate($@"{current.GetStatus()} · {details}");
                 activity.Text = self ? LocalisableString.Interpolate($@"{activityText} · {MenuHubStrings.OnlineYou.ToUpper()}") : activityText;
 
                 name.Colour = friend ? ScosuMenuStyle.VIOLET_INK : Color4.White;

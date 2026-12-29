@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Humanizer;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
@@ -270,7 +269,7 @@ namespace osu.Game.Database
 
             notifications?.Post(new SimpleNotification
             {
-                Text = firstImport ? ScosuImportStrings.FirstImport(@"map".ToQuantity(maps, @"N0")) : ScosuImportStrings.NewMaps(@"new map".ToQuantity(maps, @"N0")),
+                Text = firstImport ? ScosuImportStrings.FirstImport(ScosuImportStrings.MapsCount(maps)) : ScosuImportStrings.NewMaps(ScosuImportStrings.NewMapsCount(maps)),
                 Icon = FontAwesome.Solid.FileImport,
                 Activated = () =>
                 {
@@ -323,7 +322,7 @@ namespace osu.Game.Database
         private void showError(LocalisableString text, Exception error)
         {
             Logger.Log($@"{text} {error}", LoggingTarget.Database);
-            notifications?.Post(new SimpleErrorNotification { Text = error is LazerImportException ? error.Message : text });
+            notifications?.Post(new SimpleErrorNotification { Text = error is LazerImportException importError ? importError.LocalisableMessage : text });
         }
 
         private static int countNewMaps(LazerImportCounts changes) => changes.Beatmaps + changes.UpdatedBeatmaps;
@@ -345,22 +344,34 @@ namespace osu.Game.Database
 
         private static LocalisableString describe(LazerImportCounts counts)
         {
-            var items = new List<string>();
+            var items = new List<LocalisableString>();
 
-            add(@"map", counts.Beatmaps + counts.DeletedBeatmaps);
-            add(@"updated map", counts.UpdatedBeatmaps);
-            add(@"score", counts.Scores);
-            add(@"skin", counts.Skins);
-            add(@"collection", counts.Collections);
+            if (counts.Beatmaps + counts.DeletedBeatmaps > 0)
+                items.Add(ScosuImportStrings.MapsCount(counts.Beatmaps + counts.DeletedBeatmaps));
+            if (counts.UpdatedBeatmaps > 0)
+                items.Add(ScosuImportStrings.UpdatedMapsCount(counts.UpdatedBeatmaps));
+            if (counts.Scores > 0)
+                items.Add(ScosuImportStrings.ScoresCount(counts.Scores));
+            if (counts.Skins > 0)
+                items.Add(ScosuImportStrings.SkinsCount(counts.Skins));
+            if (counts.Collections > 0)
+                items.Add(ScosuImportStrings.CollectionsCount(counts.Collections));
 
-            var text = items.Count > 0 ? ScosuImportStrings.Imported(items.Humanize()) : ScosuImportStrings.NothingImported;
-            return counts.Skipped > 0 ? LocalisableString.Interpolate($@"{text} {ScosuImportStrings.Skipped(counts.Skipped)}") : text;
+            LocalisableString text = items.Count > 0 ? ScosuImportStrings.Imported(joinList(items)) : ScosuImportStrings.NothingImported;
+            return counts.Skipped > 0 ? LocalisableString.Interpolate($@"{text} {ScosuImportStrings.SkippedItems(counts.Skipped)}") : text;
+        }
 
-            void add(string name, int count)
-            {
-                if (count > 0)
-                    items.Add(name.ToQuantity(count, @"N0"));
-            }
+        private static LocalisableString joinList(IReadOnlyList<LocalisableString> items)
+        {
+            if (items.Count == 1)
+                return items[0];
+
+            LocalisableString head = items[0];
+
+            for (int i = 1; i < items.Count - 1; i++)
+                head = ScosuImportStrings.ListJoin(head, items[i]);
+
+            return ScosuImportStrings.ListJoinLast(head, items[^1]);
         }
 
         protected override void Dispose(bool isDisposing)

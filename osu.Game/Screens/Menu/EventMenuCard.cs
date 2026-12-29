@@ -540,7 +540,7 @@ namespace osu.Game.Screens.Menu
                                 heading(ScosuEventStrings.Earned.ToUpper()),
                                 new OsuSpriteText
                                 {
-                                    Text = title ?? ScosuEventStrings.EventBadge.ToString(),
+                                    Text = title ?? ScosuEventStrings.EventBadge,
                                     Font = ScosuMenuStyle.Body(14, FontWeight.SemiBold),
                                     Colour = reward != null ? EventDisplay.Lifted(EventDisplay.RewardColour(ev, reward), 0.3f) : Color4.White,
                                 },

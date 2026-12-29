@@ -4,8 +4,10 @@
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osuTK;
 using osuTK.Graphics;
 
@@ -40,12 +42,12 @@ namespace osu.Game.Screens.Select.SmartPicks
                 {
                     cells = new Drawable[]
                     {
-                        createLabel(@"BEATMAP", Anchor.CentreLeft),
-                        createLabel(@"STARS", Anchor.CentreRight),
-                        createLabel(@"LENGTH", Anchor.CentreRight),
-                        createLabel(@"BEST", Anchor.CentreRight),
-                        createLabel(@"EST. GAIN", Anchor.CentreRight),
-                        createLabel(@"PER MIN", Anchor.CentreRight),
+                        createLabel(ScosuSmartPicksStrings.HeaderBeatmap, Anchor.CentreLeft),
+                        createLabel(ScosuSmartPicksStrings.HeaderStars, Anchor.CentreRight),
+                        createLabel(ScosuSmartPicksStrings.HeaderLength, Anchor.CentreRight),
+                        createLabel(ScosuSmartPicksStrings.HeaderBest, Anchor.CentreRight),
+                        createLabel(ScosuSmartPicksStrings.HeaderEstGain, Anchor.CentreRight),
+                        createLabel(ScosuSmartPicksStrings.HeaderPerMinute, Anchor.CentreRight),
                     }
                 }
             };
@@ -65,7 +67,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             ApplyColumnVisibility(cells, tier);
         }
 
-        private static OsuSpriteText createLabel(string text, Anchor anchor) => new OsuSpriteText
+        private static OsuSpriteText createLabel(LocalisableString text, Anchor anchor) => new OsuSpriteText
         {
             Anchor = anchor,
             Origin = anchor,
