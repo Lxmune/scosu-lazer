@@ -395,7 +395,7 @@ namespace osu.Game.Rulesets.Osu
                         })
                     }
                 }, requiresHitEvents: true, fullWidth: false),
-                new StatisticItem("Accuracy Heatmap", () => createAccuracyHeatmap(score, playableBeatmap), requiresHitEvents: true, fullWidth: false),
+                new StatisticItem(ScosuResultsStrings.AccuracyHeatmapHeader, () => createAccuracyHeatmap(score, playableBeatmap), requiresHitEvents: true, fullWidth: false),
             };
         }
 
