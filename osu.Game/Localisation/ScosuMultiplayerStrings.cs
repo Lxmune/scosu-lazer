@@ -6,7 +6,7 @@ using osu.Framework.Localisation;
 namespace osu.Game.Localisation
 {
     /// <summary>
-    /// Strings of scosu's multiplayer additions: the win condition of a playlist item.
+    /// Strings of scosu's multiplayer additions: the win condition of a playlist item, and the chat while playing.
     /// </summary>
     public static class ScosuMultiplayerStrings
     {
@@ -46,6 +46,16 @@ namespace osu.Game.Localisation
         /// "Combo wins"
         /// </summary>
         public static LocalisableString ComboWins => new TranslatableString(getKey(@"combo_wins"), @"Combo wins");
+
+        /// <summary>
+        /// "Open chat with its key while playing"
+        /// </summary>
+        public static LocalisableString OpenChatWhilePlaying => new TranslatableString(getKey(@"open_chat_while_playing"), @"Open chat with its key while playing");
+
+        /// <summary>
+        /// "In multiplayer. When off, the chat key still works in breaks and after the play. A key you play with never opens the chat while playing."
+        /// </summary>
+        public static LocalisableString OpenChatWhilePlayingHint => new TranslatableString(getKey(@"open_chat_while_playing_hint"), @"In multiplayer. When off, the chat key still works in breaks and after the play. A key you play with never opens the chat while playing.");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

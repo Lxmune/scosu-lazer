@@ -5,20 +5,30 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Configuration;
+using osu.Framework.Extensions.PolygonExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
+using osu.Framework.Localisation;
 using osu.Framework.Testing;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Overlays;
 using osu.Game.Overlays.Profile.Header.Components;
 using osu.Game.Overlays.ScosuEvent;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Screens.Menu;
 using osu.Game.Users;
+using osu.Game.Users.Drawables;
+using osuTK;
 
 namespace osu.Game.Tests.Visual.Online
 {
@@ -30,6 +40,152 @@ namespace osu.Game.Tests.Visual.Online
         private DummyAPIAccess dummyAPI => (DummyAPIAccess)API;
 
         private ScosuEventOverlay overlay = null!;
+
+        [Resolved]
+        private FrameworkConfigManager config { get; set; } = null!;
+
+        [Resolved]
+        private LocalisationManager localisation { get; set; } = null!;
+
+        [TestCase(1366, 1f, "en", 98_508_777, 15_958_565)]
+        [TestCase(1366, 1f, "de", 998_508_777, 915_958_565)]
+        [TestCase(1366, 1.3f, "ru", 998_508_777, 915_958_565)]
+        [TestCase(1500, 1f, "de", 998_508_777, 915_958_565)]
+        [TestCase(1792, 1f, "ru", 998_508_777, 915_958_565)]
+        [TestCase(1024, 1f, "de", 998_508_777, 915_958_565)]
+        [TestCase(1024, 1.6f, "de", 998_508_777, 915_958_565)]
+        [TestCase(1024, 1.6f, "ru", 998_508_777, 915_958_565)]
+        public void TestStandingFits(int width, float scale, string locale, int score, int needed)
+        {
+            const string username = "WWWWWWWWWWWWWWWW";
+            AddStep("set language", () => config.SetValue(FrameworkSetting.Locale, locale));
+            AddStep("serve long standing", () =>
+            {
+                dummyAPI.Endpoints.RanksByStableScore = true;
+                var ev = createEvent();
+                foreach (var ranking in ev.Rankings)
+                {
+                    ranking.PlayerCount = 1234;
+                    ranking.Ranking = Enumerable.Range(1, 12).Select(i => new APIScosuEvent.Rank
+                    {
+                        Position = i == 12 ? 1234 : i,
+                        User = new APIUser { Id = i == 12 ? dummyAPI.LocalUser.Value.Id : 5000 + i, Username = "MMMMMMMMMMMMMMMM" },
+                        RankedScore = score,
+                        PlayCount = 12_345,
+                    }).ToList();
+                }
+
+                ev.Appearance.BannerUrl = null;
+                ev.Tagline = "A long line about the event which has to wrap on a narrow page, whatever the language is";
+                ev.Rules = new List<string> { "Ranked beatmaps", "Every mode", "No Relax" };
+                ev.Description = "What the event is about.";
+                ev.Objectives = Enumerable.Range(0, 4).Select(i => new APIScosuEvent.Objective
+                {
+                    Kind = "ranked_score_gained",
+                    Label = "Gain 1,000,000,000 ranked score during the event",
+                    Target = 1_000_000_000,
+                    TargetText = "1,000,000,000",
+                }).ToList();
+                ev.Rewards = new List<APIScosuEvent.Reward>
+                {
+                    new APIScosuEvent.Reward { Title = "scosu!advent Grand Champion", Condition = "Finish first in the ranking of your mode" },
+                    new APIScosuEvent.Reward { Title = "scosu!advent Finisher", Condition = "Complete every objective" },
+                };
+
+                ev.Me = new APIScosuEvent.Standing
+                {
+                    Rank = 8,
+                    RankedScore = score,
+                    Next = new APIScoreSummary.NextRank { Rank = 7, Username = username, RankedScoreNeeded = needed },
+                    Objectives = Enumerable.Range(0, 4).Select(i => new APIScosuEvent.Progress { Value = 998_508_777, Text = "998,508,777", Done = i == 0 }).ToList(),
+                    Rewards = new List<APIScosuEvent.RewardStatus>
+                    {
+                        new APIScosuEvent.RewardStatus { Met = true, StatusText = "998,508,777" },
+                        new APIScosuEvent.RewardStatus { Given = true },
+                    },
+                    Recap = new APIScosuEvent.EventRecap
+                    {
+                        Rank = 1234,
+                        Mode = "mania",
+                        PlayerCount = 12_345,
+                        PlayCount = 12_345,
+                        PlayTimeText = "123h 56m",
+                        ObjectivesCompleted = 6,
+                        ObjectivesTotal = 8,
+                        Titles = new List<string> { "scosu!advent Grand Champion" },
+                    },
+                };
+                dummyAPI.HandleRequest = request =>
+                {
+                    if (request is not GetScosuEventRequest eventRequest)
+                        return false;
+
+                    eventRequest.TriggerSuccess(new GetScosuEventRequest.CurrentEvent { Event = ev });
+                    return true;
+                };
+            });
+            AddStep("create scaled page", () =>
+            {
+                var provider = new ScosuEventProvider();
+                Child = new DependencyProvidingContainer
+                {
+                    Size = new Vector2(width, 768) / scale,
+                    Scale = new Vector2(scale),
+                    CachedDependencies = new (Type, object)[] { (typeof(ScosuEventProvider), provider) },
+                    Children = new Drawable[] { provider, overlay = new ScosuEventOverlay() },
+                };
+            });
+            AddUntilStep("page loaded", () => overlay.IsLoaded);
+            AddStep("show page", () => overlay.Show());
+            OsuSpriteText heading() => overlay.ChildrenOfType<OsuSpriteText>().Single(t => t.Text.ToString().Contains(username, StringComparison.Ordinal));
+            AddUntilStep("standing loaded", () => names().Any(t => t.Contains(username, StringComparison.Ordinal)));
+            AddAssert("standing and buttons do not overlap", () =>
+            {
+                var buttons = overlay.ChildrenOfType<RoundedButton>().ToArray();
+                var column = heading().FindClosestParent<FillFlowContainer>()!;
+                return buttons.Length == 2 && buttons.All(b => !column.ScreenSpaceDrawQuad.Intersects(b.ScreenSpaceDrawQuad)
+                    && column.All(d => !d.ScreenSpaceDrawQuad.Intersects(b.ScreenSpaceDrawQuad)));
+            });
+            AddAssert("numbers fit column", () =>
+            {
+                var column = heading().FindClosestParent<FillFlowContainer>()!;
+                return column.All(d => d.DrawWidth <= column.DrawWidth + 0.1f);
+            });
+            AddAssert("full name shown or in the tooltip", () => !heading().IsTruncated
+                || overlay.ChildrenOfType<IHasTooltip>().Any(t => t.TooltipText.ToString().Contains(username, StringComparison.Ordinal)));
+            if (locale != "en")
+                AddAssert("texts are translated", () => localisation.GetLocalisedString(ScosuEventStrings.YourRank) != ScosuEventStrings.YourRank.ToString());
+            AddUntilStep("nothing overlaps or leaves the page", () => string.Join('\n', layoutProblems()), () => Is.Empty);
+        }
+
+        /// <summary>
+        /// Every pair of texts, pictures and buttons which cross each other, and every one wider than the page's content.
+        /// </summary>
+        private IEnumerable<string> layoutProblems()
+        {
+            var scroll = overlay.ChildrenOfType<OverlayScrollContainer>().Single();
+            var page = scroll.ScreenSpaceDrawQuad.AABBFloat;
+            var pieces = overlay.ChildrenOfType<Drawable>()
+                                .Where(d => d is OsuSpriteText { Text: var text } && !string.IsNullOrEmpty(text.ToString()) || d is RoundedButton || d is UpdateableAvatar)
+                                .Where(d => d.IsPresent && d.IsRootedAt(scroll) && d.FindClosestParent<RoundedButton>() == null && d.FindClosestParent<ScosuEventHeader>() == null)
+                                .Select(d => (name: d is OsuSpriteText t ? t.Text.ToString() : d.GetType().Name, area: d.ScreenSpaceDrawQuad.AABBFloat.Inflate(-1)))
+                                .ToArray();
+
+            if (pieces.Length < 50)
+                yield return $"only {pieces.Length} pieces shown";
+
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                if (pieces[i].area.Left < page.Left || pieces[i].area.Right > page.Right)
+                    yield return $"\"{pieces[i].name}\" leaves the page";
+
+                for (int j = i + 1; j < pieces.Length; j++)
+                {
+                    if (pieces[i].area.IntersectsWith(pieces[j].area))
+                        yield return $"\"{pieces[i].name}\" crosses \"{pieces[j].name}\"";
+                }
+            }
+        }
 
         [Test]
         public void TestRankingPerMode()
@@ -150,6 +306,7 @@ namespace osu.Game.Tests.Visual.Online
         [TearDownSteps]
         public void TearDownSteps()
         {
+            AddStep("reset language", () => config.SetValue(FrameworkSetting.Locale, string.Empty));
             AddStep("reset server kind", () => dummyAPI.Endpoints.RanksByStableScore = false);
         }
 

@@ -9,6 +9,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
+using osu.Game.Configuration;
 using osu.Game.Online.Rooms;
 using osu.Game.Screens.OnlinePlay.Multiplayer;
 using osu.Game.Screens.Play;
@@ -18,6 +19,11 @@ namespace osu.Game.Tests.Visual.Multiplayer
 {
     public partial class TestSceneGameplayChatDisplay : OsuManualInputManagerTestScene
     {
+        private OsuConfigManager config = null!;
+
+        [BackgroundDependencyLoader]
+        private void load() => Dependencies.Cache(config = new OsuConfigManager(LocalStorage));
+
         private GameplayChatDisplay chatDisplay = null!;
 
         [Cached(typeof(ILocalUserPlayInfo))]
@@ -38,6 +44,11 @@ namespace osu.Game.Tests.Visual.Multiplayer
         [SetUpSteps]
         public void SetUpSteps()
         {
+            AddStep("reset state", () =>
+            {
+                playingState.Value = LocalUserPlayingState.NotPlaying;
+                config.SetValue(OsuSetting.OpenChatWhilePlaying, true);
+            });
             AddStep("load chat display", () => Child = chatDisplay = new GameplayChatDisplay(new Room())
             {
                 Anchor = Anchor.Centre,
@@ -46,6 +57,48 @@ namespace osu.Game.Tests.Visual.Multiplayer
             });
 
             AddStep("expand", () => chatDisplay.Expanded.Value = true);
+        }
+
+        [Test]
+        public void TestChatDisabledOnlyWhilePlaying()
+        {
+            AddStep("disable chat shortcut while playing", () => config.SetValue(OsuSetting.OpenChatWhilePlaying, false));
+            setLocalUserPlaying(true);
+            AddStep("press enter", () => InputManager.Key(Key.Enter));
+            assertChatFocused(false);
+            AddStep("break", () => playingState.Value = LocalUserPlayingState.Break);
+            AddStep("press enter", () => InputManager.Key(Key.Enter));
+            assertChatFocused(true);
+            setLocalUserPlaying(true);
+            assertChatFocused(false);
+            setLocalUserPlaying(false);
+            AddStep("press enter", () => InputManager.Key(Key.Enter));
+            assertChatFocused(true);
+        }
+
+        [Test]
+        public void TestCommitGivesFocusBackWhilePlaying()
+        {
+            setLocalUserPlaying(true);
+            AddStep("open chat", () => InputManager.Key(Key.Enter));
+            assertChatFocused(true);
+            AddStep("type", () => textBox.Text = "hello");
+            AddStep("send", () => InputManager.Key(Key.Enter));
+            assertChatFocused(false);
+            AddAssert("message committed", () => textBox.Text == string.Empty);
+        }
+
+        [Test]
+        public void TestHoldingKeyDoesntCloseChat()
+        {
+            setLocalUserPlaying(true);
+            AddStep("hold enter", () => InputManager.PressKey(Key.Enter));
+            assertChatFocused(true);
+            AddWaitStep("wait for key repeats", 8);
+            assertChatFocused(true);
+            AddStep("release enter", () => InputManager.ReleaseKey(Key.Enter));
+            AddStep("press enter again", () => InputManager.Key(Key.Enter));
+            assertChatFocused(false);
         }
 
         [Test]

@@ -188,6 +188,7 @@ namespace osu.Game.Configuration
 
             SetDefault(OsuSetting.IncreaseFirstObjectVisibility, true);
             SetDefault(OsuSetting.GameplayDisableWinKey, true);
+            SetDefault(OsuSetting.OpenChatWhilePlaying, true);
 
             // Update
             SetDefault(OsuSetting.ReleaseStream, ReleaseStream.Lazer);
@@ -675,5 +676,10 @@ namespace osu.Game.Configuration
         /// scosu: client UI accent colour hue in degrees (0..360, default 256 for scosu violet).
         /// </summary>
         AccentHue,
+
+        /// <summary>
+        /// scosu: whether the chat key opens the chat during multiplayer gameplay, when the ruleset doesn't use that key.
+        /// </summary>
+        OpenChatWhilePlaying,
     }
 }

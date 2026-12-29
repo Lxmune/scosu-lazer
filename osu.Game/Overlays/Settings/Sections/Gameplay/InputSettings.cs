@@ -44,6 +44,15 @@ namespace osu.Game.Overlays.Settings.Sections.Gameplay
                 {
                     Keywords = new[] { @"touchscreen" },
                 },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = ScosuMultiplayerStrings.OpenChatWhilePlaying,
+                    HintText = ScosuMultiplayerStrings.OpenChatWhilePlayingHint,
+                    Current = config.GetBindable<bool>(OsuSetting.OpenChatWhilePlaying)
+                })
+                {
+                    Keywords = new[] { @"multiplayer", @"enter" },
+                },
             };
 
             if (RuntimeInfo.OS == RuntimeInfo.Platform.Windows)

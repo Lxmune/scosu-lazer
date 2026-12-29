@@ -10,6 +10,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
@@ -41,6 +42,13 @@ namespace osu.Game.Overlays.ScosuEvent
     public partial class ScosuEventOverlay : OnlineOverlay<ScosuEventHeader>
     {
         private const float horizontal_padding = 40;
+        private const float card_padding = 18;
+        private const float left_column_width = 0.575f;
+
+        /// <summary>
+        /// What fits side by side in the page's width.
+        /// </summary>
+        private (bool twoColumns, bool wideBanner, bool twoObjectives) layout = (true, true, true);
 
         /// <summary>
         /// Rows under the podium; the local user's row is added below them when they rank lower.
@@ -151,6 +159,28 @@ namespace osu.Game.Overlays.ScosuEvent
             eventProvider?.Refresh();
         }
 
+        protected override void Update()
+        {
+            base.Update();
+
+            float width = body.DrawWidth - horizontal_padding * 2;
+
+            if (width <= 0)
+                return;
+
+            bool twoColumns = width >= 950;
+            float leftCard = (twoColumns ? width * left_column_width : width) - card_padding * 2;
+            var newLayout = (twoColumns, width >= 770, leftCard >= 480);
+
+            if (newLayout == layout)
+                return;
+
+            layout = newLayout;
+
+            if (displayed && shown != null)
+                display(shown);
+        }
+
         private void display(APIScosuEvent? ev)
         {
             displayed = true;
@@ -197,39 +227,57 @@ namespace osu.Game.Overlays.ScosuEvent
                         Height = 3,
                         Colour = accent,
                     },
-                    new GridContainer
-                    {
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Padding = new MarginPadding { Horizontal = horizontal_padding, Vertical = 16 },
-                        ColumnDimensions = new[]
-                        {
-                            new Dimension(GridSizeMode.Relative, 0.575f),
-                            new Dimension(GridSizeMode.Absolute, 18),
-                            new Dimension(),
-                        },
-                        RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                        Content = new[]
-                        {
-                            new[]
-                            {
-                                column(
-                                    createRecap(ev, accentText),
-                                    standingSlot,
-                                    createObjectives(ev, accent, accentText),
-                                    createAbout(ev, accentText)),
-                                Empty(),
-                                column(
-                                    rankingSlot,
-                                    createRewards(ev, accentText)),
-                            },
-                        },
-                    },
+                    createColumns(ev, accent, accentText),
                 },
             };
 
             updateCountdown();
             ticker = Scheduler.AddDelayed(updateCountdown, 1000, true);
+        }
+
+        private Drawable createColumns(APIScosuEvent ev, Color4 accent, Color4 accentText)
+        {
+            var padding = new MarginPadding { Horizontal = horizontal_padding, Vertical = 16 };
+
+            if (!layout.twoColumns)
+            {
+                return column(
+                    createRecap(ev, accentText),
+                    standingSlot,
+                    rankingSlot,
+                    createObjectives(ev, accent, accentText),
+                    createRewards(ev, accentText),
+                    createAbout(ev, accentText)).With(d => d.Padding = padding);
+            }
+
+            return new GridContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Padding = padding,
+                ColumnDimensions = new[]
+                {
+                    new Dimension(GridSizeMode.Relative, left_column_width),
+                    new Dimension(GridSizeMode.Absolute, 18),
+                    new Dimension(),
+                },
+                RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                Content = new[]
+                {
+                    new[]
+                    {
+                        column(
+                            createRecap(ev, accentText),
+                            standingSlot,
+                            createObjectives(ev, accent, accentText),
+                            createAbout(ev, accentText)),
+                        Empty(),
+                        column(
+                            rankingSlot,
+                            createRewards(ev, accentText)),
+                    },
+                },
+            };
         }
 
         #region The banner
@@ -239,7 +287,6 @@ namespace osu.Game.Overlays.ScosuEvent
             var banner = new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 230,
                 Masking = true,
                 Child = new Box
                 {
@@ -254,6 +301,101 @@ namespace osu.Game.Overlays.ScosuEvent
             var chips = new List<string> { $@"{EventDisplay.Day(ev.StartsAt)} – {EventDisplay.Day(ev.EndsAt)}" };
             chips.AddRange(ev.Rules);
 
+            var title = new FillFlowContainer
+            {
+                Anchor = Anchor.BottomLeft,
+                Origin = Anchor.BottomLeft,
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 6),
+                Children = new Drawable[]
+                {
+                    new FillFlowContainer
+                    {
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(10, 0),
+                        Children = new[]
+                        {
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Text = ScosuEventStrings.Label.ToUpper(),
+                                Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
+                                Colour = accentText,
+                            },
+                            EventDisplay.StatusPill(ev).With(d =>
+                            {
+                                d.Anchor = Anchor.CentreLeft;
+                                d.Origin = Anchor.CentreLeft;
+                            }),
+                        },
+                    },
+                    new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 46, weight: FontWeight.SemiBold))
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Text = ev.Title,
+                    },
+                    ev.Tagline is string tagline
+                        ? new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 15))
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Text = tagline,
+                            Colour = colours.GrayE,
+                        }
+                        : Empty(),
+                    new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Direction = FillDirection.Full,
+                        Spacing = new Vector2(8),
+                        Margin = new MarginPadding { Top = 6 },
+                        // With a ranking per mode, each counts its own players (in the ranking's card).
+                        ChildrenEnumerable = chips
+                                             .Select(text => (LocalisableString)text)
+                                             .Concat(ev.Rankings.Count > 1
+                                                 ? Enumerable.Empty<LocalisableString>()
+                                                 : new[] { ScosuEventStrings.Players(ev.PlayerCount.ToLocalisableString(@"N0")) })
+                                             .Select(text => chip(text, 12, Color4.Black.Opacity(0.45f), 8)),
+                    },
+                },
+            };
+
+            if (!layout.wideBanner)
+            {
+                // Too narrow for both: the countdown goes below, and the banner is as high as they need.
+                banner.AutoSizeAxes = Axes.Y;
+                banner.Add(new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 16),
+                    Padding = new MarginPadding { Horizontal = horizontal_padding, Vertical = 24 },
+                    Children = new[]
+                    {
+                        title.With(d =>
+                        {
+                            d.Anchor = Anchor.TopLeft;
+                            d.Origin = Anchor.TopLeft;
+                        }),
+                        createCountdown(ev, accent).With(d =>
+                        {
+                            d.Anchor = Anchor.TopLeft;
+                            d.Origin = Anchor.TopLeft;
+                        }),
+                    },
+                });
+
+                return banner;
+            }
+
+            banner.Height = 230;
             banner.Add(new GridContainer
             {
                 Anchor = Anchor.BottomLeft,
@@ -272,70 +414,7 @@ namespace osu.Game.Overlays.ScosuEvent
                 {
                     new[]
                     {
-                        new FillFlowContainer
-                        {
-                            Anchor = Anchor.BottomLeft,
-                            Origin = Anchor.BottomLeft,
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            Direction = FillDirection.Vertical,
-                            Spacing = new Vector2(0, 6),
-                            Children = new Drawable[]
-                            {
-                                new FillFlowContainer
-                                {
-                                    AutoSizeAxes = Axes.Both,
-                                    Direction = FillDirection.Horizontal,
-                                    Spacing = new Vector2(10, 0),
-                                    Children = new[]
-                                    {
-                                        new OsuSpriteText
-                                        {
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            Text = ScosuEventStrings.Label.ToUpper(),
-                                            Font = OsuFont.GetFont(size: 13, weight: FontWeight.Bold),
-                                            Colour = accentText,
-                                        },
-                                        EventDisplay.StatusPill(ev).With(d =>
-                                        {
-                                            d.Anchor = Anchor.CentreLeft;
-                                            d.Origin = Anchor.CentreLeft;
-                                        }),
-                                    },
-                                },
-                                new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 46, weight: FontWeight.SemiBold))
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Text = ev.Title,
-                                },
-                                ev.Tagline is string tagline
-                                    ? new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 15))
-                                    {
-                                        RelativeSizeAxes = Axes.X,
-                                        AutoSizeAxes = Axes.Y,
-                                        Text = tagline,
-                                        Colour = colours.GrayE,
-                                    }
-                                    : Empty(),
-                                new FillFlowContainer
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Direction = FillDirection.Full,
-                                    Spacing = new Vector2(8),
-                                    Margin = new MarginPadding { Top = 6 },
-                                    // With a ranking per mode, each counts its own players (in the ranking's card).
-                                    ChildrenEnumerable = chips
-                                                         .Select(text => (LocalisableString)text)
-                                                         .Concat(ev.Rankings.Count > 1
-                                                             ? Enumerable.Empty<LocalisableString>()
-                                                             : new[] { ScosuEventStrings.Players(ev.PlayerCount.ToLocalisableString(@"N0")) })
-                                                         .Select(text => chip(text, 12, Color4.Black.Opacity(0.45f), 8)),
-                                },
-                            },
-                        },
+                        title,
                         Empty(),
                         createCountdown(ev, accent),
                     },
@@ -582,10 +661,13 @@ namespace osu.Game.Overlays.ScosuEvent
                 };
 
             Drawable next;
+            Drawable? needed = null;
 
             if (me.Next is APIScoreSummary.NextRank toPass)
             {
                 double fraction = (double)me.RankedScore / (me.RankedScore + toPass.RankedScoreNeeded);
+
+                var toPassText = ScosuEventStrings.ToPass(toPass.Username, toPass.Rank.ToLocalisableString(@"N0"));
 
                 next = new FillFlowContainer
                 {
@@ -595,8 +677,9 @@ namespace osu.Game.Overlays.ScosuEvent
                     Spacing = new Vector2(0, 4),
                     Children = new[]
                     {
-                        heading(ScosuEventStrings.ToPass(toPass.Username, toPass.Rank.ToLocalisableString(@"N0")).ToUpper(), colours.Yellow),
-                        new OsuSpriteText
+                        // The tooltip has the name as the player writes it.
+                        new FittedText(toPassText.ToUpper(), OsuFont.GetFont(size: 11, weight: FontWeight.Bold), toPassText) { Colour = colours.Yellow },
+                        needed = new OsuSpriteText
                         {
                             Text = ScosuEventStrings.More(toPass.RankedScoreNeeded.ToLocalisableString(@"N0")),
                             Font = OsuFont.GetFont(size: 16, fixedWidth: true),
@@ -616,79 +699,27 @@ namespace osu.Game.Overlays.ScosuEvent
                 };
             }
 
-            return card(new GridContainer
-            {
-                RelativeSizeAxes = Axes.X,
-                AutoSizeAxes = Axes.Y,
-                ColumnDimensions = new[]
+            return card(new StandingLayout(
+                stat(ScosuEventStrings.YourRank.ToUpper(), rank),
+                stat(ScosuEventStrings.ScoreGained.ToUpper(), new OsuSpriteText
                 {
-                    new Dimension(GridSizeMode.AutoSize),
-                    new Dimension(GridSizeMode.Absolute, 45),
-                    new Dimension(GridSizeMode.AutoSize),
-                    new Dimension(GridSizeMode.Absolute, 45),
-                    new Dimension(),
-                    new Dimension(GridSizeMode.Absolute, 22),
-                    new Dimension(GridSizeMode.AutoSize),
-                },
-                RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                Content = new[]
+                    Text = me.RankedScore.ToLocalisableString(@"N0"),
+                    Font = OsuFont.GetFont(size: 28, weight: FontWeight.Light, fixedWidth: true),
+                }),
+                next,
+                needed,
+                new RoundedButton
                 {
-                    new[]
-                    {
-                        stat(ScosuEventStrings.YourRank.ToUpper(), rank),
-                        separator(),
-                        stat(ScosuEventStrings.ScoreGained.ToUpper(), new OsuSpriteText
-                        {
-                            Text = me.RankedScore.ToLocalisableString(@"N0"),
-                            Font = OsuFont.GetFont(size: 28, weight: FontWeight.Light, fixedWidth: true),
-                        }),
-                        separator(),
-                        next.With(d =>
-                        {
-                            d.Anchor = Anchor.CentreLeft;
-                            d.Origin = Anchor.CentreLeft;
-                        }),
-                        Empty(),
-                        new FillFlowContainer
-                        {
-                            Anchor = Anchor.CentreLeft,
-                            Origin = Anchor.CentreLeft,
-                            AutoSizeAxes = Axes.Both,
-                            Direction = FillDirection.Vertical,
-                            Spacing = new Vector2(0, 6),
-                            Children = new Drawable[]
-                            {
-                                new RoundedButton
-                                {
-                                    Width = 140,
-                                    Height = 32,
-                                    Text = ScosuEventStrings.PlayNow,
-                                    BackgroundColour = accent,
-                                    Action = PlayNow,
-                                },
-                                new RoundedButton
-                                {
-                                    Width = 140,
-                                    Height = 28,
-                                    Text = ScosuEventStrings.OnTheWebsite,
-                                    BackgroundColour = ColourProvider.Background3,
-                                    Action = openWebsite,
-                                },
-                            },
-                        },
-                    },
+                    Text = ScosuEventStrings.PlayNow,
+                    BackgroundColour = accent,
+                    Action = PlayNow,
                 },
-            });
-
-            Drawable separator() => new Box
-            {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                Width = 1,
-                Height = 48,
-                Colour = Color4.White,
-                Alpha = 0.1f,
-            };
+                new RoundedButton
+                {
+                    Text = ScosuEventStrings.OnTheWebsite,
+                    BackgroundColour = ColourProvider.Background3,
+                    Action = openWebsite,
+                }));
         }
 
         private Drawable createObjectives(APIScosuEvent ev, Color4 accent, Color4 accentText)
@@ -714,13 +745,13 @@ namespace osu.Game.Overlays.ScosuEvent
                         AutoSizeAxes = Axes.Y,
                         Direction = FillDirection.Full,
                         Spacing = new Vector2(0, 10),
-                        // Two by two: each half pads its inner side, so the gap between the cards is 10.
+                        // Two by two where they fit: each half pads its inner side, so the gap between the cards is 10.
                         ChildrenEnumerable = ev.Objectives.Select((objective, index) => new Container
                         {
                             RelativeSizeAxes = Axes.X,
-                            Width = 0.5f,
+                            Width = layout.twoObjectives ? 0.5f : 1,
                             AutoSizeAxes = Axes.Y,
-                            Padding = index % 2 == 0 ? new MarginPadding { Right = 5 } : new MarginPadding { Left = 5 },
+                            Padding = !layout.twoObjectives ? new MarginPadding() : index % 2 == 0 ? new MarginPadding { Right = 5 } : new MarginPadding { Left = 5 },
                             Child = createObjective(objective, progress?.ElementAtOrDefault(index), accent, accentText),
                         }),
                     },
@@ -733,28 +764,26 @@ namespace osu.Game.Overlays.ScosuEvent
             bool done = mine?.Done == true;
             double fraction = mine != null && objective.Target > 0 ? (double)mine.Value / objective.Target : 0;
 
+            // The target goes below when both numbers are long.
             var amount = new FillFlowContainer
             {
-                AutoSizeAxes = Axes.Both,
-                Direction = FillDirection.Horizontal,
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Full,
                 Spacing = new Vector2(5, 0),
                 Children = new Drawable[]
                 {
                     new OsuSpriteText
                     {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
                         Text = mine?.Text ?? objective.TargetText,
                         Font = OsuFont.GetFont(size: 18, weight: FontWeight.Light),
                     },
                     new OsuSpriteText
                     {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
                         Text = mine != null ? $@"/ {objective.TargetText}" : string.Empty,
                         Font = OsuFont.GetFont(size: 12),
                         Colour = colours.GrayC,
-                        Margin = new MarginPadding { Bottom = 2 },
+                        Margin = new MarginPadding { Top = 4 },
                     },
                 },
             };
@@ -857,21 +886,30 @@ namespace osu.Game.Overlays.ScosuEvent
                                     },
                                 },
                             },
-                            new Container
+                            new GridContainer
                             {
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,
-                                Children = new Drawable[]
+                                ColumnDimensions = new[]
                                 {
-                                    amount,
-                                    new OsuSpriteText
+                                    new Dimension(),
+                                    new Dimension(GridSizeMode.AutoSize),
+                                },
+                                RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                Content = new[]
+                                {
+                                    new Drawable[]
                                     {
-                                        Anchor = Anchor.BottomRight,
-                                        Origin = Anchor.BottomRight,
-                                        Text = mine == null ? string.Empty : done ? ScosuEventStrings.Done : $@"{Math.Floor(Math.Clamp(fraction, 0, 1) * 100)}%",
-                                        Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
-                                        Colour = done ? accentText : colours.GrayD,
-                                        Margin = new MarginPadding { Bottom = 2 },
+                                        amount,
+                                        new OsuSpriteText
+                                        {
+                                            Anchor = Anchor.BottomRight,
+                                            Origin = Anchor.BottomRight,
+                                            Text = mine == null ? string.Empty : done ? ScosuEventStrings.Done : $@"{Math.Floor(Math.Clamp(fraction, 0, 1) * 100)}%",
+                                            Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+                                            Colour = done ? accentText : colours.GrayD,
+                                            Margin = new MarginPadding { Left = 8, Bottom = 2 },
+                                        },
                                     },
                                 },
                             },
@@ -1057,13 +1095,10 @@ namespace osu.Game.Overlays.ScosuEvent
                         Masking = true,
                         CornerRadius = 10,
                     },
-                    new TruncatingSpriteText
+                    new FittedText(row.User.Username, OsuFont.GetFont(size: place == 1 ? 14 : 13, weight: FontWeight.SemiBold), textAnchor: Anchor.TopCentre)
                     {
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
-                        Text = row.User.Username,
-                        Font = OsuFont.GetFont(size: place == 1 ? 14 : 13, weight: FontWeight.SemiBold),
-                        MaxWidth = 140,
                     },
                     new OsuSpriteText
                     {
@@ -1127,10 +1162,11 @@ namespace osu.Game.Overlays.ScosuEvent
                     Padding = new MarginPadding { Horizontal = 10 },
                     ColumnDimensions = new[]
                     {
-                        new Dimension(GridSizeMode.Absolute, 44),
+                        new Dimension(GridSizeMode.AutoSize, minSize: 44),
+                        new Dimension(GridSizeMode.Absolute, 28),
                         new Dimension(),
-                        new Dimension(GridSizeMode.Absolute, 80),
-                        new Dimension(GridSizeMode.Absolute, 110),
+                        new Dimension(GridSizeMode.AutoSize, minSize: 80),
+                        new Dimension(GridSizeMode.AutoSize, minSize: 110),
                     },
                     Content = new[]
                     {
@@ -1142,34 +1178,20 @@ namespace osu.Game.Overlays.ScosuEvent
                                 Origin = Anchor.CentreLeft,
                                 Text = LocalisableString.Interpolate($@"#{row.Position.ToLocalisableString(@"N0")}"),
                                 Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                                Margin = new MarginPadding { Right = 8 },
                             },
-                            new FillFlowContainer
+                            new UpdateableAvatar(row.User, showUserPanelOnHover: true)
                             {
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                Direction = FillDirection.Horizontal,
-                                Spacing = new Vector2(8, 0),
-                                Children = new Drawable[]
-                                {
-                                    new UpdateableAvatar(row.User, showUserPanelOnHover: true)
-                                    {
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                        Size = new Vector2(20),
-                                        Masking = true,
-                                        CornerRadius = 5,
-                                    },
-                                    new TruncatingSpriteText
-                                    {
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                        Text = row.User.Username,
-                                        Font = OsuFont.GetFont(size: 13, weight: isMe ? FontWeight.SemiBold : FontWeight.Regular),
-                                        MaxWidth = 160,
-                                    },
-                                },
+                                Size = new Vector2(20),
+                                Masking = true,
+                                CornerRadius = 5,
+                            },
+                            new FittedText(row.User.Username, OsuFont.GetFont(size: 13, weight: isMe ? FontWeight.SemiBold : FontWeight.Regular))
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
                             },
                             new OsuSpriteText
                             {
@@ -1178,6 +1200,7 @@ namespace osu.Game.Overlays.ScosuEvent
                                 Text = ScosuEventStrings.Plays(row.PlayCount.ToLocalisableString(@"N0")),
                                 Font = OsuFont.GetFont(size: 13),
                                 Colour = colours.GrayC,
+                                Margin = new MarginPadding { Left = 8 },
                             },
                             new OsuSpriteText
                             {
@@ -1185,6 +1208,7 @@ namespace osu.Game.Overlays.ScosuEvent
                                 Origin = Anchor.CentreRight,
                                 Text = row.RankedScore.ToLocalisableString(@"N0"),
                                 Font = OsuFont.GetFont(size: 13, fixedWidth: true),
+                                Margin = new MarginPadding { Left = 8 },
                             },
                         },
                     },
@@ -1228,8 +1252,6 @@ namespace osu.Game.Overlays.ScosuEvent
                         ColumnDimensions = new[]
                         {
                             new Dimension(GridSizeMode.Absolute, 46),
-                            new Dimension(GridSizeMode.AutoSize, minSize: 130),
-                            new Dimension(GridSizeMode.Absolute, 12),
                             new Dimension(),
                             new Dimension(GridSizeMode.AutoSize),
                         },
@@ -1250,32 +1272,24 @@ namespace osu.Game.Overlays.ScosuEvent
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    AutoSizeAxes = Axes.Both,
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
                                     Direction = FillDirection.Vertical,
                                     Children = new Drawable[]
                                     {
-                                        new OsuSpriteText
+                                        new FittedText(user.Username, OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold)),
+                                        new FittedText(reward.Title, OsuFont.GetFont(size: 12, italics: true))
                                         {
-                                            Text = user.Username,
-                                            Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
-                                        },
-                                        new OsuSpriteText
-                                        {
-                                            Text = reward.Title,
-                                            Font = OsuFont.GetFont(size: 12, italics: true),
                                             Colour = EventDisplay.Lifted(EventDisplay.RewardColour(ev, reward), 0.3f),
                                         },
+                                        new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 12))
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Text = reward.Condition,
+                                            Colour = colours.GrayD,
+                                        },
                                     },
-                                },
-                                Empty(),
-                                new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 12))
-                                {
-                                    Anchor = Anchor.CentreLeft,
-                                    Origin = Anchor.CentreLeft,
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Text = reward.Condition,
-                                    Colour = colours.GrayD,
                                 },
                                 status == null
                                     ? Empty()
@@ -1297,7 +1311,7 @@ namespace osu.Game.Overlays.ScosuEvent
 
         #region Shared pieces
 
-        private static Drawable column(params Drawable[] cards) => new FillFlowContainer
+        private static FillFlowContainer column(params Drawable[] cards) => new FillFlowContainer
         {
             RelativeSizeAxes = Axes.X,
             AutoSizeAxes = Axes.Y,
@@ -1361,27 +1375,19 @@ namespace osu.Game.Overlays.ScosuEvent
             var rows = new List<Drawable>
             {
                 titleRow(ScosuEventStrings.YourRecap, accentText, ScosuEventStrings.RecapIntro, colours.GrayC, FontWeight.Regular),
-                new GridContainer
+                // Those which don't fit go to a second line.
+                new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
-                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                    ColumnDimensions = new[]
+                    Direction = FillDirection.Full,
+                    Spacing = new Vector2(30, 10),
+                    ChildrenEnumerable = new[]
                     {
-                        new Dimension(GridSizeMode.Relative, 0.4f),
-                        new Dimension(),
-                        new Dimension(),
-                        new Dimension(),
-                    },
-                    Content = new[]
-                    {
-                        new[]
-                        {
-                            stat(ScosuEventStrings.FinalRank.ToUpper(), rank),
-                            stat(ScosuEventStrings.Played.ToUpper(), value(ScosuEventStrings.Plays(recap.PlayCount.ToLocalisableString(@"N0")))),
-                            stat(ScosuEventStrings.TimePlayed.ToUpper(), value(recap.PlayTimeText)),
-                            stat(ScosuEventStrings.Objectives.ToUpper(), value($@"{recap.ObjectivesCompleted} / {recap.ObjectivesTotal}")),
-                        },
+                        stat(ScosuEventStrings.FinalRank.ToUpper(), rank),
+                        stat(ScosuEventStrings.Played.ToUpper(), value(ScosuEventStrings.Plays(recap.PlayCount.ToLocalisableString(@"N0")))),
+                        stat(ScosuEventStrings.TimePlayed.ToUpper(), value(recap.PlayTimeText)),
+                        stat(ScosuEventStrings.Objectives.ToUpper(), value($@"{recap.ObjectivesCompleted} / {recap.ObjectivesTotal}")),
                     },
                 },
             };
@@ -1443,16 +1449,15 @@ namespace osu.Game.Overlays.ScosuEvent
                     {
                         new FillFlowContainer
                         {
-                            AutoSizeAxes = Axes.Both,
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
                             Direction = FillDirection.Vertical,
                             Spacing = new Vector2(0, 2),
                             Children = new Drawable[]
                             {
                                 heading(ScosuEventStrings.Earned.ToUpper(), colours.Yellow),
-                                new OsuSpriteText
+                                new FittedText(title ?? ScosuEventStrings.EventBadge, OsuFont.GetFont(size: 18, weight: FontWeight.SemiBold))
                                 {
-                                    Text = title ?? ScosuEventStrings.EventBadge.ToString(),
-                                    Font = OsuFont.GetFont(size: 18, weight: FontWeight.SemiBold),
                                     Colour = reward != null ? EventDisplay.Lifted(EventDisplay.RewardColour(ev, reward), 0.3f) : Color4.White,
                                 },
                             },
@@ -1508,34 +1513,44 @@ namespace osu.Game.Overlays.ScosuEvent
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
-                    Padding = new MarginPadding { Horizontal = 18, Vertical = 14 },
+                    Padding = new MarginPadding { Horizontal = card_padding, Vertical = 14 },
                     Child = content,
                 },
             },
         };
 
-        private Drawable titleRow(LocalisableString title, Color4 titleColour, LocalisableString aside, Color4 asideColour, FontWeight asideWeight) => new Container
+        private Drawable titleRow(LocalisableString title, Color4 titleColour, LocalisableString aside, Color4 asideColour, FontWeight asideWeight) => new GridContainer
         {
             RelativeSizeAxes = Axes.X,
             AutoSizeAxes = Axes.Y,
-            Children = new Drawable[]
+            ColumnDimensions = new[]
             {
-                heading(title.ToUpper(), titleColour, 12),
-                new OsuSpriteText
+                new Dimension(GridSizeMode.AutoSize),
+                new Dimension(GridSizeMode.Absolute, 12),
+                new Dimension(),
+            },
+            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+            Content = new[]
+            {
+                new[]
                 {
-                    Anchor = Anchor.BottomRight,
-                    Origin = Anchor.BottomRight,
-                    Text = aside,
-                    Font = OsuFont.GetFont(size: 12, weight: asideWeight),
-                    Colour = asideColour,
+                    heading(title.ToUpper(), titleColour, 12),
+                    Empty(),
+                    // Wraps when the title leaves too little space.
+                    new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 12, weight: asideWeight))
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        TextAnchor = Anchor.TopRight,
+                        Text = aside,
+                        Colour = asideColour,
+                    },
                 },
             },
         };
 
         private Drawable stat(LocalisableString title, Drawable value) => new FillFlowContainer
         {
-            Anchor = Anchor.CentreLeft,
-            Origin = Anchor.CentreLeft,
             AutoSizeAxes = Axes.Both,
             Direction = FillDirection.Vertical,
             Children = new Drawable[] { heading(title, colours.Yellow), value },
@@ -1568,6 +1583,164 @@ namespace osu.Game.Overlays.ScosuEvent
                 },
             },
         };
+
+        /// <summary>
+        /// One line of text as wide as its parent at most: cut with an ellipsis, with all of it in a tooltip.
+        /// </summary>
+        private partial class FittedText : CompositeDrawable, IHasTooltip
+        {
+            private readonly TruncatingSpriteText text;
+            private readonly LocalisableString fullText;
+
+            public LocalisableString TooltipText => text.IsTruncated ? fullText : default;
+
+            public FittedText(LocalisableString shownText, FontUsage font, LocalisableString? fullText = null, Anchor textAnchor = Anchor.TopLeft)
+            {
+                this.fullText = fullText ?? shownText;
+
+                RelativeSizeAxes = Axes.X;
+                AutoSizeAxes = Axes.Y;
+
+                InternalChild = text = new TruncatingSpriteText
+                {
+                    Anchor = textAnchor,
+                    Origin = textAnchor,
+                    Text = shownText,
+                    Font = font,
+                    ShowTooltip = false,
+                };
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+                text.MaxWidth = DrawWidth;
+            }
+        }
+
+        /// <summary>
+        /// The player's rank, score, who they pass next and the buttons: on one line if all of it fits, otherwise on two or three.
+        /// </summary>
+        /// <remarks>
+        /// The numbers are never cut. A grid can't do this: its last free column gets what the others leave, even less than its number needs.
+        /// </remarks>
+        private partial class StandingLayout : CompositeDrawable
+        {
+            private const float stat_spacing = 45;
+            private const float button_spacing = 22;
+            private const float button_width = 140;
+            private const float button_height = 32;
+            private const float row_spacing = 12;
+            private const float min_next_width = 150;
+
+            private readonly Drawable rank;
+            private readonly Drawable score;
+            private readonly Drawable? needed;
+            private readonly RoundedButton play;
+            private readonly RoundedButton website;
+            private readonly Container next;
+            private readonly Box rankSeparator;
+            private readonly Box scoreSeparator;
+
+            public StandingLayout(Drawable rank, Drawable score, Drawable next, Drawable? needed, RoundedButton play, RoundedButton website)
+            {
+                this.rank = rank;
+                this.score = score;
+                this.needed = needed;
+                this.play = play;
+                this.website = website;
+
+                RelativeSizeAxes = Axes.X;
+
+                InternalChildren = new[]
+                {
+                    rank,
+                    rankSeparator = separator(),
+                    score,
+                    scoreSeparator = separator(),
+                    this.next = new Container { AutoSizeAxes = Axes.Y, Child = next },
+                    play,
+                    website,
+                };
+            }
+
+            protected override void UpdateAfterChildren()
+            {
+                base.UpdateAfterChildren();
+
+                float width = DrawWidth;
+                float statsWidth = rank.DrawWidth + stat_spacing + score.DrawWidth;
+                float statsHeight = Math.Max(rank.DrawHeight, score.DrawHeight);
+                float nextWidth = width - statsWidth - stat_spacing - button_spacing - button_width;
+
+                bool statsFit = statsWidth <= width;
+                bool buttonsFit = statsWidth + button_spacing + button_width <= width;
+                bool allFits = nextWidth >= Math.Max(min_next_width, needed?.DrawWidth ?? 0);
+
+                if (!statsFit)
+                    statsHeight = rank.DrawHeight + row_spacing + score.DrawHeight;
+
+                next.Width = allFits ? nextWidth : width;
+
+                const float website_height = 28;
+                const float buttons_height = button_height + 6 + website_height;
+                float rowHeight = buttonsFit ? Math.Max(statsHeight, buttons_height) : statsHeight;
+
+                if (allFits)
+                    rowHeight = Math.Max(rowHeight, next.DrawHeight);
+
+                if (statsFit)
+                {
+                    rank.Position = new Vector2(0, (rowHeight - rank.DrawHeight) / 2);
+                    score.Position = new Vector2(rank.DrawWidth + stat_spacing, (rowHeight - score.DrawHeight) / 2);
+                }
+                else
+                {
+                    rank.Position = Vector2.Zero;
+                    score.Position = new Vector2(0, rank.DrawHeight + row_spacing);
+                }
+
+                rankSeparator.Alpha = statsFit ? 0.1f : 0;
+                rankSeparator.Position = new Vector2(rank.DrawWidth + stat_spacing / 2, (rowHeight - rankSeparator.Height) / 2);
+                scoreSeparator.Alpha = allFits ? 0.1f : 0;
+                scoreSeparator.Position = new Vector2(statsWidth + stat_spacing / 2, (rowHeight - scoreSeparator.Height) / 2);
+
+                float bottom = rowHeight;
+
+                if (allFits)
+                    next.Position = new Vector2(statsWidth + stat_spacing, (rowHeight - next.DrawHeight) / 2);
+                else
+                {
+                    next.Position = new Vector2(0, rowHeight + row_spacing);
+                    bottom = next.Y + next.DrawHeight;
+                }
+
+                if (buttonsFit)
+                {
+                    play.Size = new Vector2(button_width, button_height);
+                    website.Size = new Vector2(button_width, website_height);
+                    play.Position = new Vector2(width - button_width, (rowHeight - buttons_height) / 2);
+                    website.Position = play.Position + new Vector2(0, button_height + 6);
+                }
+                else
+                {
+                    play.Size = website.Size = new Vector2((width - 10) / 2, button_height);
+                    play.Position = new Vector2(0, bottom + row_spacing);
+                    website.Position = play.Position + new Vector2(play.Width + 10, 0);
+                    bottom = play.Y + button_height;
+                }
+
+                Height = bottom;
+            }
+
+            private static Box separator() => new Box
+            {
+                Width = 1,
+                Height = 48,
+                Colour = Color4.White,
+                Alpha = 0,
+            };
+        }
 
         #endregion
 
