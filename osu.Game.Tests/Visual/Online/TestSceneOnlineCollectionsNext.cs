@@ -733,7 +733,7 @@ namespace osu.Game.Tests.Visual.Online
             });
 
             AddStep("open leaderboard", () => overlay.ActiveDetailView!.SetActiveTab(OnlineCollectionDetailTab.Leaderboard));
-            AddUntilStep("week shown up to Sunday", () => panel().ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToEnglish() == "1 eligible map · Weekly (Dec 14 – Dec 20)"));
+            AddUntilStep("week shown up to Sunday", () => panel().ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToEnglish() == "1 eligible map · Weekly (14 Dec – 20 Dec)"));
 
             RoundedButton loadMore() => panel().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == "Load more");
 

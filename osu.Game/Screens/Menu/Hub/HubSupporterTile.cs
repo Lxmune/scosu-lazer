@@ -164,7 +164,8 @@ namespace osu.Game.Screens.Menu.Hub
                 RelativeSizeAxes = Axes.Both,
                 Colour = ColourInfo.GradientVertical(SupporterHeartsRow.HEART.Opacity(0.13f), SupporterHeartsRow.HEART.Opacity(0.02f)),
             }, 0);
-            SetEyebrowDetail(SupporterHeartsRow.ShortTimeText(status));
+            // "No supporter time yet" is too long beside the heading. The tooltip says it.
+            SetEyebrowDetail(status.DaysLeft > 0 || status.Tag ? SupporterHeartsRow.ShortTimeText(status) : default);
 
             Body.Add(summary(status));
             Body.Add(weekSection = week(status));
