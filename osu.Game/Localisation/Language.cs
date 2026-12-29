@@ -59,6 +59,9 @@ namespace osu.Game.Localisation
         fr,
 
         // TODO: Requires Hebrew glyphs to be added to resources (and possibly also RTL support).
+        [Description(@"हिन्दी")]
+        hi,
+
         // [Description(@"עברית")]
         // he,
 

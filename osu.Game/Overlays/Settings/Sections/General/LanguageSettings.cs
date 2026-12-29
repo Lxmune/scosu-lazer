@@ -6,6 +6,7 @@ using osu.Framework.Configuration;
 using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Game.Configuration;
+using osu.Game.Extensions;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 
@@ -16,10 +17,17 @@ namespace osu.Game.Overlays.Settings.Sections.General
         protected override LocalisableString Header => GeneralSettingsStrings.LanguageHeader;
 
         [BackgroundDependencyLoader]
-        private void load(OsuConfigManager config, FrameworkConfigManager frameworkConfig)
+        private void load(OsuGameBase game, OsuConfigManager config, FrameworkConfigManager frameworkConfig)
         {
             Children = new Drawable[]
             {
+                new SettingsItemV2(new FormEnumDropdown<Language>
+                {
+                    Caption = GeneralSettingsStrings.LanguageDropdown,
+                    Current = game.CurrentLanguage,
+                    AlwaysShowSearchBar = true,
+                    Items = LanguageExtensions.SUPPORTED_LANGUAGES,
+                }),
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = GeneralSettingsStrings.PreferOriginalMetadataLanguage,

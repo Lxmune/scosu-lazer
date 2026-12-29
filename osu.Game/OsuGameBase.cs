@@ -325,8 +325,6 @@ namespace osu.Game
 
             // Initialise localisation
             frameworkLocale = frameworkConfig.GetBindable<string>(FrameworkSetting.Locale);
-            // scosu: English only. osu!'s translations are ppy's and name osu! throughout.
-            frameworkLocale.Value = Language.en.ToCultureCode();
             frameworkLocale.BindValueChanged(_ => updateLanguage());
 
             localisationParameters = Localisation.CurrentParameters.GetBoundCopy();
@@ -540,13 +538,7 @@ namespace osu.Game
         {
             base.LoadComplete();
 
-            // scosu: English only (see frameworkLocale in load()).
-            var languages = new List<Language> { Language.en };
-#if DEBUG
-            languages.Add(Language.debug);
-#endif
-
-            var localeMappings = languages.Select(language =>
+            var localeMappings = LanguageExtensions.SUPPORTED_LANGUAGES.Select(language =>
             {
 #if DEBUG
                 if (language == Language.debug)
@@ -557,7 +549,7 @@ namespace osu.Game
 
                 try
                 {
-                    return new LocaleMapping(new ResourceManagerLocalisationStore(cultureCode));
+                    return new LocaleMapping(new ScosuLocalisationStore(cultureCode));
                 }
                 catch (Exception ex)
                 {

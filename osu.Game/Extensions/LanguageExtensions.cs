@@ -2,7 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using osu.Framework.Configuration;
 using osu.Framework.Localisation;
 using osu.Game.Localisation;
@@ -14,6 +16,27 @@ namespace osu.Game.Extensions
     /// </summary>
     public static class LanguageExtensions
     {
+        /// <summary>
+        /// The languages scosu can be shown in, the same ones as the website.
+        /// </summary>
+        public static readonly IReadOnlyList<Language> SUPPORTED_LANGUAGES = new[]
+        {
+            Language.en,
+            Language.fr,
+            Language.de,
+            Language.es,
+            Language.pt_br,
+            Language.id,
+            Language.ko,
+            Language.ja,
+            Language.zh,
+            Language.ru,
+            Language.hi,
+#if DEBUG
+            Language.debug,
+#endif
+        };
+
         /// <summary>
         /// Returns the culture code of the <see cref="CultureInfo"/> that corresponds to the supplied <paramref name="language"/>.
         /// </summary>
@@ -42,7 +65,7 @@ namespace osu.Game.Extensions
                 return true;
             }
 
-            return Enum.TryParse(cultureCode.Replace("-", "_"), out language);
+            return Enum.TryParse(cultureCode.Replace("-", "_"), true, out language);
         }
 
         /// <summary>
@@ -55,13 +78,13 @@ namespace osu.Game.Extensions
         public static Language GetLanguageFor(string frameworkLocale, LocalisationParameters localisationParameters)
         {
             // the usual case when the user has changed the language
-            if (TryParseCultureCode(frameworkLocale, out var language))
+            if (TryParseCultureCode(frameworkLocale, out var language) && SUPPORTED_LANGUAGES.Contains(language))
                 return language;
 
             if (localisationParameters.Store != null)
             {
                 // startup case, locale not explicitly set, or the set language was removed in an update
-                if (TryParseCultureCode(localisationParameters.Store.EffectiveCulture.Name, out language))
+                if (TryParseCultureCode(localisationParameters.Store.EffectiveCulture.Name, out language) && SUPPORTED_LANGUAGES.Contains(language))
                     return language;
             }
 
