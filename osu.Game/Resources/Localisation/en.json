@@ -709,6 +709,7 @@
   "ScosuDashboard:nothing_now": "Nothing to join right now",
   "ScosuDashboard:nothing_now_hint": "Start a room and the players online will see it here.",
   "ScosuDashboard:now_tab": "now",
+  "ScosuDashboard:ordinal_first": "{0}st",
   "ScosuDashboard:ordinal_nd": "{0}nd",
   "ScosuDashboard:ordinal_rd": "{0}rd",
   "ScosuDashboard:ordinal_st": "{0}st",

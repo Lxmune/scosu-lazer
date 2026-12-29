@@ -260,6 +260,11 @@ namespace osu.Game.Localisation
         public static LocalisableString OrdinalTh(int rank) => new TranslatableString(getKey(@"ordinal_th"), @"{0}th", rank);
 
         /// <summary>
+        /// "{0}st", only for 1: some languages write 21 and 31 differently ("1er", but "21e").
+        /// </summary>
+        public static LocalisableString OrdinalFirst(int rank) => new TranslatableString(getKey(@"ordinal_first"), @"{0}st", rank);
+
+        /// <summary>
         /// "{0}st"
         /// </summary>
         public static LocalisableString OrdinalSt(int rank) => new TranslatableString(getKey(@"ordinal_st"), @"{0}st", rank);

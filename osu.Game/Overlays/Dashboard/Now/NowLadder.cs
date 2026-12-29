@@ -622,7 +622,7 @@ namespace osu.Game.Overlays.Dashboard.Now
             11 or 12 or 13 => ScosuDashboardStrings.OrdinalTh(n),
             _ => (n % 10) switch
             {
-                1 => ScosuDashboardStrings.OrdinalSt(n),
+                1 => n == 1 ? ScosuDashboardStrings.OrdinalFirst(n) : ScosuDashboardStrings.OrdinalSt(n),
                 2 => ScosuDashboardStrings.OrdinalNd(n),
                 3 => ScosuDashboardStrings.OrdinalRd(n),
                 _ => ScosuDashboardStrings.OrdinalTh(n),

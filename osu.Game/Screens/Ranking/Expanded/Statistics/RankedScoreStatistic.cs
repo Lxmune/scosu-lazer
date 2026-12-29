@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
@@ -40,6 +41,15 @@ namespace osu.Game.Screens.Ranking.Expanded.Statistics
             // As lazer does for pp a play doesn't give: dimmed, with the reason on hover.
             if (gain.Amount <= 0)
                 Alpha = 0.5f;
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // Longer in some languages than the space between two statistics.
+            if (HeaderText.DrawWidth > 0)
+                HeaderText.Scale = new Vector2(Math.Min(1, (DrawWidth - 10) / HeaderText.DrawWidth));
         }
 
         public override void Appear()
