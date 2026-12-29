@@ -160,7 +160,7 @@
   "ScosuEvent:earned": "已获得",
   "ScosuEvent:ended": "已结束",
   "ScosuEvent:ended_on": "结束于 {0}",
-  "ScosuEvent:ends": "结束于 {0}",
+  "ScosuEvent:ends": "{0} 结束",
   "ScosuEvent:ends_in": "距离结束",
   "ScosuEvent:event_badge": "活动徽章",
   "ScosuEvent:final_rank": "最终排名",
