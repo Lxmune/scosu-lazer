@@ -648,7 +648,7 @@
   "ScosuDaily:global_rank_change": "Rango global {0} ({1})",
   "ScosuDaily:hide_tasks": "Ocultar tareas",
   "ScosuDaily:high_accuracy": "Supera un mapa con {0}%+ de precisión",
-  "ScosuDaily:improve_best": "Supera un récord personal por {0}%+",
+  "ScosuDaily:improve_best": "Supera un récord personal en {0}%+",
   "ScosuDaily:last_played": "Última partida {0}",
   "ScosuDaily:log_in_for_tasks": "Inicia sesión para ver las tareas diarias",
   "ScosuDaily:long_map": "Supera un mapa de {0}+ minutos",

@@ -720,7 +720,7 @@
   "ScosuDashboard:players_so_far": "Пока игроков: {0}",
   "ScosuDashboard:playing": "В игре",
   "ScosuDashboard:room_badge": "Комната · {0}/{1}",
-  "ScosuDashboard:room_badge_open": "Комната · {0} вн.",
+  "ScosuDashboard:room_badge_open": "Комната · {0} чел.",
   "ScosuDashboard:search_placeholder": "Поиск игроков, комнат или карт",
   "ScosuDashboard:spectate": "Наблюдать",
   "ScosuDashboard:standings": "Таблица",
