@@ -4,6 +4,7 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using JetBrains.Annotations;
+using osu.Framework.Localisation;
 
 namespace osu.Game.Localisation
 {
@@ -59,7 +60,8 @@ namespace osu.Game.Localisation
         fr,
 
         // TODO: Requires Hebrew glyphs to be added to resources (and possibly also RTL support).
-        [Description(@"हिन्दी")]
+        // Written with the prepared Hindi glyphs, as the name is shown in every language.
+        [LocalisableDescription(typeof(HindiText), nameof(HindiText.LanguageName))]
         hi,
 
         // [Description(@"עברית")]

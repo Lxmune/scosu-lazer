@@ -532,6 +532,13 @@ namespace osu.Game
 
             var numericStore = new FontStore(Host.Renderer, new TimedExpiryGlyphStore(Resources, @"Fonts/Torus/Torus-Light-Numeric"), scaleAdjust: 600);
             Fonts.AddStore(numericStore);
+
+            Fonts.AddStore(new HindiFontStore(Host.Renderer, store =>
+            {
+                AddFont(Resources, @"Fonts/NotoDevanagari/NotoDevanagari-Regular", store);
+                AddFont(Resources, @"Fonts/NotoDevanagari/NotoDevanagari-SemiBold", store);
+                AddFont(Resources, @"Fonts/NotoDevanagari/NotoDevanagari-Bold", store);
+            }));
         }
 
         protected override void LoadComplete()

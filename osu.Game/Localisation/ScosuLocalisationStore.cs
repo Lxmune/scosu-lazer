@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -25,34 +26,57 @@ namespace osu.Game.Localisation
         private const string resource_prefix = @"osu.Game.Resources.Localisation.";
 
         private readonly ResourceManagerLocalisationStore osuStore;
-        private readonly IReadOnlyDictionary<string, string> translations;
+        private readonly Lazy<Dictionary<string, string>> translations;
 
         public CultureInfo EffectiveCulture => osuStore.EffectiveCulture;
 
         public ScosuLocalisationStore(string cultureCode)
         {
             osuStore = new ResourceManagerLocalisationStore(cultureCode);
-            translations = EffectiveCulture.Name == @"en" ? new Dictionary<string, string>() : ReadTranslations(EffectiveCulture.Name);
+            // The stores of all languages are made at startup: read a language's texts when it is used.
+            translations = new Lazy<Dictionary<string, string>>(() => EffectiveCulture.Name == @"en" ? new Dictionary<string, string>() : loadTranslations(EffectiveCulture.Name));
+        }
+
+        private static Dictionary<string, string> loadTranslations(string culture)
+        {
+            var texts = ReadTranslations(culture);
+            var supplemental = readFile($@"{culture}-osu");
+
+            if (supplemental != null)
+            {
+                foreach (var (key, value) in supplemental)
+                    texts.TryAdd(key, value);
+            }
+
+            if (culture == @"hi")
+            {
+                foreach (string key in texts.Keys)
+                    texts[key] = HindiText.Encode(texts[key]);
+            }
+
+            return texts;
         }
 
         /// <summary>
         /// The texts of one language, by key without <see cref="KEY_PREFIX"/>. Empty if scosu has none.
         /// </summary>
-        public static Dictionary<string, string> ReadTranslations(string cultureName)
+        public static Dictionary<string, string> ReadTranslations(string cultureName) => readFile(cultureName) ?? new Dictionary<string, string>();
+
+        private static Dictionary<string, string>? readFile(string cultureName)
         {
             using (var stream = typeof(ScosuLocalisationStore).Assembly.GetManifestResourceStream($@"{resource_prefix}{cultureName}.json"))
             {
                 if (stream == null)
-                    return new Dictionary<string, string>();
+                    return null;
 
                 using (var reader = new StreamReader(stream))
-                    return JsonConvert.DeserializeObject<Dictionary<string, string>>(reader.ReadToEnd()) ?? new Dictionary<string, string>();
+                    return JsonConvert.DeserializeObject<Dictionary<string, string>>(reader.ReadToEnd());
             }
         }
 
         public string? Get(string lookup)
         {
-            if (lookup.StartsWith(KEY_PREFIX, System.StringComparison.Ordinal) && translations.TryGetValue(lookup.Substring(KEY_PREFIX.Length), out string? translation))
+            if (lookup.StartsWith(KEY_PREFIX, StringComparison.Ordinal) && translations.Value.TryGetValue(lookup.Substring(KEY_PREFIX.Length), out string? translation))
                 return translation;
 
             return osuStore.Get(lookup);

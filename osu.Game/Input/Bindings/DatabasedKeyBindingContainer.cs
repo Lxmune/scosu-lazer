@@ -18,9 +18,11 @@ namespace osu.Game.Input.Bindings
     /// A KeyBindingInputManager with a database backing for custom overrides.
     /// </summary>
     /// <typeparam name="T">The type of the custom action.</typeparam>
-    public partial class DatabasedKeyBindingContainer<T> : KeyBindingContainer<T>
+    public partial class DatabasedKeyBindingContainer<T> : KeyBindingContainer<T>, IActiveKeyBindings
         where T : struct
     {
+        IEnumerable<IKeyBinding> IActiveKeyBindings.ActiveBindings => KeyBindings;
+
         private readonly RulesetInfo ruleset;
 
         private readonly int? variant;
