@@ -167,7 +167,7 @@ namespace osu.Game.Overlays.FirstRunSetup
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
                             Colour = colourProvider.Light1,
-                            Text = Language.GetDescription(),
+                            Text = Language.GetLocalisableDescription(),
                         }
                     });
                 }
