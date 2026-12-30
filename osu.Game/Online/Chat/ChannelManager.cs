@@ -695,6 +695,20 @@ namespace osu.Game.Online.Chat
 
             joinedChannels.Remove(channel);
 
+            // scosu: a spectator chat can't be reopened from here, it comes with watching someone.
+            if (channel.Type != ChannelType.Spectator)
+                rememberClosedChannel(channel);
+
+            if (channel.Joined.Value)
+            {
+                if (sendLeaveRequest)
+                    api.Queue(new LeaveChannelRequest(channel));
+                channel.Joined.Value = false;
+            }
+        }
+
+        private void rememberClosedChannel(Channel channel)
+        {
             // Prevent the closedChannel list from exceeding the max size
             // by removing the oldest element
             if (closedChannels.Count >= closed_channels_max_size)
@@ -706,13 +720,6 @@ namespace osu.Game.Online.Chat
             closedChannels.Add(channel.Type == ChannelType.PM
                 ? new ClosedChannel(ChannelType.PM, channel.Users.Single().Id)
                 : new ClosedChannel(channel.Type, channel.Id));
-
-            if (channel.Joined.Value)
-            {
-                if (sendLeaveRequest)
-                    api.Queue(new LeaveChannelRequest(channel));
-                channel.Joined.Value = false;
-            }
         }
 
         /// <summary>

@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Reflection;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
@@ -133,6 +135,97 @@ namespace osu.Game.Tests.Visual.Gameplay
                 dummyAPI.HandleRequest = null;
             });
         }
+
+        /// <summary>
+        /// A request that fails is sent again, and so is one for a chat the server closed while still watching.
+        /// </summary>
+        [Test]
+        public void TestChatComesBack()
+        {
+            int opened = 0;
+            bool failing = false;
+            HttpStatusCode? failure = null;
+            ChannelManager channelManager = null!;
+
+            AddStep("scosu server", () =>
+            {
+                opened = 0;
+                failing = true;
+                failure = null;
+                dummyAPI.Endpoints.RanksByStableScore = true;
+                dummyAPI.HandleRequest = request =>
+                {
+                    switch (request)
+                    {
+                        case OpenSpectatorChannelRequest open:
+                            opened++;
+
+                            if (failing)
+                            {
+                                open.SetFailureMetadata(failure);
+                                open.TriggerFailure(new WebException("no answer"));
+                            }
+                            else
+                                open.TriggerSuccess(new APIChatChannel { ChannelID = open.UserId + 1000, RecentMessages = new List<Message>() });
+
+                            return true;
+
+                        case GetMessagesRequest messages:
+                            messages.TriggerSuccess(new List<Message>());
+                            return true;
+
+                        case LeaveChannelRequest:
+                            return true;
+                    }
+
+                    return false;
+                };
+
+                Add(channelManager = dependenciesScreen.ChannelManager);
+            });
+
+            loadSpectatingScreen();
+            AddUntilStep("asked again", () => opened, () => Is.GreaterThan(1));
+            AddAssert("no chat yet", () => display.Alpha, () => Is.Zero);
+            AddStep("server answers", () => failing = false);
+            AddUntilStep("chat shown", () => display.Alpha, () => Is.EqualTo(1).Within(0.01f));
+
+            AddStep("server closes the chat", () =>
+            {
+                failing = true;
+                // What ChannelManager does when the server says so.
+                var channel = channelManager.JoinedChannels.Single();
+                typeof(ChannelManager).GetMethod("leaveChannel", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(channelManager, new object[] { channel, false });
+            });
+            AddUntilStep("chat hidden", () => display.Alpha, () => Is.Zero.Within(0.01f));
+            AddStep("server answers", () => failing = false);
+            AddUntilStep("chat back", () => display.Alpha == 1 && channelManager.JoinedChannels.Count == 1);
+
+            AddStep("stop watching", () => spectatorScreen.Exit());
+            AddUntilStep("chat closed", () => channelManager.JoinedChannels.Count, () => Is.Zero);
+
+            AddStep("blocked by the next player", () =>
+            {
+                opened = 0;
+                failing = true;
+                failure = HttpStatusCode.Forbidden;
+            });
+            loadSpectatingScreen();
+            AddUntilStep("asked", () => opened, () => Is.EqualTo(1));
+            AddStep("remember when", () => askedAt = Time.Current);
+            AddUntilStep("wait", () => Time.Current - askedAt > 2000);
+            AddAssert("not asked again", () => opened, () => Is.EqualTo(1));
+            AddStep("exit", () => spectatorScreen.Exit());
+            AddStep("other server", () =>
+            {
+                dummyAPI.Endpoints.RanksByStableScore = false;
+                dummyAPI.HandleRequest = null;
+            });
+        }
+
+        private double askedAt;
+
+        private SpectatorChatDisplay display => spectatorScreen.ChildrenOfType<SpectatorChatDisplay>().Single();
 
         private Player player => this.ChildrenOfType<Player>().Single();
 

@@ -50,6 +50,7 @@ namespace osu.Game.Overlays.Dashboard.Now
         private UserActivity.InGame activity;
         private APIBeatmap? beatmap;
         private bool watching;
+        private bool shouldWatch = true;
 
         private OsuSpriteText liveText = null!;
         private Box progress = null!;
@@ -151,8 +152,31 @@ namespace osu.Game.Overlays.Dashboard.Now
             showActivity();
 
             spectatorClient.OnNewFrames += onNewFrames;
-            spectatorClient.WatchUser(User.Id);
-            watching = true;
+            updateWatching();
+        }
+
+        /// <summary>
+        /// Whether to receive their play. Turned off while the dashboard is closed: this card stays around until it opens again.
+        /// </summary>
+        public void SetWatching(bool value)
+        {
+            shouldWatch = value;
+
+            if (IsLoaded)
+                updateWatching();
+        }
+
+        private void updateWatching()
+        {
+            if (watching == shouldWatch)
+                return;
+
+            watching = shouldWatch;
+
+            if (watching)
+                spectatorClient.WatchUser(User.Id);
+            else
+                spectatorClient.StopWatchingUser(User.Id);
         }
 
         /// <summary>

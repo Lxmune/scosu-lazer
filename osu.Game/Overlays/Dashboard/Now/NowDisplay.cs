@@ -272,6 +272,10 @@ namespace osu.Game.Overlays.Dashboard.Now
             {
                 updatePresenceWatch();
 
+                // Here rather than when they are disposed: a closed dashboard doesn't update, so its cards stay until it opens again.
+                foreach (var card in liveCards.Values)
+                    card.SetWatching(state.NewValue == Visibility.Visible);
+
                 if (state.NewValue == Visibility.Visible)
                     pollRooms();
                 else
@@ -355,7 +359,9 @@ namespace osu.Game.Overlays.Dashboard.Now
                     if (metadataClient.GetPresence(user.Id)?.Activity is not UserActivity.InGame activity || !isPlaying(activity))
                         continue;
 
-                    addCard(liveCards[user.Id] = new NowLivePlayCard(user, activity, isFriend(user.Id)));
+                    var card = new NowLivePlayCard(user, activity, isFriend(user.Id));
+                    card.SetWatching(OverlayState.Value == Visibility.Visible);
+                    addCard(liveCards[user.Id] = card);
                 }
             }));
         }
