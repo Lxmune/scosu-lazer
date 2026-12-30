@@ -265,6 +265,12 @@ namespace osu.Game
         /// </remarks>
         protected virtual int UnhandledExceptionsBeforeCrash => DebugUtils.IsDebugBuild ? 0 : 1;
 
+        static OsuGameBase()
+        {
+            // scosu: before anything loads a picture.
+            ImageFormatRestrictions.Apply();
+        }
+
         public OsuGameBase()
         {
             Name = GAME_NAME;
