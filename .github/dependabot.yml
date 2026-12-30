@@ -44,3 +44,13 @@ updates:
   - dependency-name: Microsoft.AspNetCore.SignalR.Client
     versions:
     - 3.1.11
+# scosu: keeps the actions' pinned commits up to date. New versions wait a week, so a bad release has time to be noticed.
+- package-ecosystem: github-actions
+  directory: "/"
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7
+  groups:
+    actions:
+      patterns: ["*"]
