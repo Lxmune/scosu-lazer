@@ -46,7 +46,6 @@ namespace osu.Game.Tests.NonVisual
         {
             var before = board(@"2026-12-19", (1, @"one_miss", false));
             var after = board(@"2026-12-19", (1, @"one_miss", true));
-            after.DayComplete = true;
 
             Assert.That(DailyTaskToasts.BecameFull(before, after), Is.True);
             Assert.That(DailyTaskToasts.BecameFull(after, after), Is.False);
@@ -64,6 +63,20 @@ namespace osu.Game.Tests.NonVisual
             // Hearts of another day: no count.
             Assert.That(DailyTaskToasts.FullDay(after, status(@"2026-12-18", fullDays: 1, todayFull: false)).ToString(),
                 Is.EqualTo("Full day: every task done today."));
+        }
+
+        [Test]
+        public void TestDayCountedForStreaksIsNotFull()
+        {
+            var before = board(@"2026-12-31", (0, @"gain_ranked_score", false), (1, @"take_first", true), (2, @"modded_pass", true), (3, @"new_map", false));
+            var counted = board(@"2026-12-31", (0, @"gain_ranked_score", false), (1, @"take_first", true), (2, @"modded_pass", true), (3, @"new_map", true));
+            var full = board(@"2026-12-31", (0, @"gain_ranked_score", true), (1, @"take_first", true), (2, @"modded_pass", true), (3, @"new_map", true));
+            // The server sets this at three tasks out of four.
+            counted.DayComplete = full.DayComplete = true;
+
+            Assert.That(DailyTaskToasts.BecameFull(before, counted), Is.False);
+            Assert.That(DailyTaskToasts.NewlyCompleted(before, counted).Select(t => t.Slot), Is.EqualTo(new[] { 3 }));
+            Assert.That(DailyTaskToasts.BecameFull(counted, full), Is.True);
         }
 
         private static APIDailyTasks board(string day, params (int slot, string kind, bool completed)[] tasks) => new APIDailyTasks

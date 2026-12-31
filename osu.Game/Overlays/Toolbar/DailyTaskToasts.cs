@@ -32,10 +32,13 @@ namespace osu.Game.Overlays.Toolbar
         }
 
         /// <summary>
-        /// Whether today just became a full day (every task done).
+        /// Whether today just became a full day (every task done). <see cref="APIDailyTasks.DayComplete"/> doesn't say that:
+        /// it is set once the day counts for the streaks, one task earlier.
         /// </summary>
         public static bool BecameFull(APIDailyTasks? before, APIDailyTasks after)
-            => before != null && before.Day == after.Day && !before.DayComplete && after.DayComplete;
+            => before != null && before.Day == after.Day && !isFull(before) && isFull(after);
+
+        private static bool isFull(APIDailyTasks board) => board.Tasks.Count > 0 && board.Tasks.All(task => task.Completed);
 
         /// <summary>
         /// "Daily task done: Pass a map you've never played (2/4)"
