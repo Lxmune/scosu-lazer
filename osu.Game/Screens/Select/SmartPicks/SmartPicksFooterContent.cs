@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -29,6 +30,7 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         private readonly SmartPicksOverlay overlay;
         private readonly IBindable<bool> hasSelection = new BindableBool();
+        private readonly IBindable<SmartPickMapState> selectedMap = new Bindable<SmartPickMapState>();
         private readonly IBindable<bool> canRefresh = new BindableBool();
 
         private OsuSpriteText hintText = null!;
@@ -58,7 +60,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Text = ScosuSmartPicksStrings.KeyboardHints,
+                        Text = ScosuSmartPicksStrings.KeyboardHintsDownload,
                         Font = OsuFont.GetFont(size: 14, weight: FontWeight.Medium),
                         Colour = fade_colour,
                     },
@@ -91,10 +93,27 @@ namespace osu.Game.Screens.Select.SmartPicks
             base.LoadComplete();
 
             hasSelection.BindTo(overlay.HasSelection);
-            hasSelection.BindValueChanged(v => selectButton.Enabled.Value = v.NewValue, true);
+            selectedMap.BindTo(overlay.SelectedMap);
+            hasSelection.BindValueChanged(_ => updateSelectButton());
+            selectedMap.BindValueChanged(_ => updateSelectButton(), true);
 
             canRefresh.BindTo(overlay.CanRefresh);
             canRefresh.BindValueChanged(v => refreshButton.Enabled.Value = v.NewValue, true);
+        }
+
+        private void updateSelectButton()
+        {
+            var state = selectedMap.Value;
+
+            selectButton.Enabled.Value = hasSelection.Value && (state.IsInstalled || state.CanDownload);
+            selectButton.SetContent(state.Download switch
+            {
+                _ when !hasSelection.Value || state.IsInstalled => ScosuSmartPicksStrings.SelectMap,
+                SmartPickDownloadState.Downloading => ScosuSmartPicksStrings.Downloading(SmartPicksFormatting.FormatPercent(state.Progress)),
+                SmartPickDownloadState.Queued => ScosuSmartPicksStrings.Queued,
+                SmartPickDownloadState.Importing => ScosuSmartPicksStrings.Importing,
+                _ => ScosuSmartPicksStrings.Download,
+            }, !hasSelection.Value || state.IsInstalled ? FontAwesome.Solid.ChevronRight : FontAwesome.Solid.Download);
         }
 
         protected override void PopIn()
@@ -110,7 +129,7 @@ namespace osu.Game.Screens.Select.SmartPicks
         }
 
         /// <summary>
-        /// Other picks for the same filter: quieter than <see cref="SelectMapButton"/>, which stays the main action.
+        /// Loads the list again: quieter than <see cref="SelectMapButton"/>, which stays the main action.
         /// </summary>
         private partial class RefreshButton : OsuClickableContainer
         {
@@ -121,7 +140,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             {
                 AutoSizeAxes = Axes.X;
                 Height = 42;
-                TooltipText = ScosuSmartPicksStrings.ShowOtherPicksF5;
+                TooltipText = ScosuSmartPicksStrings.RefreshTooltip;
             }
 
             [BackgroundDependencyLoader]
@@ -211,9 +230,20 @@ namespace osu.Game.Screens.Select.SmartPicks
             }
         }
 
+        /// <summary>
+        /// Plays the selected map, or downloads it first.
+        /// </summary>
         private partial class SelectMapButton : OsuClickableContainer
         {
             private Box background = null!;
+            private OsuSpriteText label = null!;
+            private SpriteIcon icon = null!;
+
+            public void SetContent(LocalisableString text, IconUsage usage)
+            {
+                label.Text = text;
+                icon.Icon = usage;
+            }
 
             public SelectMapButton()
             {
@@ -249,20 +279,18 @@ namespace osu.Game.Screens.Select.SmartPicks
                             Spacing = new Vector2(10, 0),
                             Children = new Drawable[]
                             {
-                                new OsuSpriteText
+                                label = new OsuSpriteText
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    Text = ScosuSmartPicksStrings.SelectMap,
                                     Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
                                     Colour = ink_colour,
                                 },
-                                new SpriteIcon
+                                icon = new SpriteIcon
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
                                     Size = new Vector2(12),
-                                    Icon = FontAwesome.Solid.ChevronRight,
                                     Colour = ink_colour,
                                 }
                             }

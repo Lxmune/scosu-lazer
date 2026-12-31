@@ -35,7 +35,7 @@ namespace osu.Game.Online.API.Requests
         public static LocalisableString ToDisplayLabel(this SmartPicksCategory category) => category switch
         {
             SmartPicksCategory.ForYou => ScosuSmartPicksStrings.ForYou,
-            SmartPicksCategory.BestGains => ScosuSmartPicksStrings.BestGains,
+            SmartPicksCategory.BestGains => ScosuSmartPicksStrings.ScoreFarm,
             SmartPicksCategory.AlmostFc => ScosuSmartPicksStrings.AlmostFc,
             SmartPicksCategory.Unplayed => ScosuSmartPicksStrings.Discover,
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
@@ -78,6 +78,12 @@ namespace osu.Game.Online.API.Requests
         /// How many picks to ask for, or <c>null</c> for the server's default (5).
         /// </summary>
         public int? Limit { get; set; }
+
+        /// <summary>
+        /// Filters and the sort order, as query parameters (see <c>SmartPickFilterCriteria.CreateServerOptions</c>).
+        /// Servers that don't know them ignore them.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> Options { get; set; } = new Dictionary<string, string>();
 
         private IReadOnlyList<int> exclude = Array.Empty<int>();
 
@@ -144,6 +150,9 @@ namespace osu.Game.Online.API.Requests
 
             if (ExcludeQueryParameter != null)
                 req.AddParameter(@"exclude", ExcludeQueryParameter);
+
+            foreach (var (name, value) in Options)
+                req.AddParameter(name, value);
 
             return req;
         }

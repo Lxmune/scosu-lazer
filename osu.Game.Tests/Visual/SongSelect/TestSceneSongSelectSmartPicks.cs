@@ -40,7 +40,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
-        public void TestSelectLocalDifficultyAndFallbackToOverlayForMissingMap()
+        public void TestSelectLocalDifficultyAndOpenPageOverList()
         {
             int targetLocalBeatmapId = 0;
             const int missing_beatmap_id = 999999;
@@ -147,15 +147,15 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep("reopen smart picks", () => this.ChildrenOfType<FooterButtonSmartPicks>().Single().TriggerClick());
             AddUntilStep("overlay visible", () => this.ChildrenOfType<SmartPicksOverlay>().Single().State.Value == Visibility.Visible);
 
-            AddStep("select second pick (missing local map) and confirm", () =>
+            AddStep("open the second pick's page", () =>
             {
                 var overlay = this.ChildrenOfType<SmartPicksOverlay>().Single();
                 overlay.SelectIndex(1);
-                overlay.ConfirmSelected();
+                overlay.PageRequested!(overlay.SelectedPick!);
             });
 
-            AddUntilStep("overlay closed and beatmap set overlay opened for missing map", () =>
-                this.ChildrenOfType<SmartPicksOverlay>().Single().State.Value == Visibility.Hidden
+            AddUntilStep("page opened, the list still there", () =>
+                this.ChildrenOfType<SmartPicksOverlay>().Single().State.Value == Visibility.Visible
                 && beatmapSetOverlay.State.Value == Visibility.Visible
                 && requestedBeatmapOverlayId == missing_beatmap_id);
         }

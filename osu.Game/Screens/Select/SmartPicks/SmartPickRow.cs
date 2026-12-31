@@ -23,16 +23,16 @@ using osuTK.Graphics;
 namespace osu.Game.Screens.Select.SmartPicks
 {
     /// <summary>
-    /// One pick as a compact table row: the cover thumbnail and song, then stars, length, best score,
-    /// estimated gain and gain per minute in columns that line up with <see cref="SmartPickTableHeader"/>.
+    /// One pick as a compact table row: the cover thumbnail and song, then its numbers in columns that line up with
+    /// <see cref="SmartPickTableHeader"/>, and a button that downloads the map or, once it is there, plays it.
     /// </summary>
     public partial class SmartPickRow : OsuClickableContainer
     {
-        public const float ROW_HEIGHT = 60;
+        public const float ROW_HEIGHT = 48;
 
-        private const float thumb_width = 80;
-        private const float narrow_thumb_width = 58;
-        private const float thumb_gap = 12;
+        private const float thumb_width = 66;
+        private const float narrow_thumb_width = 48;
+        private const float thumb_gap = 10;
 
         private static readonly Color4 row_bg = Color4Extensions.FromHex(@"221e31");
         private static readonly Color4 row_selected_bg = Color4Extensions.FromHex(@"3a2f5c");
@@ -42,7 +42,32 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         public APISmartPick Pick { get; }
 
-        public Action<APISmartPick>? OnDoubleClicked { get; init; }
+        /// <summary>
+        /// Called on a double click and by the button at the end: play the map, or get it first.
+        /// </summary>
+        public Action? Confirmed { get; set; }
+
+        private SmartPickMapState mapState;
+
+        /// <summary>
+        /// Whether the map is installed or on its way.
+        /// </summary>
+        public SmartPickMapState MapState
+        {
+            get => mapState;
+            set
+            {
+                if (mapState == value)
+                    return;
+
+                mapState = value;
+
+                if (actionButton != null)
+                    actionButton.MapState = value;
+            }
+        }
+
+        private SmartPickActionButton? actionButton;
 
         private bool selected;
 
@@ -94,7 +119,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             {
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
-                CornerRadius = 10,
+                CornerRadius = 9,
                 Children = new Drawable[]
                 {
                     backgroundBox = new Box
@@ -109,7 +134,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                         Origin = Anchor.CentreLeft,
                         X = 3,
                         Width = 3,
-                        Height = ROW_HEIGHT - 26,
+                        Height = ROW_HEIGHT - 22,
                         Colour = kindColour,
                     },
                     columns = new GridContainer
@@ -136,9 +161,9 @@ namespace osu.Game.Screens.Select.SmartPicks
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
                                             Width = thumb_width,
-                                            Height = ROW_HEIGHT - 14,
+                                            Height = ROW_HEIGHT - 10,
                                             Masking = true,
-                                            CornerRadius = 7,
+                                            CornerRadius = 6,
                                             Children = new Drawable[]
                                             {
                                                 // Seen while the cover loads, and for sets without one.
@@ -168,21 +193,21 @@ namespace osu.Game.Screens.Select.SmartPicks
                                                 RelativeSizeAxes = Axes.X,
                                                 AutoSizeAxes = Axes.Y,
                                                 Direction = FillDirection.Vertical,
-                                                Spacing = new Vector2(0, 3),
+                                                Spacing = new Vector2(0, 1),
                                                 Children = new Drawable[]
                                                 {
                                                     new TruncatingSpriteText
                                                     {
                                                         RelativeSizeAxes = Axes.X,
                                                         Text = Pick.Title,
-                                                        Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                                                        Font = OsuFont.GetFont(size: 15, weight: FontWeight.Bold),
                                                         Colour = Color4.White,
                                                     },
                                                     new TruncatingSpriteText
                                                     {
                                                         RelativeSizeAxes = Axes.X,
                                                         Text = $@"{Pick.Difficulty}  ·  {Pick.Artist}",
-                                                        Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                                                        Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
                                                         Colour = sub_colour,
                                                     },
                                                 }
@@ -197,8 +222,16 @@ namespace osu.Game.Screens.Select.SmartPicks
                                 },
                                 createValueText(SmartPicksFormatting.FormatLength(Pick.LengthSeconds), sub_colour),
                                 createValueText(Pick.BestScore > 0 ? SmartPicksFormatting.FormatGain(Pick.BestScore).TrimStart('+') : @"—", sub_colour),
-                                createValueText(SmartPicksFormatting.FormatGain(Pick.EstimatedGain), mint_colour, size: 18),
+                                createValueText(formatGain(SmartPicksFormatting.GetLikelyGain(Pick)), mint_colour, size: 17),
+                                createValueText(formatGain(Pick.EstimatedGain), sub_colour),
                                 gainPerMinuteText = createValueText(formatGainPerMinute(Pick), sub_colour),
+                                actionButton = new SmartPickActionButton
+                                {
+                                    Anchor = Anchor.CentreRight,
+                                    Origin = Anchor.CentreRight,
+                                    MapState = mapState,
+                                    Action = () => Confirmed?.Invoke(),
+                                },
                             }
                         }
                     },
@@ -207,7 +240,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                     {
                         RelativeSizeAxes = Axes.Both,
                         Masking = true,
-                        CornerRadius = 10,
+                        CornerRadius = 9,
                         BorderThickness = 2,
                         BorderColour = Color4.Transparent,
                         Alpha = 0,
@@ -251,15 +284,15 @@ namespace osu.Game.Screens.Select.SmartPicks
             Colour = colour,
         };
 
+        private static string formatGain(long gain) => gain > 0 ? SmartPicksFormatting.FormatGain(gain) : @"—";
+
         /// <summary>
-        /// The gain per minute of play without the "/ min" suffix the column header already gives, or a dash when unknown.
+        /// The likely gain per minute of play without the "/ min" suffix the column header already gives, or a dash when unknown.
         /// </summary>
         private static string formatGainPerMinute(APISmartPick pick)
         {
-            if (pick.LengthSeconds <= 0 || pick.EstimatedGain <= 0)
-                return @"—";
-
-            return SmartPicksFormatting.FormatGain((long)Math.Round(pick.EstimatedGain * 60.0 / pick.LengthSeconds));
+            double rate = SmartPickFilterCriteria.GainPerMinute(pick);
+            return rate > 0 ? SmartPicksFormatting.FormatGain((long)Math.Round(rate)) : @"—";
         }
 
         protected override void LoadComplete()
@@ -282,7 +315,7 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         protected override bool OnDoubleClick(DoubleClickEvent e)
         {
-            OnDoubleClicked?.Invoke(Pick);
+            Confirmed?.Invoke();
             return true;
         }
 
@@ -299,7 +332,7 @@ namespace osu.Game.Screens.Select.SmartPicks
 
             backgroundBox.FadeColour(targetBg, duration, Easing.OutQuint);
             // Gain per minute follows the accent, as the design's purple column.
-            gainPerMinuteText.Colour = Pick.LengthSeconds > 0 && Pick.EstimatedGain > 0 ? violet : sub_colour;
+            gainPerMinuteText.Colour = SmartPickFilterCriteria.GainPerMinute(Pick) > 0 ? violet : sub_colour;
             selectionBorder.BorderColour = violet;
             selectionBorder.FadeTo(selected ? 1 : 0, duration, Easing.OutQuint);
             cardContainer.EdgeEffect = selected

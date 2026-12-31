@@ -10,12 +10,13 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Threading;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
+using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 
 namespace osu.Game.Screens.Select.SmartPicks
 {
     /// <summary>
-    /// Search, sort and filters for the picks already loaded. Changes apply locally; nothing is requested from the server.
+    /// Search, sort and filters for the picks.
     /// </summary>
     public partial class SmartPickFilterBar : CompositeDrawable
     {
@@ -103,7 +104,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                 },
                 InstalledButton = new SmartPickFilterButton(106)
                 {
-                    Icon = FontAwesome.Solid.Download,
+                    Icon = FontAwesome.Solid.Hdd,
                     Text = ScosuSmartPicksStrings.Installed,
                     TooltipText = ScosuSmartPicksStrings.OnlyMapsAlreadyDownloaded,
                     Action = () => update(c => c.InstalledOnly = !c.InstalledOnly),
@@ -142,7 +143,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             base.LoadComplete();
 
             // The box sets its default placeholder while loading, so ours goes in afterwards.
-            SearchBox.PlaceholderText = ScosuSmartPicksStrings.SearchPicks;
+            SearchBox.PlaceholderText = ScosuSmartPicksStrings.SearchMaps;
 
             SearchBox.Current.BindValueChanged(e =>
             {
@@ -204,12 +205,37 @@ namespace osu.Game.Screens.Select.SmartPicks
             Changed?.Invoke();
         }
 
+        /// <summary>
+        /// Takes over criteria from an earlier list, without calling <see cref="Changed"/>.
+        /// </summary>
+        public void Restore(SmartPickFilterCriteria criteria)
+        {
+            Criteria.CopyFrom(criteria);
+            SearchBox.Current.Value = criteria.SearchText;
+            pendingSearch?.Cancel();
+            updateButtons();
+        }
+
+        private SmartPicksCategory category;
+
+        /// <summary>
+        /// The category shown, whose own order the sort button names.
+        /// </summary>
+        public SmartPicksCategory Category
+        {
+            set
+            {
+                category = value;
+                updateButtons();
+            }
+        }
+
         private void updateButtons()
         {
-            if (!IsLoaded && SortButton == null)
+            if (SortButton == null)
                 return;
 
-            SortButton.Text = SmartPickFilterLabels.FormatSortText(Criteria.Sort);
+            SortButton.Text = SmartPickFilterLabels.FormatSortText(SmartPickFilterCriteria.EffectiveSort(Criteria.Sort, category));
             SortButton.Active = Criteria.Sort != SmartPickSortMode.Recommended;
 
             LengthButton.Text = SmartPickFilterLabels.FormatLengthText(Criteria.Length);

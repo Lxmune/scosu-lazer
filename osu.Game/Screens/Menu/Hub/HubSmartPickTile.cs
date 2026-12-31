@@ -30,7 +30,7 @@ namespace osu.Game.Screens.Menu.Hub
     /// <summary>
     /// scosu: a map where the player can gain ranked score, or a few of them when there is room (see <see cref="ShowList"/>),
     /// from song select's smart picks. It takes the place of tiles that have nothing to show (see <see cref="MenuHubPage"/>).
-    /// Clicking a pick opens it in song select, or its page if the map isn't installed.
+    /// Clicking a pick opens it in song select, or downloads its map first.
     /// </summary>
     public partial class HubSmartPickTile : HubTile
     {
@@ -56,6 +56,9 @@ namespace osu.Game.Screens.Menu.Hub
 
         [Resolved]
         private OsuGame? game { get; set; }
+
+        [Resolved]
+        private SmartPicksSession? session { get; set; }
 
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
         private readonly BindableBool hasPicks = new BindableBool();
@@ -95,6 +98,9 @@ namespace osu.Game.Screens.Menu.Hub
             apiState.BindTo(api.State);
             apiState.BindValueChanged(_ => Schedule(reset));
             ruleset.BindValueChanged(_ => reset());
+
+            if (session != null)
+                session.Changed += updateMapStates;
 
             // The page may have asked before this was loaded.
             if (wanted)
@@ -156,6 +162,7 @@ namespace osu.Game.Screens.Menu.Hub
         private void setPicks(IReadOnlyList<APISmartPick> value)
         {
             picks = value;
+            session?.Track(picks);
             display();
             hasPicks.Value = picks.Count > 0;
         }
@@ -181,6 +188,7 @@ namespace osu.Game.Screens.Menu.Hub
             {
                 SetEyebrowDetail(SmartPicksFormatting.FormatTotalGainText(picks));
                 Body.AddRange(picks.Select(pick => new PickRow(pick, () => open(pick)) { Height = row_height }));
+                updateMapStates();
                 return;
             }
 
@@ -220,8 +228,37 @@ namespace osu.Game.Screens.Menu.Hub
 
             LocalisableString perMinute = SmartPicksFormatting.FormatGainPerMinuteText(featured.EstimatedGain, featured.LengthSeconds);
             string gain = SmartPicksFormatting.FormatGain(featured.EstimatedGain);
-            SetFoot(FontAwesome.Solid.ArrowUp, featured.LengthSeconds > 0 ? LocalisableString.Interpolate($@"{gain} · {perMinute}") : gain, ScosuMenuStyle.VIOLET_INK);
+            featuredGain = featured.LengthSeconds > 0 ? LocalisableString.Interpolate($@"{gain} · {perMinute}") : gain;
             SetAction(() => open(featured));
+            updateMapStates();
+        }
+
+        private LocalisableString featuredGain;
+
+        /// <summary>
+        /// Shows how far the downloads are in place of the gains.
+        /// </summary>
+        private void updateMapStates()
+        {
+            if (session == null && !showList && picks.Count > 0)
+                SetFoot(FontAwesome.Solid.ArrowUp, featuredGain, ScosuMenuStyle.VIOLET_INK);
+
+            if (session == null || picks.Count == 0)
+                return;
+
+            if (showList)
+            {
+                foreach (var row in Body.OfType<PickRow>())
+                    row.SetMapState(session.GetState(row.Pick));
+                return;
+            }
+
+            var state = session.GetState(picks[0]);
+
+            if (state.IsInstalled || state.CanDownload)
+                SetFoot(state.IsInstalled ? FontAwesome.Solid.ArrowUp : FontAwesome.Solid.Download, featuredGain, ScosuMenuStyle.VIOLET_INK);
+            else
+                SetFoot(FontAwesome.Solid.Download, SmartPicksFormatting.FormatMapStateTooltip(state), ScosuMenuStyle.VIOLET_INK);
         }
 
         private static string details(APISmartPick pick)
@@ -232,8 +269,22 @@ namespace osu.Game.Screens.Menu.Hub
             var local = pick.BeatmapId > 0 ? beatmaps?.QueryBeatmap(b => b.OnlineID == pick.BeatmapId && !b.Hidden) : null;
 
             if (local?.BeatmapSet != null)
+            {
+                session?.Choose(pick);
                 game?.PresentBeatmap(local.BeatmapSet, b => b.OnlineID == pick.BeatmapId);
-            else if (pick.BeatmapId > 0)
+                return;
+            }
+
+            // Its page is for maps that can't be downloaded from here.
+            var state = session?.GetState(pick).Download ?? SmartPickDownloadState.Unavailable;
+
+            if (state != SmartPickDownloadState.Unavailable)
+            {
+                session?.Download(pick);
+                return;
+            }
+
+            if (pick.BeatmapId > 0)
                 beatmapOverlay?.FetchAndShowBeatmap(pick.BeatmapId);
             else if (pick.BeatmapSetId > 0)
                 beatmapOverlay?.FetchAndShowBeatmapSet(pick.BeatmapSetId);
@@ -254,6 +305,10 @@ namespace osu.Game.Screens.Menu.Hub
         protected override void Dispose(bool isDisposing)
         {
             request?.Cancel();
+
+            if (session != null)
+                session.Changed -= updateMapStates;
+
             base.Dispose(isDisposing);
         }
 
@@ -262,10 +317,34 @@ namespace osu.Game.Screens.Menu.Hub
         /// </summary>
         public partial class PickRow : OsuClickableContainer
         {
+            public readonly APISmartPick Pick;
+
             private readonly OsuSpriteText title;
+            private readonly OsuSpriteText gain;
+            private readonly SpriteIcon downloadIcon;
+
+            /// <summary>
+            /// The gain, with an icon while the map isn't there, or how far its download is.
+            /// </summary>
+            public void SetMapState(SmartPickMapState state)
+            {
+                bool downloading = state.Download == SmartPickDownloadState.Downloading;
+
+                gain.Text = downloading ? $@"{SmartPicksFormatting.FormatPercent(state.Progress)}%" : SmartPicksFormatting.FormatGain(Pick.EstimatedGain);
+                downloadIcon.Alpha = state.IsInstalled ? 0 : 1;
+                downloadIcon.Icon = state.Download switch
+                {
+                    SmartPickDownloadState.Queued or SmartPickDownloadState.Importing => FontAwesome.Regular.Clock,
+                    SmartPickDownloadState.Failed => FontAwesome.Solid.Redo,
+                    SmartPickDownloadState.Unavailable => FontAwesome.Solid.ExternalLinkAlt,
+                    _ => FontAwesome.Solid.Download,
+                };
+                TooltipText = SmartPicksFormatting.FormatMapStateTooltip(state);
+            }
 
             public PickRow(APISmartPick pick, Action action)
             {
+                Pick = pick;
                 Action = action;
                 RelativeSizeAxes = Axes.X;
 
@@ -302,13 +381,31 @@ namespace osu.Game.Screens.Menu.Hub
                                     },
                                 },
                             },
-                            new OsuSpriteText
+                            new FillFlowContainer
                             {
                                 Anchor = Anchor.CentreRight,
                                 Origin = Anchor.CentreRight,
-                                Text = SmartPicksFormatting.FormatGain(pick.EstimatedGain),
-                                Font = ScosuMenuStyle.Body(14, FontWeight.Bold),
+                                AutoSizeAxes = Axes.Both,
+                                Direction = FillDirection.Horizontal,
+                                Spacing = new Vector2(6, 0),
                                 Colour = ScosuMenuStyle.VIOLET_INK,
+                                Children = new Drawable[]
+                                {
+                                    downloadIcon = new SpriteIcon
+                                    {
+                                        Anchor = Anchor.CentreRight,
+                                        Origin = Anchor.CentreRight,
+                                        Size = new Vector2(10),
+                                        Alpha = 0,
+                                    },
+                                    gain = new OsuSpriteText
+                                    {
+                                        Anchor = Anchor.CentreRight,
+                                        Origin = Anchor.CentreRight,
+                                        Text = SmartPicksFormatting.FormatGain(pick.EstimatedGain),
+                                        Font = ScosuMenuStyle.Body(14, FontWeight.Bold),
+                                    },
+                                },
                             },
                         },
                     },

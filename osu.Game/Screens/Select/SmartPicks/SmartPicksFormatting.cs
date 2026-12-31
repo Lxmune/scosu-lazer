@@ -106,21 +106,20 @@ namespace osu.Game.Screens.Select.SmartPicks
             => ScosuSmartPicksStrings.TotalGain(FormatGain(picks.Sum(p => Math.Max(0, p.EstimatedGain))));
 
         /// <summary>
-        /// The list's header: "15 PICKS  ·  UP TO +1.2M", then "SET 2" after a refresh, or "FROM THE TOP" once a refresh
-        /// has run out of new picks and started again. When filters leave picks out, the count reads "4 OF 15 PICKS".
+        /// The list's header: "40 PICKS  ·  UP TO +1.2M", or "4 OF 40 PICKS" when some are left out here.
         /// </summary>
-        public static string FormatPicksHeader(IReadOnlyList<APISmartPick> picks, int round, bool startedOver, int? total = null) => FormatPicksHeaderText(picks, round, startedOver, total).ToEnglish();
+        public static string FormatPicksHeader(IReadOnlyList<APISmartPick> picks, int? total = null) => FormatPicksHeaderText(picks, total).ToEnglish();
 
-        public static LocalisableString FormatPicksHeaderText(IReadOnlyList<APISmartPick> picks, int round, bool startedOver, int? total = null)
+        public static LocalisableString FormatPicksHeaderText(IReadOnlyList<APISmartPick> picks, int? total = null)
         {
             LocalisableString count = total > picks.Count ? ScosuSmartPicksStrings.ShownPicks(picks.Count, total.Value) : FormatPicksCountText(picks.Count);
-            var header = LocalisableString.Interpolate($@"{count}  ·  {FormatTotalGainText(picks).ToUpper()}");
-
-            if (startedOver)
-                return ScosuSmartPicksStrings.FromTop(header);
-
-            return round > 1 ? ScosuSmartPicksStrings.SetNumber(header, round) : header;
+            return LocalisableString.Interpolate($@"{count}  ·  {FormatTotalGainText(picks).ToUpper()}");
         }
+
+        /// <summary>
+        /// What the player would likely gain, or a full combo's gain from servers that only send that.
+        /// </summary>
+        public static long GetLikelyGain(APISmartPick pick) => Math.Max(0, pick.LikelyGain ?? pick.EstimatedGain);
 
         /// <summary>
         /// The estimated gain per minute of play ("+12.4K / min"), or empty when the length is unknown.
@@ -134,6 +133,22 @@ namespace osu.Game.Screens.Select.SmartPicks
 
             return ScosuSmartPicksStrings.PerMinute(FormatGain((long)Math.Round(gain * 60.0 / lengthSeconds)));
         }
+
+        /// <summary>
+        /// What the button for a pick in this state does, or how far its download is.
+        /// </summary>
+        public static LocalisableString FormatMapStateTooltip(SmartPickMapState state) => state.Download switch
+        {
+            SmartPickDownloadState.Installed => state.PlayedSince ? ScosuSmartPicksStrings.PlayedTick : ScosuSmartPicksStrings.SelectMap,
+            SmartPickDownloadState.Queued => ScosuSmartPicksStrings.Queued,
+            SmartPickDownloadState.Downloading => ScosuSmartPicksStrings.Downloading(FormatPercent(state.Progress)),
+            SmartPickDownloadState.Importing => ScosuSmartPicksStrings.Importing,
+            SmartPickDownloadState.Failed => ScosuSmartPicksStrings.DownloadFailed,
+            SmartPickDownloadState.Unavailable => ScosuSmartPicksStrings.NotInDownload,
+            _ => ScosuSmartPicksStrings.DownloadTooltip,
+        };
+
+        public static int FormatPercent(float progress) => (int)Math.Floor(Math.Clamp(progress, 0, 1) * 100);
 
         public const string KIND_ALMOST_FC = @"almost_fc";
         public const string KIND_IMPROVE = @"improve";

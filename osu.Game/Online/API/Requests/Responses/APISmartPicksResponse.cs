@@ -13,6 +13,13 @@ namespace osu.Game.Online.API.Requests.Responses
     {
         [JsonProperty(@"picks")]
         public List<APISmartPick> Picks { get; set; } = new List<APISmartPick>();
+
+        /// <summary>
+        /// Whether asking again with these picks left out can give others. <c>null</c> from servers that also
+        /// don't know the filters and sort orders of <see cref="GetSmartPicksRequest.Options"/>.
+        /// </summary>
+        [JsonProperty(@"has_more")]
+        public bool? HasMore { get; set; }
     }
 
     public class APISmartPick
@@ -67,6 +74,13 @@ namespace osu.Game.Online.API.Requests.Responses
 
         [JsonProperty(@"estimated_gain")]
         public long EstimatedGain { get; set; }
+
+        /// <summary>
+        /// What the player would likely gain, from what they usually reach on similar maps (<see cref="EstimatedGain"/> is
+        /// a full combo's). <c>null</c> from servers that don't send it.
+        /// </summary>
+        [JsonProperty(@"likely_gain")]
+        public long? LikelyGain { get; set; }
 
         [JsonProperty(@"accuracy")]
         public double Accuracy { get; set; }

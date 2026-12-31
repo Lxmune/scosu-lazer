@@ -11,6 +11,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Configuration;
 using osu.Game.Database;
@@ -28,7 +29,9 @@ using osu.Game.Overlays.Toolbar;
 using osu.Game.Scoring;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Menu.Hub;
+using osu.Game.Screens.Select.SmartPicks;
 using osu.Game.Tests.Visual.Metadata;
+using osu.Game.Tests.Visual.SongSelect;
 using osu.Game.Users;
 using osuTK;
 using osuTK.Input;
@@ -46,7 +49,13 @@ namespace osu.Game.Tests.Visual.Menus
         private ScosuEventProvider eventProvider = null!;
         private HubBar bar = null!;
 
+        private TestSceneSmartPicksOverlay.TestSession smartPicks = null!;
+        private TestSceneSmartPicksOverlay.TestDownloader downloader = null!;
+
         private Room? openedRoom;
+
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
 
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
@@ -101,6 +110,7 @@ namespace osu.Game.Tests.Visual.Menus
             reportProvider = new WeeklyReportProvider();
             eventProvider = new ScosuEventProvider();
             var userLookupCache = new UserLookupCache();
+            downloader = new TestSceneSmartPicksOverlay.TestDownloader(beatmaps, API);
 
             Children = new Drawable[]
             {
@@ -111,6 +121,11 @@ namespace osu.Game.Tests.Visual.Menus
                 userLookupCache,
                 new DependencyProvidingContainer
                 {
+                    CachedDependencies = new (Type, object)[] { (typeof(BeatmapModelDownloader), downloader) },
+                    Child = smartPicks = new TestSceneSmartPicksOverlay.TestSession(),
+                },
+                new DependencyProvidingContainer
+                {
                     RelativeSizeAxes = Axes.Both,
                     CachedDependencies = new (Type, object)[]
                     {
@@ -119,6 +134,7 @@ namespace osu.Game.Tests.Visual.Menus
                         (typeof(WeeklyReportProvider), reportProvider),
                         (typeof(ScosuEventProvider), eventProvider),
                         (typeof(UserLookupCache), userLookupCache),
+                        (typeof(SmartPicksSession), smartPicks),
                     },
                     Child = new OsuContextMenuContainer
                     {
@@ -517,6 +533,24 @@ namespace osu.Game.Tests.Visual.Menus
                                .All(row => row.ScreenSpaceDrawQuad.BottomLeft.Y <= tile.ScreenSpaceDrawQuad.BottomLeft.Y);
                 });
             }
+        }
+
+        [Test]
+        public void TestSmartPickDownloadsInPlace()
+        {
+            HubSmartPickTile.PickRow row() => this.ChildrenOfType<HubSmartPickTile.PickRow>().First();
+
+            AddStep("clear friends", () => dummyAPI.LocalUserState.Friends.Clear());
+            AddStep("respond", () => dummyAPI.HandleRequest = request => respondPartly(request, true, false, true, true, picks: 8));
+            createPage();
+
+            AddUntilStep("picks listed", () => tileShows<HubSmartPickTile>("Pick 1") && this.ChildrenOfType<HubSmartPickTile.PickRow>().Any());
+            AddStep("click the first", () => row().TriggerClick());
+            AddUntilStep("its map downloads", () => downloader.Requested.Select(s => s.OnlineID).SequenceEqual(new[] { 1 }));
+            AddStep("half way", () => downloader.Get(1).SetProgress(0.5f));
+            AddUntilStep("progress shown", () => tileShows<HubSmartPickTile>("50%"));
+            AddStep("installed", () => smartPicks.Install(1));
+            AddUntilStep("gain shown again", () => !tileShows<HubSmartPickTile>("50%") && tileShows<HubSmartPickTile>("+3.10M"));
         }
 
         [Test]

@@ -339,6 +339,7 @@ namespace osu.Game.Screens.Select
                 LoadComponent(smartPicksOverlay = new SmartPicksOverlay
                 {
                     PickSelected = selectSmartPick,
+                    PageRequested = openSmartPickPage,
                 });
             }
 
@@ -1407,20 +1408,27 @@ namespace osu.Game.Screens.Select
 
         private void selectSmartPick(APISmartPick pick)
         {
-            smartPicksOverlay?.Hide();
-
             BeatmapInfo? localBeatmap = pick.BeatmapId > 0
                 ? beatmaps.QueryBeatmap(b => b.OnlineID == pick.BeatmapId && !b.Hidden)
                 : null;
 
             if (localBeatmap != null && checkBeatmapValidForSelection(localBeatmap))
             {
+                smartPicksOverlay?.Hide();
                 unscopeBeatmapSet(restorePreviousSelection: false);
                 cancelDebounceSelection();
                 Beatmap.Value = beatmaps.GetWorkingBeatmap(localBeatmap, true);
                 return;
             }
 
+            openSmartPickPage(pick);
+        }
+
+        /// <summary>
+        /// Opens the map's page over Smart picks, which stays as it is behind it.
+        /// </summary>
+        private void openSmartPickPage(APISmartPick pick)
+        {
             if (pick.BeatmapId > 0)
                 beatmapOverlay?.FetchAndShowBeatmap(pick.BeatmapId);
             else if (pick.BeatmapSetId > 0)

@@ -87,6 +87,7 @@ using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.RankingV2;
 using osu.Game.Screens.Select;
+using osu.Game.Screens.Select.SmartPicks;
 using osu.Game.Seasonal;
 using osu.Game.Skinning;
 using osu.Game.Updater;
@@ -159,6 +160,8 @@ namespace osu.Game
         private NowPlayingOverlay nowPlayingOverlay;
 
         private BeatmapSetOverlay beatmapSetOverlay;
+
+        private SmartPicksSession smartPicks;
 
         private WikiOverlay wikiOverlay;
 
@@ -1198,7 +1201,7 @@ namespace osu.Game
             SkinManager.PresentImport = items => PresentSkin(items.First().Value);
 
             BeatmapManager.PostNotification = n => Notifications.Post(n);
-            BeatmapManager.PresentImport = items => PresentBeatmap(items.First().Value);
+            BeatmapManager.PresentImport = items => PresentBeatmap(items.First().Value, b => smartPicks?.WasChosen(b.OnlineID) == true);
 
             BeatmapDownloader.PresentDialog = d => dialogOverlay.Push(d);
             LocalConfig.BindWith(OsuSetting.PreferNoVideo, BeatmapDownloader.PreferNoVideo);
@@ -1395,6 +1398,8 @@ namespace osu.Game
             loadComponentSingleFile(new CollectionSyncService(), Add, true);
             // scosu: named shareable online beatmap collections, opened from song select.
             loadComponentSingleFile(new OnlineBeatmapCollectionsOverlay(), overlayContent.Add, true);
+            // scosu: the downloads and the last list of song select's Smart picks, kept while the game runs.
+            loadComponentSingleFile(smartPicks = new SmartPicksSession(), Add, true);
             loadComponentSingleFile(skinEditor = new SkinEditorOverlay(ScreenContainer), overlayContent.Add, true);
 
             loadComponentSingleFile(loginOverlay = new LoginOverlay
