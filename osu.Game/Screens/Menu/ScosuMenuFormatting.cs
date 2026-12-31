@@ -27,7 +27,7 @@ namespace osu.Game.Screens.Menu
         public const int MAX_HIGHLIGHTS = 3;
 
         /// <summary>
-        /// "950", "12.3K", "2.4M" or "1.2B".
+        /// "950", "12.3K", "2.4M", "1.2B" or "1.2T".
         /// </summary>
         public static string CompactScore(long score)
         {
@@ -40,7 +40,8 @@ namespace osu.Game.Screens.Menu
             {
                 < 1_000_000 => (1e3, @"K"),
                 < 1_000_000_000 => (1e6, @"M"),
-                _ => (1e9, @"B"),
+                < 1_000_000_000_000 => (1e9, @"B"),
+                _ => (1e12, @"T"),
             };
 
             return $@"{(score / divisor).ToString(@"0.#", CultureInfo.InvariantCulture)}{suffix}";

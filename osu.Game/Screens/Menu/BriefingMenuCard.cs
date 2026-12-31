@@ -15,12 +15,13 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Utils;
+using osu.Game.Configuration;
 using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
+using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -28,6 +29,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Users;
 using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
@@ -35,25 +37,31 @@ using osuTK.Graphics;
 namespace osu.Game.Screens.Menu
 {
     /// <summary>
-    /// scosu: the login briefing, once per game session and user, on the main menu: what changed since the previous session
-    /// (ranks, ranked score, first places lost, unread messages) and today's daily tasks. Nothing shows when nothing changed.
+    /// scosu: the main menu's card of the day, there for as long as the user is logged in (see <see cref="OsuSetting.ScosuMenuShowBriefing"/>):
+    /// their ranks and ranked score with what changed since the previous session, the first places lost since then, and today's daily tasks.
+    /// The ranks, the score and the tasks follow each play, and the tasks the new day.
     /// While the user is restricted or silenced it says so, with the reason, until when, and a link to the website (also as a
     /// notification, which stays in the notification overlay).
     /// It opens with a greeting for the time of day (see <see cref="MenuGreeting"/>).
-    /// Each line leads to what it is about: the ranks and score to the profile, a lost first place to its beatmap, unread messages
-    /// to the chat; the daily tasks line lists today's tasks under it. Clicking the rest of the card shows the profile; the cross hides it.
-    /// The server starts a new session when asked (see <see cref="GetBriefingRequest"/>), so it is asked once per game run.
+    /// Each line leads to what it is about: the ranks and score to the profile, a lost first place to its beatmap; the daily tasks line
+    /// opens and closes today's tasks under it. Clicking the rest of the card shows the profile.
     /// </summary>
     public partial class BriefingMenuCard : CornerInfoCard
     {
         private const float transition_duration = 500;
 
+        /// <summary>
+        /// How long to wait before asking for the new day's tasks again, while the server still gives the old ones.
+        /// </summary>
+        private const double new_day_retry_interval = 60000;
+
         private static readonly Color4 warning_colour = Color4Extensions.FromHex(@"ff6b7e");
 
         /// <summary>
-        /// The users already briefed since the game started.
+        /// The briefings of this game run, by user and leaderboard. The server starts a new session whenever it is asked
+        /// (see <see cref="GetBriefingRequest"/>), so each is only asked for once.
         /// </summary>
-        private static readonly HashSet<int> briefed = new HashSet<int>();
+        private static readonly Dictionary<(int UserId, string Leaderboard), APIBriefing> briefings = new Dictionary<(int, string), APIBriefing>();
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -65,6 +73,9 @@ namespace osu.Game.Screens.Menu
         private IBindable<IReadOnlyList<Mod>> mods { get; set; } = null!;
 
         [Resolved]
+        private LocalUserStatisticsProvider? statisticsProvider { get; set; }
+
+        [Resolved]
         private INotificationOverlay? notifications { get; set; }
 
         [Resolved]
@@ -74,10 +85,52 @@ namespace osu.Game.Screens.Menu
         private OsuColour colours { get; set; } = null!;
 
         private readonly IBindable<APIState> apiState = new Bindable<APIState>();
+        private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
         private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
-        private GetBriefingRequest? request;
-        private OsuSpriteText? eyebrowText;
+        /// <summary>
+        /// Whether the tasks are listed under their line: as long as there is room (see <see cref="AvailableHeight"/>), unless the
+        /// user opened or closed the list, which holds until the game closes.
+        /// </summary>
+        private readonly BindableBool tasksExpanded = new BindableBool(true);
+
+        private bool tasksToggled;
+
+        private TaskList? taskList;
+
+        /// <summary>
+        /// How tall the card can be before it covers the menu's buttons.
+        /// </summary>
+        public Func<float>? AvailableHeight { get; set; }
+
+        private GetBriefingRequest? briefingRequest;
+        private GetDailyTasksRequest? tasksRequest;
+
+        /// <summary>
+        /// Whose card this is, and on which leaderboard (null on a ruleset the server doesn't rank: then there are only the tasks).
+        /// </summary>
+        private int userId;
+
+        private RulesetInfo? leaderboard;
+
+        private APIBriefing? briefing;
+        private APIDailyTasks? tasks;
+
+        /// <summary>
+        /// Whether the server has answered, one way or the other: the card waits for both answers, so that it doesn't grow in steps.
+        /// </summary>
+        private bool briefingAnswered;
+
+        private bool tasksAnswered;
+
+        private double lastTasksRequest;
+
+        /// <summary>
+        /// Whether the user has played since the game started: "last played" is then out of date.
+        /// </summary>
+        private bool played;
+
+        private string greeting = string.Empty;
 
         /// <summary>
         /// Where clicking the card goes while the account is restricted or silenced (the appeal or standing page); otherwise the profile.
@@ -87,7 +140,6 @@ namespace osu.Game.Screens.Menu
         private bool shown;
 
         private Container content = null!;
-        private DismissButton? dismissButton;
 
         [BackgroundDependencyLoader]
         private void load()
@@ -106,66 +158,188 @@ namespace osu.Game.Screens.Menu
         {
             base.LoadComplete();
 
-            // The API's state changes on its own thread.
+            // The API's state changes on its own thread. What is scheduled waits for the menu to be on screen.
             apiState.BindTo(api.State);
-            apiState.BindValueChanged(_ => Schedule(fetch));
-            accentHue.BindValueChanged(_ =>
-            {
-                if (eyebrowText != null)
-                    eyebrowText.Colour = ScosuMenuStyle.VIOLET;
-            });
-            ruleset.BindValueChanged(_ => fetch(), true);
+            apiState.BindValueChanged(_ => Refresh());
+            localUser.BindTo(api.LocalUser);
+            localUser.BindValueChanged(_ => Refresh());
+            ruleset.BindValueChanged(_ => Scheduler.AddOnce(updateLeaderboard));
+            mods.BindValueChanged(_ => Scheduler.AddOnce(updateLeaderboard));
+            accentHue.BindValueChanged(_ => Scheduler.AddOnce(redraw));
+
+            if (statisticsProvider != null)
+                statisticsProvider.StatisticsUpdated += onStatisticsUpdated;
+
+            Refresh();
         }
+
+        /// <summary>
+        /// Fetches the tasks again, e.g. after a play.
+        /// </summary>
+        public void Refresh() => Scheduler.AddOnce(fetch);
+
+        private void onStatisticsUpdated(UserStatisticsUpdate update) => Schedule(() =>
+        {
+            // The first statistics of a session arrive one leaderboard after the other: only a play changes the tasks.
+            if (update.OldStatistics is UserStatistics old && update.NewStatistics.PlayCount != old.PlayCount)
+            {
+                played = true;
+                Refresh();
+            }
+
+            Scheduler.AddOnce(redraw);
+        });
 
         private void fetch()
         {
-            // Only scosu servers have the briefing, and only rulesets they rank.
-            if (request != null || api.State.Value != APIState.Online || !api.Endpoints.RanksByStableScore || !ruleset.Value.IsLegacyRuleset())
-                return;
-
-            int userId = api.LocalUser.Value.Id;
-
-            if (!briefed.Add(userId))
-                return;
-
-            // Relax and Autopilot have their own leaderboards (see RelaxLeaderboards).
-            var leaderboard = ruleset.Value.GetLeaderboardRuleset(mods.Value.Select(m => m.Acronym));
-            var req = request = new GetBriefingRequest(leaderboard);
-
-            req.Success += briefing => Schedule(() =>
+            // Only scosu servers have the briefing and the tasks.
+            if (!api.IsLoggedIn || !api.Endpoints.RanksByStableScore)
             {
-                if (req != request)
+                clear();
+                return;
+            }
+
+            // While reconnecting, the card stays as it is.
+            if (api.State.Value != APIState.Online)
+                return;
+
+            if (userId != api.LocalUser.Value.Id)
+            {
+                clear();
+                userId = api.LocalUser.Value.Id;
+                greeting = MenuGreeting.Pick(DateTimeOffset.Now, api.LocalUser.Value.Username, new Random());
+            }
+
+            updateLeaderboard();
+            fetchTasks();
+        }
+
+        private void clear()
+        {
+            briefingRequest?.Cancel();
+            briefingRequest = null;
+            tasksRequest?.Cancel();
+            tasksRequest = null;
+
+            userId = 0;
+            leaderboard = null;
+            briefing = null;
+            tasks = null;
+            briefingAnswered = tasksAnswered = played = false;
+
+            shown = false;
+            content.FadeOut(transition_duration, Easing.OutQuint);
+        }
+
+        /// <summary>
+        /// Follows the leaderboard that the selected ruleset and mods play on: Relax and Autopilot have their own (see <see cref="RelaxLeaderboards"/>).
+        /// </summary>
+        private void updateLeaderboard()
+        {
+            if (userId == 0 || api.State.Value != APIState.Online)
+                return;
+
+            var board = ruleset.Value.IsLegacyRuleset() ? ruleset.Value.GetLeaderboardRuleset(mods.Value.Select(m => m.Acronym)) : null;
+
+            // Asked already, and it went well.
+            if (briefingAnswered && board?.ShortName == leaderboard?.ShortName && (board == null || briefing != null))
+                return;
+
+            if (briefingRequest != null && board?.ShortName == leaderboard?.ShortName)
+                return;
+
+            briefingRequest?.Cancel();
+            briefingRequest = null;
+
+            leaderboard = board;
+            briefing = null;
+            briefingAnswered = false;
+
+            if (board == null || briefings.TryGetValue((userId, board.ShortName), out briefing))
+            {
+                briefingAnswered = true;
+                Scheduler.AddOnce(redraw);
+                return;
+            }
+
+            int user = userId;
+            var req = briefingRequest = new GetBriefingRequest(board);
+
+            req.Success += answer => Schedule(() =>
+            {
+                // The server has started the session: the answer counts even if it is for a leaderboard left in the meantime.
+                bool first = briefings.Keys.All(key => key.UserId != user);
+                briefings[(user, board.ShortName)] = answer;
+
+                if (first)
+                    notifyStanding(answer.Standing);
+
+                if (req != briefingRequest)
                     return;
 
-                request = null;
-                display(briefing);
-                notifyStanding(briefing.Standing);
+                briefingRequest = null;
+                briefing = answer;
+                briefingAnswered = true;
+                redraw();
             });
             req.Failure += _ => Schedule(() =>
             {
-                if (req != request)
+                if (req != briefingRequest)
                     return;
 
-                // Not briefed after all: the next time the API comes back online may try again.
-                request = null;
-                briefed.Remove(userId);
+                // Asked again on the next refresh; until then the card does without what changed.
+                briefingRequest = null;
+                briefingAnswered = true;
+                redraw();
             });
 
             api.Queue(req);
         }
 
-        private void display(APIBriefing briefing)
+        private void fetchTasks()
         {
-            var lines = DailyTaskFormatting.ChangeLines(briefing);
-            var standing = standingText(briefing.Standing);
+            tasksRequest?.Cancel();
+            lastTasksRequest = Time.Current;
 
-            if (lines.Count == 0 && standing == null)
+            var req = tasksRequest = new GetDailyTasksRequest();
+
+            req.Success += answer => Schedule(() =>
             {
-                hide();
-                return;
-            }
+                if (req != tasksRequest)
+                    return;
 
-            standingUrl = standing != null ? standingPage(briefing.Standing!) : null;
+                tasksRequest = null;
+                tasks = answer;
+                tasksAnswered = true;
+                redraw();
+            });
+            req.Failure += _ => Schedule(() =>
+            {
+                if (req != tasksRequest)
+                    return;
+
+                tasksRequest = null;
+
+                // Those of today are still good, those of another day aren't.
+                if (tasks?.ResetsAt <= DateTimeOffset.Now)
+                    tasks = null;
+
+                tasksAnswered = true;
+                redraw();
+            });
+
+            api.Queue(req);
+        }
+
+        private void redraw()
+        {
+            if (userId == 0 || !briefingAnswered || !tasksAnswered)
+                return;
+
+            var statistics = leaderboard == null ? null : statisticsProvider?.GetStatisticsFor(leaderboard);
+            var standing = standingText(briefing?.Standing);
+
+            standingUrl = standing != null ? standingPage(briefing!.Standing!) : null;
 
             var rows = new List<BriefingRow>();
 
@@ -175,33 +349,37 @@ namespace osu.Game.Screens.Menu
                     () => game?.OpenUrlExternally(standingUrl!), warning_colour));
             }
 
-            foreach (var change in lines)
+            foreach (var line in DailyTaskFormatting.BriefingLines(briefing, statistics))
             {
-                var (icon, tooltip, action) = target(change);
-                Color4 iconColour = change.Improved switch
+                var (icon, tooltip, action) = target(line);
+                Color4 iconColour = line.Improved switch
                 {
                     true => colours.Lime1,
                     false => warning_colour,
                     null => ScosuMenuStyle.VIOLET,
                 };
 
-                rows.Add(new BriefingRow(icon, change.Text, iconColour, tooltip, action));
+                rows.Add(new BriefingRow(icon, line.Text, iconColour, tooltip, action));
             }
 
             var bodyChildren = new List<Drawable>(rows);
+            taskList = null;
 
-            if (briefing.DailyTasks is APIBriefing.TasksSummary tasks && tasks.Total > 0)
+            if (tasks?.Tasks.Count > 0)
             {
-                // Open from the start: the tasks are what the line is about (the user's choice).
-                var taskList = new TaskList { OpenWhenLoaded = true };
-                var tasksRow = new BriefingRow(FontAwesome.Solid.Tasks, ScosuDailyStrings.TasksSummary(tasks.CompletedCount, tasks.Total, tasks.DailyStreak),
-                    tasks.DayComplete ? colours.Lime1 : ScosuMenuStyle.VIOLET, ScosuDailyStrings.ShowTasks, taskList.Toggle, ScosuMenuStyle.TEXT_DIM, expandable: true);
-
-                taskList.Expanded.BindValueChanged(e => tasksRow.SetExpanded(e.NewValue, e.NewValue ? ScosuDailyStrings.HideTasks : ScosuDailyStrings.ShowTasks));
+                int done = tasks.Tasks.Count(t => t.Completed);
+                var tasksRow = new BriefingRow(FontAwesome.Solid.Tasks, ScosuDailyStrings.TasksSummary(done, tasks.Tasks.Count, tasks.Streaks.Daily),
+                    done == tasks.Tasks.Count ? colours.Lime1 : ScosuMenuStyle.VIOLET, default, toggleTasks, ScosuMenuStyle.TEXT_DIM, tasksExpanded);
 
                 rows.Add(tasksRow);
                 bodyChildren.Add(tasksRow);
-                bodyChildren.Add(taskList);
+                bodyChildren.Add(taskList = new TaskList(tasks, tasksExpanded));
+            }
+            else
+            {
+                var tasksRow = new BriefingRow(FontAwesome.Solid.Tasks, ScosuDailyStrings.TasksUnavailable, ScosuMenuStyle.TEXT_DIM, default, Refresh, ScosuMenuStyle.TEXT_DIM);
+                rows.Add(tasksRow);
+                bodyChildren.Add(tasksRow);
             }
 
             var body = new FillFlowContainer
@@ -223,33 +401,40 @@ namespace osu.Game.Screens.Menu
                 Spacing = new Vector2(0, 2),
                 Children = new Drawable[]
                 {
-                    eyebrowText = new OsuSpriteText
+                    new Container
                     {
-                        Text = ScosuDailyStrings.SinceLastTime.ToUpper(),
-                        Font = ScosuMenuStyle.Eyebrow,
-                        Spacing = new Vector2(1.5f, 0),
-                        Colour = ScosuMenuStyle.VIOLET,
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Children = new Drawable[]
+                        {
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                // Nothing to compare with the first time.
+                                Text = (briefing?.Since != null ? ScosuDailyStrings.SinceLastTime : ScosuDailyStrings.DailyTasks).ToUpper(),
+                                Font = ScosuMenuStyle.Eyebrow,
+                                Spacing = new Vector2(1.5f, 0),
+                                Colour = ScosuMenuStyle.VIOLET,
+                            },
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreRight,
+                                Origin = Anchor.CentreRight,
+                                Text = briefing?.Since is DateTimeOffset since && !played ? ScosuDailyStrings.LastPlayed(DrawableDate.Relative(since)) : string.Empty,
+                                Font = ScosuMenuStyle.Body(11),
+                                Colour = ScosuMenuStyle.TEXT_DIM,
+                            },
+                        },
                     },
                     new OsuTextFlowContainer(t => t.Font = ScosuMenuStyle.Display(22))
                     {
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
-                        // Room for the cross, which shows on hover.
-                        Padding = new MarginPadding { Right = 16 },
-                        Text = MenuGreeting.Pick(DateTimeOffset.Now, api.LocalUser.Value.Username, new Random()),
+                        Text = greeting,
                     },
                 }
             };
-
-            if (briefing.Since is DateTimeOffset since)
-            {
-                header.Add(new OsuSpriteText
-                {
-                    Text = ScosuDailyStrings.LastPlayed(DrawableDate.Relative(since)),
-                    Font = ScosuMenuStyle.Body(12),
-                    Colour = ScosuMenuStyle.TEXT_DIM,
-                });
-            }
 
             content.Children = new Drawable[]
             {
@@ -267,22 +452,43 @@ namespace osu.Game.Screens.Menu
                         body,
                     },
                 },
-                // Only there while the card is hovered, see Update.
-                dismissButton = new DismissButton(hide)
-                {
-                    Anchor = Anchor.TopRight,
-                    Origin = Anchor.TopRight,
-                    Margin = new MarginPadding(8),
-                    Alpha = 0,
-                },
             };
+
+            // Redrawn in place, except the first time: the lines then come in one after the other, once the card has slid in.
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (shown)
+                    rows[i].Alpha = 1;
+                else
+                    rows[i].Delay(150 + i * 60).FadeIn(400, Easing.OutQuint);
+            }
 
             shown = true;
             content.FadeIn(transition_duration, Easing.OutQuint);
+        }
 
-            // The lines come in one after the other, once the card has slid in.
-            for (int i = 0; i < rows.Count; i++)
-                rows[i].Delay(150 + i * 60).FadeIn(400, Easing.OutQuint);
+        private void toggleTasks()
+        {
+            tasksToggled = true;
+            tasksExpanded.Toggle();
+        }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            if (shown && !tasksToggled && taskList?.IsLoaded == true && AvailableHeight != null)
+                tasksExpanded.Value = DrawHeight - taskList.Height + taskList.OpenHeight <= AvailableHeight();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // A new day has new tasks.
+            if (shown && tasks != null && tasksRequest == null && api.State.Value == APIState.Online
+                && DateTimeOffset.Now >= tasks.ResetsAt && Time.Current - lastTasksRequest > new_day_retry_interval)
+                fetchTasks();
         }
 
         /// <summary>
@@ -367,26 +573,6 @@ namespace osu.Game.Screens.Menu
             });
         }
 
-        private void hide()
-        {
-            shown = false;
-            content.FadeOut(transition_duration, Easing.OutQuint);
-        }
-
-        protected override void Update()
-        {
-            base.Update();
-
-            // The button's own hover takes the card's away, so both count.
-            if (dismissButton != null)
-            {
-                float target = IsHovered || dismissButton.IsHovered ? 1 : 0;
-
-                if (dismissButton.Alpha != target && !dismissButton.Transforms.Any())
-                    dismissButton.FadeTo(target, 150, Easing.OutQuint);
-            }
-        }
-
         protected override bool OnClick(ClickEvent e)
         {
             if (!shown)
@@ -402,7 +588,11 @@ namespace osu.Game.Screens.Menu
 
         protected override void Dispose(bool isDisposing)
         {
-            request?.Cancel();
+            if (statisticsProvider != null)
+                statisticsProvider.StatisticsUpdated -= onStatisticsUpdated;
+
+            briefingRequest?.Cancel();
+            tasksRequest?.Cancel();
             base.Dispose(isDisposing);
         }
 
@@ -427,11 +617,14 @@ namespace osu.Game.Screens.Menu
             private readonly Box highlight;
             private readonly SpriteIcon arrow;
             private readonly bool expandable;
+            private readonly IBindable<bool> expanded = new Bindable<bool>();
 
             public BriefingRow(IconUsage icon, LocalisableString text, Color4 iconColour, LocalisableString tooltip, Action action, Color4? textColour = null,
-                               bool expandable = false)
+                               IBindable<bool>? expands = null)
             {
-                this.expandable = expandable;
+                expandable = expands != null;
+                if (expands != null)
+                    expanded.BindTo(expands);
 
                 RelativeSizeAxes = Axes.X;
                 AutoSizeAxes = Axes.Y;
@@ -483,13 +676,20 @@ namespace osu.Game.Screens.Menu
                 };
             }
 
-            /// <summary>
-            /// Shows whether what the row opens is open: the arrow turns over, and the tooltip says what clicking does now.
-            /// </summary>
-            public void SetExpanded(bool expanded, LocalisableString tooltip)
+            protected override void LoadComplete()
             {
-                arrow.RotateTo(expanded ? 180 : 0, 300, Easing.OutQuint);
-                TooltipText = tooltip;
+                base.LoadComplete();
+
+                if (!expandable)
+                    return;
+
+                // The arrow turns over, and the tooltip says what clicking does now.
+                expanded.BindValueChanged(e =>
+                {
+                    arrow.RotateTo(e.NewValue ? 180 : 0, 300, Easing.OutQuint);
+                    TooltipText = e.NewValue ? ScosuDailyStrings.HideTasks : ScosuDailyStrings.ShowTasks;
+                }, true);
+                arrow.FinishTransforms();
             }
 
             protected override bool OnHover(HoverEvent e)
@@ -518,187 +718,83 @@ namespace osu.Game.Screens.Menu
         }
 
         /// <summary>
-        /// Today's daily tasks, under the briefing's daily tasks line: opens and closes when the line is clicked, and asks the server
-        /// for the tasks the first time it opens.
+        /// Today's daily tasks, under the briefing's daily tasks line, which opens and closes the list.
         /// </summary>
         private partial class TaskList : Container
         {
             private const float transition_duration = 300;
 
-            /// <summary>
-            /// The room the spinner takes while the tasks load.
-            /// </summary>
-            private const float spinner_height = 32;
-
-            public readonly BindableBool Expanded = new BindableBool();
-
-            /// <summary>
-            /// Whether the list opens (and fetches the tasks) as soon as it is shown.
-            /// </summary>
-            public bool OpenWhenLoaded { get; init; }
-
-            [Resolved]
-            private IAPIProvider api { get; set; } = null!;
-
+            private readonly APIDailyTasks tasks;
+            private readonly IBindable<bool> expanded;
             private readonly FillFlowContainer flow;
-            private readonly LoadingSpinner spinner;
+            private readonly OsuSpriteText untilReset;
 
-            private GetDailyTasksRequest? request;
-            private bool fetched;
+            /// <summary>
+            /// How tall the list is when open.
+            /// </summary>
+            public float OpenHeight => flow.DrawHeight;
 
-            public TaskList()
+            private int shownMinutes = -1;
+            private bool opened;
+
+            public TaskList(APIDailyTasks tasks, IBindable<bool> expanded)
             {
+                this.tasks = tasks;
+                this.expanded = expanded.GetBoundCopy();
+
                 RelativeSizeAxes = Axes.X;
                 // Not auto-sized: its height follows what it holds in Update, so opening and closing can't fight a transform.
                 Height = 0;
                 Masking = true;
 
-                Children = new Drawable[]
+                Child = flow = new FillFlowContainer
                 {
-                    flow = new FillFlowContainer
-                    {
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Direction = FillDirection.Vertical,
-                        Spacing = new Vector2(0, 6),
-                        // Under the line's text, as far in as it.
-                        Padding = new MarginPadding { Left = BriefingRow.INSET + 20, Right = BriefingRow.INSET, Top = 4, Bottom = 8 },
-                        Alpha = 0,
-                    },
-                    spinner = new LoadingSpinner
-                    {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopCentre,
-                        Size = new Vector2(16),
-                        Margin = new MarginPadding { Vertical = 8 },
-                    },
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 5),
+                    // Under the line's text, as far in as it.
+                    Padding = new MarginPadding { Left = BriefingRow.INSET + 20, Right = BriefingRow.INSET, Top = 4 },
+                    ChildrenEnumerable = tasks.Tasks.Select(task => new DailyTaskRow(task)),
                 };
+
+                flow.Add(untilReset = new OsuSpriteText
+                {
+                    Font = ScosuMenuStyle.Body(11),
+                    Colour = ScosuMenuStyle.TEXT_DIM,
+                });
             }
 
             protected override void LoadComplete()
             {
                 base.LoadComplete();
 
-                if (OpenWhenLoaded)
-                    Toggle();
-            }
-
-            public void Toggle()
-            {
-                Expanded.Toggle();
-
-                if (Expanded.Value)
-                {
-                    fetch();
-                    flow.FadeIn(transition_duration, Easing.OutQuint);
-                }
-                else
-                    flow.FadeOut(transition_duration / 2, Easing.OutQuint);
+                expanded.BindValueChanged(e => flow.FadeTo(e.NewValue ? 1 : 0, e.NewValue ? transition_duration : transition_duration / 2, Easing.OutQuint), true);
+                flow.FinishTransforms();
             }
 
             protected override void Update()
             {
                 base.Update();
 
-                float target = 0;
+                int minutes = Math.Max(1, (int)Math.Ceiling((tasks.ResetsAt - DateTimeOffset.Now).TotalMinutes));
 
-                if (Expanded.Value)
-                    target = spinner.State.Value == Visibility.Visible ? spinner_height : flow.DrawHeight;
-
-                Height = (float)Interpolation.DampContinuously(Height, target, transition_duration / 4, Time.Elapsed);
-            }
-
-            private void fetch()
-            {
-                if (fetched || request != null)
+                if (minutes == shownMinutes)
                     return;
 
-                spinner.Show();
-
-                var req = request = new GetDailyTasksRequest();
-                req.Success += tasks =>
-                {
-                    request = null;
-                    fetched = true;
-                    show(tasks);
-                };
-                req.Failure += _ =>
-                {
-                    // Asked again the next time it opens.
-                    request = null;
-                    showMessage(ScosuDailyStrings.TasksUnavailable);
-                };
-
-                api.Queue(req);
+                shownMinutes = minutes;
+                untilReset.Text = ScosuDailyStrings.NewTasksIn(minutes >= 60 ? ScosuTimeStrings.HoursMinutes(minutes / 60, minutes % 60) : ScosuTimeStrings.Minutes(minutes));
             }
 
-            private void show(APIDailyTasks tasks)
+            protected override void UpdateAfterChildren()
             {
-                spinner.Hide();
+                base.UpdateAfterChildren();
 
-                if (tasks.Tasks.Count == 0)
-                {
-                    showMessage(ScosuDailyStrings.TasksUnavailable);
-                    return;
-                }
+                float target = expanded.Value ? flow.DrawHeight : 0;
 
-                flow.Clear();
-
-                foreach (var task in tasks.Tasks)
-                    flow.Add(new DailyTaskRow(task));
-
-                TimeSpan untilReset = tasks.ResetsAt - DateTimeOffset.Now;
-
-                if (untilReset > TimeSpan.Zero)
-                {
-                    flow.Add(new OsuSpriteText
-                    {
-                        Text = ScosuDailyStrings.NewTasksIn(untilReset.TotalHours >= 1
-                            ? ScosuTimeStrings.HoursMinutes((int)untilReset.TotalHours, untilReset.Minutes)
-                            : ScosuTimeStrings.Minutes(Math.Max(1, untilReset.Minutes))),
-                        Font = ScosuMenuStyle.Body(11),
-                        Colour = ScosuMenuStyle.TEXT_DIM,
-                    });
-                }
-
-                for (int i = 0; i < flow.Count; i++)
-                    flow[i].FadeInFromZero(300, Easing.OutQuint);
-            }
-
-            private void showMessage(LocalisableString message)
-            {
-                spinner.Hide();
-
-                flow.Child = new OsuSpriteText
-                {
-                    Text = message,
-                    Font = ScosuMenuStyle.Body(12),
-                    Colour = ScosuMenuStyle.TEXT_DIM,
-                };
-            }
-
-            protected override void Dispose(bool isDisposing)
-            {
-                request?.Cancel();
-                base.Dispose(isDisposing);
-            }
-        }
-
-        private partial class DismissButton : OsuClickableContainer
-        {
-            public DismissButton(Action action)
-            {
-                Action = action;
-                Size = new Vector2(20);
-                TooltipText = ScosuMenuStrings.Dismiss;
-
-                Child = new SpriteIcon
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Icon = FontAwesome.Solid.Times,
-                    Size = new Vector2(10),
-                };
+                // Already open (or closed) when drawn: only the user's clicks move it.
+                Height = opened ? (float)Interpolation.DampContinuously(Height, target, transition_duration / 4, Time.Elapsed) : target;
+                opened = true;
             }
         }
     }

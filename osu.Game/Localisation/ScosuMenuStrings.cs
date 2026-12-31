@@ -272,9 +272,9 @@ namespace osu.Game.Localisation
         public static LocalisableString MenuShowWeeklyReport => new TranslatableString(getKey(@"menu_show_weekly_report"), @"Weekly report");
 
         /// <summary>
-        /// "Since last time"
+        /// "Daily tasks and what changed"
         /// </summary>
-        public static LocalisableString MenuShowBriefing => new TranslatableString(getKey(@"menu_show_briefing"), @"Since last time");
+        public static LocalisableString MenuShowBriefing => new TranslatableString(getKey(@"menu_show_daily_card"), @"Daily tasks and what changed");
 
         /// <summary>
         /// "Banner"

@@ -261,7 +261,7 @@ namespace osu.Game.Screens.Menu
                     RelativeSizeAxes = Axes.Both,
                     Children = new Drawable[]
                     {
-                        // scosu: the menu at rest has today's score top left, the weekly report top right (when there's a new one),
+                        // scosu: the menu at rest has today's score top left (above the weekly report when there's a new one), the daily tasks top right,
                         // and the event bottom left (or top right, see placeEventCard()), above the bar. They scroll away with
                         // the band when the hub opens (see setHub()). The song playing is in the toolbar and the hub's bar.
                         leftDisplays = new FillFlowContainer
@@ -272,7 +272,15 @@ namespace osu.Game.Screens.Menu
                             Anchor = Anchor.TopLeft,
                             Origin = Anchor.TopLeft,
                             // The card keeps its own margin from the screen's edges (see CornerCard).
-                            Child = scoreSummaryDisplay = new ScoreSummaryDisplay(),
+                            Children = new Drawable[]
+                            {
+                                scoreSummaryDisplay = new ScoreSummaryDisplay(),
+                                weeklyReportCard = new WeeklyReportMenuCard
+                                {
+                                    Anchor = Anchor.TopLeft,
+                                    Origin = Anchor.TopLeft,
+                                },
+                            },
                         },
                         bottomLeftDisplays = new FillFlowContainer
                         {
@@ -312,15 +320,10 @@ namespace osu.Game.Screens.Menu
                             RelativePositionAxes = Axes.Y,
                             Anchor = Anchor.TopRight,
                             Origin = Anchor.TopRight,
-                            // The event's card when it asks to be here (see placeEventCard()), then the weekly report.
+                            // The event's card when it asks to be here (see placeEventCard()), then the daily tasks.
                             Children = new Drawable[]
                             {
-                                weeklyReportCard = new WeeklyReportMenuCard
-                                {
-                                    Anchor = Anchor.TopRight,
-                                    Origin = Anchor.TopRight,
-                                },
-                                // scosu: what changed since the last session, once after logging in.
+                                // scosu: the daily tasks, the user's ranks and score, and what changed since the last session.
                                 briefingCard = new BriefingMenuCard
                                 {
                                     Anchor = Anchor.TopRight,
@@ -398,6 +401,10 @@ namespace osu.Game.Screens.Menu
 
 
             eventMenuCard.MenuPosition.BindValueChanged(position => placeEventCard(position.NewValue), true);
+            chatCard.CardsAbove = rightDisplays;
+
+            // From under the cards above it down to the band of buttons, which is in the middle of the screen.
+            briefingCard.AvailableHeight = () => (rightDisplays.Parent!.DrawHeight - ButtonArea.BUTTON_AREA_HEIGHT) / 2 - (rightDisplays.DrawHeight - briefingCard.DrawHeight);
 
             foreach (var setting in new[] { showScoreSummary, showEvent, showWeeklyReport, showBriefing, showBanner })
                 setting.BindValueChanged(_ => settingChanged());
@@ -454,7 +461,7 @@ namespace osu.Game.Screens.Menu
         /// </summary>
         private void placeEventCard(ScosuEventMenuPosition position)
         {
-            // On the right, above the weekly report; otherwise in the bottom left corner.
+            // On the right, above the daily tasks; otherwise in the bottom left corner.
             if (position == ScosuEventMenuPosition.TopRight)
                 moveCard(eventMenuCard, rightDisplays, Anchor.TopRight, -1);
             else
@@ -716,6 +723,7 @@ namespace osu.Game.Screens.Menu
             // After a play, the score gained (and the event's standing) has likely changed.
             eventMenuCard.Refresh();
             weeklyReportCard.Refresh();
+            briefingCard.Refresh();
             scoreSummaryDisplay.Refresh();
             updateElements();
 

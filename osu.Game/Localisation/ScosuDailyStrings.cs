@@ -173,6 +173,16 @@ namespace osu.Game.Localisation
         public static LocalisableString NewTasksIn(LocalisableString duration) => new TranslatableString(getKey(@"new_tasks_in"), @"New tasks in {0}", duration);
 
         /// <summary>
+        /// "Global rank {0}"
+        /// </summary>
+        public static LocalisableString GlobalRank(string rank) => new TranslatableString(getKey(@"global_rank"), @"Global rank {0}", rank);
+
+        /// <summary>
+        /// "Country rank {0}"
+        /// </summary>
+        public static LocalisableString CountryRank(string rank) => new TranslatableString(getKey(@"country_rank"), @"Country rank {0}", rank);
+
+        /// <summary>
         /// "Global rank {0} ({1})"
         /// </summary>
         public static LocalisableString GlobalRankChange(string rank, string change) => new TranslatableString(getKey(@"global_rank_change"), @"Global rank {0} ({1})", rank, change);
@@ -185,7 +195,13 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} ranked score"
         /// </summary>
-        public static LocalisableString RankedScoreChange(string change) => new TranslatableString(getKey(@"ranked_score_change"), @"{0} ranked score", change);
+        public static LocalisableString RankedScore(string total) => new TranslatableString(getKey(@"ranked_score"), @"{0} ranked score", total);
+
+        /// <summary>
+        /// "{0} ranked score ({1})"
+        /// </summary>
+        public static LocalisableString RankedScoreChange(string total, string change)
+            => new TranslatableString(getKey(@"ranked_score_total_change"), @"{0} ranked score ({1})", total, change);
 
         /// <summary>
         /// "{0} sniped your #1 on {1}"

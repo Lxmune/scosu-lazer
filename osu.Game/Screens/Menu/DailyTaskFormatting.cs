@@ -8,6 +8,7 @@ using System.Linq;
 using osu.Framework.Localisation;
 using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Users;
 
 namespace osu.Game.Screens.Menu
 {
@@ -114,25 +115,33 @@ namespace osu.Game.Screens.Menu
         }
 
         /// <summary>
-        /// What changed since the last session, one line each: ranks, ranked score, first places lost, unread messages.
-        /// Empty when nothing did (then there is no briefing to show). The daily tasks and the account standing aren't in it.
+        /// Where the user stands and what changed since the last session, one line each: ranks, ranked score, first places lost.
+        /// The daily tasks and the account standing aren't in it.
         /// </summary>
-        public static IReadOnlyList<BriefingChange> ChangeLines(APIBriefing briefing)
+        /// <param name="briefing">What the server said at the start of the session; null when it couldn't be asked.</param>
+        /// <param name="statistics">The user's statistics now, on the briefing's leaderboard; null until they are known.</param>
+        public static IReadOnlyList<BriefingChange> BriefingLines(APIBriefing? briefing, UserStatistics? statistics)
         {
             var lines = new List<BriefingChange>();
 
-            if (briefing.GlobalRank is APIBriefing.RankChange global && RankDelta(global.Before, global.Now) is string globalDelta)
-                lines.Add(new BriefingChange(BriefingChangeKind.GlobalRank, ScosuDailyStrings.GlobalRankChange(formatRank(global.Now), globalDelta), global.Now < global.Before));
+            addRank(BriefingChangeKind.GlobalRank, briefing?.GlobalRank, statistics?.GlobalRank, ScosuDailyStrings.GlobalRank, ScosuDailyStrings.GlobalRankChange);
+            addRank(BriefingChangeKind.CountryRank, briefing?.CountryRank, statistics?.CountryRank, ScosuDailyStrings.CountryRank, ScosuDailyStrings.CountryRankChange);
 
-            if (briefing.CountryRank is APIBriefing.RankChange country && RankDelta(country.Before, country.Now) is string countryDelta)
-                lines.Add(new BriefingChange(BriefingChangeKind.CountryRank, ScosuDailyStrings.CountryRankChange(formatRank(country.Now), countryDelta), country.Now < country.Before));
+            long? score = statistics?.RankedScore ?? briefing?.RankedScore?.Now;
+            long gain = score - briefing?.RankedScore?.Before ?? 0;
 
-            if (briefing.RankedScore is APIBriefing.ScoreChange score && score.Now != score.Before)
+            if (score > 0 || gain != 0)
             {
-                long gain = score.Now - score.Before;
-                lines.Add(new BriefingChange(BriefingChangeKind.RankedScore,
-                    ScosuDailyStrings.RankedScoreChange($@"{(gain > 0 ? @"+" : string.Empty)}{ScosuMenuFormatting.CompactScore(gain)}"), gain > 0));
+                string total = ScosuMenuFormatting.CompactScore(score ?? 0);
+
+                lines.Add(gain == 0
+                    ? new BriefingChange(BriefingChangeKind.RankedScore, ScosuDailyStrings.RankedScore(total))
+                    : new BriefingChange(BriefingChangeKind.RankedScore,
+                        ScosuDailyStrings.RankedScoreChange(total, $@"{(gain > 0 ? @"+" : string.Empty)}{ScosuMenuFormatting.CompactScore(gain)}"), gain > 0));
             }
+
+            if (briefing == null)
+                return lines;
 
             var named = briefing.Snipes.Take(MAX_SNIPES_SHOWN).ToList();
 
@@ -148,14 +157,24 @@ namespace osu.Game.Screens.Menu
                 lines.Add(new BriefingChange(BriefingChangeKind.MoreLostFirsts, ScosuDailyStrings.MoreSnipes(unnamed), false));
 
             return lines;
+
+            void addRank(BriefingChangeKind kind, APIBriefing.RankChange? change, long? current, Func<string, LocalisableString> same, Func<string, string, LocalisableString> changed)
+            {
+                if ((current ?? change?.Now) is not long now)
+                    return;
+
+                lines.Add(RankDelta(change?.Before, now) is string delta
+                    ? new BriefingChange(kind, changed(formatRank(now), delta), now < change!.Before)
+                    : new BriefingChange(kind, same(formatRank(now))));
+            }
         }
 
         /// <summary>
-        /// One thing that changed since the last session.
+        /// One line of the briefing.
         /// </summary>
         /// <param name="Kind">What it is about, which is where clicking it goes.</param>
         /// <param name="Text">It in words.</param>
-        /// <param name="Improved">Whether it got better (a rank up, score gained) or worse (a rank down, a first place lost); null when neither.</param>
+        /// <param name="Improved">Whether it got better (a rank up, score gained) or worse (a rank down, a first place lost); null when neither or the same.</param>
         /// <param name="BeatmapId">The beatmap of a lost first place.</param>
         public readonly record struct BriefingChange(BriefingChangeKind Kind, LocalisableString Text, bool? Improved = null, long BeatmapId = 0);
 
@@ -168,6 +187,6 @@ namespace osu.Game.Screens.Menu
             MoreLostFirsts,
         }
 
-        private static string formatRank(long? rank) => rank is long r ? $@"#{r.ToString(@"N0", CultureInfo.InvariantCulture)}" : @"-";
+        private static string formatRank(long rank) => $@"#{rank.ToString(@"N0", CultureInfo.InvariantCulture)}";
     }
 }

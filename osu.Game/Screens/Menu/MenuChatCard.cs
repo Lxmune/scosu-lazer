@@ -52,9 +52,14 @@ namespace osu.Game.Screens.Menu
         public const float MAX_HEIGHT = 800;
 
         /// <summary>
-        /// The room to leave for the cards at the top of the menu (such as the weekly report).
+        /// The least room to leave at the top of the menu, for the cards there (such as the weekly report).
         /// </summary>
-        private const float top_cards_height = 110;
+        private const float min_top_cards_height = 110;
+
+        /// <summary>
+        /// The cards above this one, in the menu's top corner, which it leaves room for.
+        /// </summary>
+        public Drawable? CardsAbove { get; set; }
 
         private const float header_height = 30;
         private const float channel_bar_height = 26;
@@ -719,7 +724,7 @@ namespace osu.Game.Screens.Menu
             // on its own half, so that the logo and the play button stay free, and below the cards at the top.
             var available = new Vector2(
                 Math.Clamp(menuArea.DrawWidth / 2 - 10, MIN_WIDTH, MAX_WIDTH),
-                Math.Clamp(menuArea.DrawHeight - HubBar.HEIGHT - 30 - top_cards_height, MIN_HEIGHT, MAX_HEIGHT));
+                Math.Clamp(menuArea.DrawHeight - HubBar.HEIGHT - 30 - Math.Max(min_top_cards_height, CardsAbove?.DrawHeight ?? 0), MIN_HEIGHT, MAX_HEIGHT));
 
             if (available == availableSize)
                 return;

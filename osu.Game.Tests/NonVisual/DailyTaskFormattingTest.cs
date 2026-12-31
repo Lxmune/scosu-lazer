@@ -6,6 +6,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Screens.Menu;
+using osu.Game.Users;
 
 namespace osu.Game.Tests.NonVisual
 {
@@ -52,9 +53,14 @@ namespace osu.Game.Tests.NonVisual
                 RankedScore = new APIBriefing.ScoreChange { Before = 5, Now = 5 },
             };
 
-            Assert.That(DailyTaskFormatting.ChangeLines(briefing), Is.Empty);
-            // The first session has nothing to compare with.
-            Assert.That(DailyTaskFormatting.ChangeLines(new APIBriefing()), Is.Empty);
+            // The card is always there: it says where the user stands.
+            var lines = DailyTaskFormatting.BriefingLines(briefing, null);
+            Assert.That(lines.Select(l => l.Text.ToString()), Is.EqualTo(new[] { "Global rank #10", "5 ranked score" }));
+            Assert.That(lines.Select(l => l.Improved), Is.All.Null);
+
+            // The first session has nothing to compare with, and new players have no rank.
+            Assert.That(DailyTaskFormatting.BriefingLines(new APIBriefing(), new UserStatistics()), Is.Empty);
+            Assert.That(DailyTaskFormatting.BriefingLines(null, null), Is.Empty);
         }
 
         [Test]
@@ -72,12 +78,12 @@ namespace osu.Game.Tests.NonVisual
                 SnipeCount = 5,
             };
 
-            var changes = DailyTaskFormatting.ChangeLines(briefing);
+            var changes = DailyTaskFormatting.BriefingLines(briefing, null);
             var lines = changes.Select(l => l.Text.ToString()).ToList();
 
             Assert.That(lines, Has.Count.EqualTo(5));
             Assert.That(lines[0], Does.Contain("#15").And.Contain("+5"));
-            Assert.That(lines[1], Does.Contain("+2.4M"));
+            Assert.That(lines[1], Does.Contain("3.4M").And.Contain("+2.4M"));
             Assert.That(lines[2], Does.Contain("bob").And.Contain("Map A"));
             Assert.That(lines[3], Does.Contain("Map B"));
             Assert.That(lines[4], Does.Contain("3"));

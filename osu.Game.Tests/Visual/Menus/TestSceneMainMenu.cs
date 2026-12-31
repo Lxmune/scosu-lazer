@@ -1,6 +1,8 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Extensions;
@@ -10,6 +12,7 @@ using osu.Framework.Testing;
 using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Online.API;
+using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Settings.Sections.UserInterface;
@@ -197,6 +200,82 @@ namespace osu.Game.Tests.Visual.Menus
             {
                 element<OnlineMenuBanner>(), element<EventMenuCard>(), element<WeeklyReportMenuCard>(), element<ScoreSummaryDisplay>(), element<HubBar>(),
             }.Select(e => e.State.Value), () => Is.All.EqualTo(shown ? Visibility.Visible : Visibility.Hidden));
+        }
+
+        /// <summary>
+        /// The cards of the top corners start empty (without a size) at the screen's very edge.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestTopCards(bool loggedInOnTheLogo)
+        {
+            ButtonSystem buttons() => Game.ChildrenOfType<ButtonSystem>().Single();
+            DummyAPIAccess api = null!;
+
+            AddStep("disable return to top on idle", () => buttons().ReturnToTopOnIdle = false);
+            AddStep("go to the logo", () => buttons().State = ButtonSystemState.Initial);
+            AddStep("set up the server", () =>
+            {
+                api = (DummyAPIAccess)API;
+                api.Endpoints.RanksByStableScore = true;
+                Game.LocalConfig.SetValue(OsuSetting.ScosuSeenWeeklyReport, string.Empty);
+                TestSceneBriefingMenuCard.ForgetBriefings();
+                api.HandleRequest = request =>
+                {
+                    switch (request)
+                    {
+                        case GetBriefingRequest briefing:
+                            briefing.TriggerSuccess(new APIBriefing { GlobalRank = new APIBriefing.RankChange { Before = 20, Now = 15 } });
+                            return true;
+
+                        case GetWeeklyReportsRequest reports:
+                            reports.TriggerSuccess(new List<APIWeeklyReport> { new APIWeeklyReport { WeekStart = DateTime.UtcNow.AddDays(-7).ToString("yyyy-MM-dd") } });
+                            return true;
+
+                        case GetDailyTasksRequest tasks:
+                            tasks.TriggerSuccess(new APIDailyTasks
+                            {
+                                ResetsAt = DateTimeOffset.Now.AddHours(3),
+                                Tasks = Enumerable.Range(0, 4).Select(i => new APIDailyTasks.DailyTask { Slot = i, Kind = "rank_s", Target = 1 }).ToList(),
+                            });
+                            return true;
+                    }
+
+                    return false;
+                };
+                api.Logout();
+            });
+
+            if (!loggedInOnTheLogo)
+                AddStep("enter menu", () => buttons().State = ButtonSystemState.TopLevel);
+
+            AddStep("log in", () =>
+            {
+                api.Login("PlayerX", "password");
+                api.AuthenticateSecondFactor("abcdefgh");
+            });
+            AddWaitStep("wait", 5);
+
+            if (loggedInOnTheLogo)
+                AddStep("enter menu", () => buttons().State = ButtonSystemState.TopLevel);
+
+            assertShown<WeeklyReportMenuCard>();
+            assertShown<BriefingMenuCard>();
+            AddUntilStep("chat stays below the cards", () => Game.ChildrenOfType<MenuChatCard>().Single().ScreenSpaceDrawQuad.TopLeft.Y,
+                () => Is.GreaterThanOrEqualTo(Game.ChildrenOfType<BriefingMenuCard>().Single().ScreenSpaceDrawQuad.BottomLeft.Y));
+            AddAssert("cards above the buttons", () => new CornerCard[] { Game.ChildrenOfType<BriefingMenuCard>().Single(), Game.ChildrenOfType<WeeklyReportMenuCard>().Single() }.Max(c => c.ScreenSpaceDrawQuad.BottomLeft.Y),
+                () => Is.LessThanOrEqualTo(Game.ChildrenOfType<ButtonArea>().Single().Flow.Parent!.ScreenSpaceDrawQuad.TopLeft.Y));
+            AddStep("hide the card in the settings", () => Game.LocalConfig.SetValue(OsuSetting.ScosuMenuShowBriefing, false));
+            AddUntilStep("card hidden", () => Game.ChildrenOfType<BriefingMenuCard>().Single().IsPresent, () => Is.False);
+            AddStep("show it again", () => Game.LocalConfig.SetValue(OsuSetting.ScosuMenuShowBriefing, true));
+            assertShown<BriefingMenuCard>();
+            AddStep("reset server kind", () => api.Endpoints.RanksByStableScore = false);
+
+            void assertShown<T>() where T : CornerCard => AddUntilStep($"{typeof(T).Name} shown", () =>
+            {
+                var card = Game.ChildrenOfType<T>().Single();
+                return $"{card.State.Value} content {card.ChildrenOfType<Container>().First(c => c != card).Alpha:0.0} card {card.Alpha:0.0} size {card.DrawSize} at {card.ScreenSpaceDrawQuad.TopRight} of {Game.ScreenSpaceDrawQuad.TopRight}";
+            }, () => Does.StartWith("Visible content 1").And.Contain("card 1"));
         }
 
         [TestCase(true)]

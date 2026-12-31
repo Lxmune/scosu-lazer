@@ -19,6 +19,7 @@ namespace osu.Game.Tests.NonVisual
         [TestCase(2_400_000L, "2.4M")]
         [TestCase(2_449_999L, "2.4M")]
         [TestCase(1_200_000_000L, "1.2B")]
+        [TestCase(1_234_567_890_123L, "1.2T")]
         [TestCase(-4_200_000L, "-4.2M")]
         public void TestCompactScore(long score, string expected) => Assert.That(ScosuMenuFormatting.CompactScore(score), Is.EqualTo(expected));
 
