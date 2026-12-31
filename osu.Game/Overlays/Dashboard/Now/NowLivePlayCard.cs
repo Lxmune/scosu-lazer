@@ -198,6 +198,7 @@ namespace osu.Game.Overlays.Dashboard.Now
             beatmap = null;
             progress.Width = 0;
             liveText.Text = rankText();
+            liveText.Colour = User.Statistics?.GlobalRank is int globalRank ? GlobalRankColours.Flat(globalRank) : ColourProvider.Content2;
             SetTitle(activity.BeatmapDisplayTitle, activity.GetStatus());
             Changed?.Invoke();
 

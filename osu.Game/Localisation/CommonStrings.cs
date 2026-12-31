@@ -232,12 +232,12 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} item|{0} items"
         /// </summary>
-        public static LocalisableString ItemsCount(int quantity) => new PluralisableString(new TranslatableString(getKey(@"items_count"), @"{0} item|{0} items", quantity), quantity, '|');
+        public static LocalisableString ItemsCount(int quantity) => new ScosuPluralisableString(new TranslatableString(getKey(@"items_count"), @"{0} item|{0} items", quantity), quantity, '|');
 
         /// <summary>
         /// "{0} beatmap|{0} beatmaps"
         /// </summary>
-        public static LocalisableString BeatmapsCount(int quantity) => new PluralisableString(new TranslatableString(getKey(@"beatmaps_count"), @"{0} beatmap|{0} beatmaps", quantity), quantity, '|');
+        public static LocalisableString BeatmapsCount(int quantity) => new ScosuPluralisableString(new TranslatableString(getKey(@"beatmaps_count"), @"{0} beatmap|{0} beatmaps", quantity), quantity, '|');
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

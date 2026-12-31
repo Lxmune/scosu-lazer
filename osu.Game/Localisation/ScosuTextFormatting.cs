@@ -35,9 +35,9 @@ namespace osu.Game.Localisation
         /// A text in English. Unlike <see cref="object.ToString"/>, which always gives the singular, counted texts have the right form.
         /// </summary>
         public static string ToEnglish(this LocalisableString text)
-            => new CaseTransformableString(text, Casing.Default).GetLocalised(new LocalisationParameters(english_store, false));
+            => new CaseTransformableString(text, Casing.Default).GetLocalised(EnglishParameters);
 
-        private static readonly ILocalisationStore english_store = new EnglishStore();
+        internal static readonly LocalisationParameters EnglishParameters = new LocalisationParameters(new EnglishStore(), false);
 
         /// <summary>
         /// Has no texts of its own, so that the English written in the code is used.

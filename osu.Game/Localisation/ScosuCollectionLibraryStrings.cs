@@ -377,7 +377,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Online collection · {0:N0} map|Online collection · {0:N0} maps"
         /// </summary>
-        public static LocalisableString OnlineMaps(int count) => new PluralisableString(
+        public static LocalisableString OnlineMaps(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"online_maps"), @"Online collection · {0:N0} map|Online collection · {0:N0} maps", count), count, '|');
 
         /// <summary>
@@ -403,31 +403,31 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "The conflict: {1}|All {0:N0} conflicts: {1}"
         /// </summary>
-        public static LocalisableString ConflictsChoice(int count, LocalisableString action) => new PluralisableString(
+        public static LocalisableString ConflictsChoice(int count, LocalisableString action) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"conflicts_choice"), @"The conflict: {1}|All {0:N0} conflicts: {1}", count, action), count, '|');
 
         /// <summary>
         /// "Show more ({0:N0} collection)|Show more ({0:N0} collections)"
         /// </summary>
-        public static LocalisableString ShowMoreCount(int count) => new PluralisableString(
+        public static LocalisableString ShowMoreCount(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"show_more_count"), @"Show more ({0:N0} collection)|Show more ({0:N0} collections)", count), count, '|');
 
         /// <summary>
         /// "Imported {0} into {1:N0} collection.|Imported {0} into {1:N0} collections."
         /// </summary>
-        public static LocalisableString Imported(LocalisableString maps, int count) => new PluralisableString(
+        public static LocalisableString Imported(LocalisableString maps, int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"imported"), @"Imported {0} into {1:N0} collection.|Imported {0} into {1:N0} collections.", maps, count), count, '|');
 
         /// <summary>
         /// "New · {0:N0} map|New · {0:N0} maps"
         /// </summary>
-        public static LocalisableString NewCollection(int count) => new PluralisableString(
+        public static LocalisableString NewCollection(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"new_collection"), @"New · {0:N0} map|New · {0:N0} maps", count), count, '|');
 
         /// <summary>
         /// "Already here · {0:N0} map|Already here · {0:N0} maps"
         /// </summary>
-        public static LocalisableString ExistingCollection(int count) => new PluralisableString(
+        public static LocalisableString ExistingCollection(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"existing_collection"), @"Already here · {0:N0} map|Already here · {0:N0} maps", count), count, '|');
 
         /// <summary>
@@ -458,7 +458,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Published privately with {0:N0} map.|Published privately with {0:N0} maps."
         /// </summary>
-        public static LocalisableString Published(int count) => new PluralisableString(
+        public static LocalisableString Published(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"published"), @"Published privately with {0:N0} map.|Published privately with {0:N0} maps.", count), count, '|');
 
         /// <summary>
@@ -469,13 +469,13 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "On this device · {0:N0} map · {1:N0} not installed|On this device · {0:N0} maps · {1:N0} not installed"
         /// </summary>
-        public static LocalisableString LocalMissing(int count, int missing) => new PluralisableString(
+        public static LocalisableString LocalMissing(int count, int missing) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"local_missing"), @"On this device · {0:N0} map · {1:N0} not installed|On this device · {0:N0} maps · {1:N0} not installed", count, missing), count, '|');
 
         /// <summary>
         /// "On this device · {0:N0} map|On this device · {0:N0} maps"
         /// </summary>
-        public static LocalisableString LocalMaps(int count) => new PluralisableString(
+        public static LocalisableString LocalMaps(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"local_maps"), @"On this device · {0:N0} map|On this device · {0:N0} maps", count), count, '|');
 
         /// <summary>
@@ -541,7 +541,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Undo import of {0} collection|Undo import of {0} collections"
         /// </summary>
-        public static LocalisableString UndoImport(int count) => new PluralisableString(
+        public static LocalisableString UndoImport(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"undo_import"), @"Undo import of {0} collection|Undo import of {0} collections", count), count, '|');
 
         /// <summary>
@@ -552,7 +552,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Undid the import of {0} collection on this device.|Undid the import of {0} collections on this device."
         /// </summary>
-        public static LocalisableString ImportUndone(int count) => new PluralisableString(
+        public static LocalisableString ImportUndone(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"import_undone"), @"Undid the import of {0} collection on this device.|Undid the import of {0} collections on this device.", count), count, '|');
 
         /// <summary>

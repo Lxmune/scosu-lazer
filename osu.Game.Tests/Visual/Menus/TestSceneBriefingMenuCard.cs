@@ -163,6 +163,36 @@ namespace osu.Game.Tests.Visual.Menus
             AddAssert("one session started", () => briefingRequests, () => Is.EqualTo(1));
         }
 
+        /// <summary>
+        /// A play that isn't in the play count can still finish a task.
+        /// </summary>
+        [Test]
+        public void TestFollowsPlaysOutsideThePlayCount()
+        {
+            createCard();
+            assertLine("Daily tasks: 1/2 done, day streak 3");
+            AddStep("finish the tasks, same play count", () =>
+            {
+                tasks = board(true);
+                statistics.Set(new UserStatistics { GlobalRank = 15, RankedScore = 1_000_000, PlayCount = 10 });
+                statistics.Set(new UserStatistics { GlobalRank = 15, RankedScore = 1_000_000, PlayCount = 10 });
+            });
+            assertLine("Daily tasks: 2/2 done, day streak 3");
+        }
+
+        [Test]
+        public void TestRefreshesWhileOpen()
+        {
+            createCard();
+            assertLine("Daily tasks: 1/2 done, day streak 3");
+            AddStep("finish the tasks on another computer", () => tasks = board(true));
+            AddWaitStep("wait", 3);
+            assertLine("Daily tasks: 1/2 done, day streak 3");
+            AddStep("ten minutes pass", () =>
+                typeof(BriefingMenuCard).GetField("lastTasksRequest", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(card, card.Time.Current - 10 * 60 * 1000 - 1));
+            assertLine("Daily tasks: 2/2 done, day streak 3");
+        }
+
         [Test]
         public void TestNewDay()
         {

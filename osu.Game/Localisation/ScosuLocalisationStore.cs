@@ -17,13 +17,15 @@ namespace osu.Game.Localisation
     /// </summary>
     /// <remarks>
     /// scosu translates its own texts, and osu!'s where scosu changed the English one: osu!'s translation would still say what osu! says.
-    /// <c>en.json</c> lists all of them. It is only read by tests, as the English texts are in the code.
+    /// <c>en.json</c> lists those keys so that missing scosu translations use the English text from the code.
     /// </remarks>
     public class ScosuLocalisationStore : ILocalisationStore
     {
         public const string KEY_PREFIX = @"osu.Game.Resources.Localisation.";
 
         private const string resource_prefix = @"osu.Game.Resources.Localisation.";
+
+        private static readonly Lazy<Dictionary<string, string>> scosu_english = new Lazy<Dictionary<string, string>>(() => ReadTranslations(@"en"));
 
         private readonly ResourceManagerLocalisationStore osuStore;
         private readonly Lazy<Dictionary<string, string>> translations;
@@ -77,8 +79,19 @@ namespace osu.Game.Localisation
 
         public string? Get(string lookup)
         {
-            if (lookup.StartsWith(KEY_PREFIX, StringComparison.Ordinal) && translations.Value.TryGetValue(lookup.Substring(KEY_PREFIX.Length), out string? translation))
-                return translation;
+            if (EffectiveCulture.Name == @"en")
+                return null;
+
+            if (lookup.StartsWith(KEY_PREFIX, StringComparison.Ordinal))
+            {
+                string key = lookup.Substring(KEY_PREFIX.Length);
+
+                if (translations.Value.TryGetValue(key, out string? translation) && !string.IsNullOrWhiteSpace(translation))
+                    return translation;
+
+                if (scosu_english.Value.ContainsKey(key))
+                    return null;
+            }
 
             return osuStore.Get(lookup);
         }

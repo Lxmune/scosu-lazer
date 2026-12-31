@@ -129,14 +129,14 @@ namespace osu.Game.Localisation
         public static LocalisableString TimelineMonday => new TranslatableString(getKey(@"timeline_monday"), @"MONDAY");
 
         /// <summary>
-        /// "Do every daily task to make today a full day."
+        /// "Do {0} of the {1} daily tasks to make today a full day."
         /// </summary>
-        public static LocalisableString RuleToday => new TranslatableString(getKey(@"rule_today"), @"Do every daily task to make today a full day.");
+        public static LocalisableString RuleToday(int goal, int total) => new TranslatableString(getKey(@"rule_today"), @"Do {0} of the {1} daily tasks to make today a full day.", goal, total);
 
         /// <summary>
-        /// "Every task done: today counts as a full day."
+        /// "Today counts as a full day."
         /// </summary>
-        public static LocalisableString RuleTodayDone => new TranslatableString(getKey(@"rule_today_done"), @"Every task done: today counts as a full day.");
+        public static LocalisableString RuleTodayDone => new TranslatableString(getKey(@"rule_today_done"), @"Today counts as a full day.");
 
         /// <summary>
         /// "{0} full days from Monday to Sunday (UTC) keep the week."
@@ -201,9 +201,9 @@ namespace osu.Game.Localisation
         public static LocalisableString StatusAtRisk(int more) => new TranslatableString(getKey(@"status_at_risk"), @"At risk: every day left has to be full ({0} more).", more);
 
         /// <summary>
-        /// "At risk: finish all of today's tasks to keep the week."
+        /// "At risk: make today a full day to keep the week."
         /// </summary>
-        public static LocalisableString StatusAtRiskToday => new TranslatableString(getKey(@"status_at_risk_today"), @"At risk: finish all of today's tasks to keep the week.");
+        public static LocalisableString StatusAtRiskToday => new TranslatableString(getKey(@"status_at_risk_today"), @"At risk: make today a full day to keep the week.");
 
         /// <summary>
         /// "Lost. On Monday: {0}/{1} hearts."
@@ -271,16 +271,16 @@ namespace osu.Game.Localisation
             @"Week missed ({0}/{1} full days): {2}/{3} hearts", full, needed, hearts, max);
 
         /// <summary>
-        /// "Complete all your daily tasks today to keep your week, or drop to {0}/{1} hearts."
+        /// "Make today a full day of daily tasks to keep your week, or drop to {0}/{1} hearts."
         /// </summary>
         public static LocalisableString NotificationAtRiskToday(int hearts, int max) => new TranslatableString(getKey(@"notification_at_risk_today"),
-            @"Complete all your daily tasks today to keep your week, or drop to {0}/{1} hearts.", hearts, max);
+            @"Make today a full day of daily tasks to keep your week, or drop to {0}/{1} hearts.", hearts, max);
 
         /// <summary>
-        /// "Complete all your daily tasks on each of the next {0} days to keep your week, or drop to {1}/{2} hearts."
+        /// "Make each of the next {0} days a full day of daily tasks to keep your week, or drop to {1}/{2} hearts."
         /// </summary>
         public static LocalisableString NotificationAtRisk(int days, int hearts, int max) => new TranslatableString(getKey(@"notification_at_risk"),
-            @"Complete all your daily tasks on each of the next {0} days to keep your week, or drop to {1}/{2} hearts.", days, hearts, max);
+            @"Make each of the next {0} days a full day of daily tasks to keep your week, or drop to {1}/{2} hearts.", days, hearts, max);
 
         /// <summary>
         /// "Your supporter ends in {0} days. Keep this week ({1}/{2} full days) to extend it."

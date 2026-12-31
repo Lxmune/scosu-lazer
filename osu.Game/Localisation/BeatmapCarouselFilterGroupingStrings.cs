@@ -42,12 +42,12 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} month ago|{0} months ago"
         /// </summary>
-        public static LocalisableString MonthsAgo(int quantity) => new PluralisableString(new TranslatableString(getKey(@"months_ago"), @"{0} month ago|{0} months ago", quantity), quantity, '|');
+        public static LocalisableString MonthsAgo(int quantity) => new ScosuPluralisableString(new TranslatableString(getKey(@"months_ago"), @"{0} month ago|{0} months ago", quantity), quantity, '|');
 
         /// <summary>
         /// "Over {0} month ago|Over {0} months ago"
         /// </summary>
-        public static LocalisableString OverMonthsAgo(int quantity) => new PluralisableString(new TranslatableString(getKey(@"over_months_ago"), @"Over {0} month ago|Over {0} months ago", quantity), quantity, '|');
+        public static LocalisableString OverMonthsAgo(int quantity) => new ScosuPluralisableString(new TranslatableString(getKey(@"over_months_ago"), @"Over {0} month ago|Over {0} months ago", quantity), quantity, '|');
 
         /// <summary>
         /// "Unranked"
@@ -72,28 +72,28 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Below {0} star|Below {0} stars"
         /// </summary>
-        public static LocalisableString BelowStars(int quantity) => new PluralisableString(new TranslatableString(getKey(@"below_stars"), @"Below {0} star|Below {0} stars", quantity), quantity, '|');
+        public static LocalisableString BelowStars(int quantity) => new ScosuPluralisableString(new TranslatableString(getKey(@"below_stars"), @"Below {0} star|Below {0} stars", quantity), quantity, '|');
 
         /// <summary>
         /// "{0} star|{0} stars"
         /// </summary>
-        public static LocalisableString Stars(int quantity) => new PluralisableString(new TranslatableString(getKey(@"stars"), @"{0} star|{0} stars", quantity), quantity, '|');
+        public static LocalisableString Stars(int quantity) => new ScosuPluralisableString(new TranslatableString(getKey(@"stars"), @"{0} star|{0} stars", quantity), quantity, '|');
 
         /// <summary>
         /// "Over {0} star|Over {0} stars"
         /// </summary>
-        public static LocalisableString OverStars(int quantity) => new PluralisableString(new TranslatableString(getKey(@"over_stars"), @"Over {0} star|Over {0} stars", quantity), quantity, '|');
+        public static LocalisableString OverStars(int quantity) => new ScosuPluralisableString(new TranslatableString(getKey(@"over_stars"), @"Over {0} star|Over {0} stars", quantity), quantity, '|');
 
         /// <summary>
         /// "{0} minute or less|{0} minutes or less"
         /// </summary>
-        public static LocalisableString MinutesOrLess(int quantity) => new PluralisableString(new TranslatableString(getKey(@"minutes_or_less"), @"{0} minute or less|{0} minutes or less", quantity), quantity, '|');
+        public static LocalisableString MinutesOrLess(int quantity) => new ScosuPluralisableString(new TranslatableString(getKey(@"minutes_or_less"), @"{0} minute or less|{0} minutes or less", quantity), quantity, '|');
 
         /// <summary>
         /// "Over {0} minute|Over {0} minutes"
         /// </summary>
         public static LocalisableString OverMinutes(int quantity) =>
-            new PluralisableString(new TranslatableString(getKey(@"over_minutes"), @"Over {0} minute|Over {0} minutes", quantity), quantity, '|');
+            new ScosuPluralisableString(new TranslatableString(getKey(@"over_minutes"), @"Over {0} minute|Over {0} minutes", quantity), quantity, '|');
 
         /// <summary>
         /// "Unsourced"

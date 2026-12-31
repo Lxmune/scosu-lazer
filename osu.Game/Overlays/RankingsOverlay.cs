@@ -170,10 +170,10 @@ namespace osu.Game.Overlays
                     switch (userRequest.Type)
                     {
                         case UserRankingsType.Performance:
-                            return new PerformanceTable(1, userRequest.Response.Users);
+                            return new PerformanceTable(1, userRequest.Response.Users) { ShowsGlobalRanks = true };
 
                         case UserRankingsType.Score:
-                            return new ScoresTable(1, userRequest.Response.Users);
+                            return new ScoresTable(1, userRequest.Response.Users) { ShowsGlobalRanks = true };
                     }
 
                     return null;

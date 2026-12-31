@@ -397,7 +397,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} PICK|{0} PICKS"
         /// </summary>
-        public static LocalisableString PickCount(int count) => new PluralisableString(
+        public static LocalisableString PickCount(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"pick_count"), @"{0} PICK|{0} PICKS", count), count, '|');
 
         /// <summary>
@@ -408,7 +408,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} OF {1} PICK|{0} OF {1} PICKS"
         /// </summary>
-        public static LocalisableString ShownPicks(int shown, int total) => new PluralisableString(
+        public static LocalisableString ShownPicks(int shown, int total) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"shown_picks"), @"{0} OF {1} PICK|{0} OF {1} PICKS", shown, total), total, '|');
 
         /// <summary>

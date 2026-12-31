@@ -11,6 +11,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Online.Multiplayer;
 using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.Screens.OnlinePlay.Lounge.Components
 {
@@ -80,13 +81,24 @@ namespace osu.Game.Screens.OnlinePlay.Lounge.Components
             int minRank = client.Room.Users.Select(u => u.User?.Statistics.GlobalRank ?? 0).DefaultIfEmpty(0).Min();
             int maxRank = client.Room.Users.Select(u => u.User?.Statistics.GlobalRank ?? 0).DefaultIfEmpty(0).Max();
 
-            rankFlow.AddText("#");
-            rankFlow.AddText(minRank.ToString("#,0"), s => s.Font = s.Font.With(weight: FontWeight.Bold));
+            addRank(minRank);
 
             rankFlow.AddText(" - ");
 
-            rankFlow.AddText("#");
-            rankFlow.AddText(maxRank.ToString("#,0"), s => s.Font = s.Font.With(weight: FontWeight.Bold));
+            addRank(maxRank);
+        }
+
+        private void addRank(int rank)
+        {
+            // Users without a rank count as 0.
+            Color4 colour = rank > 0 ? GlobalRankColours.Flat(rank) : Color4.White;
+
+            rankFlow.AddText("#", s => s.Colour = colour);
+            rankFlow.AddText(rank.ToString("#,0"), s =>
+            {
+                s.Font = s.Font.With(weight: FontWeight.Bold);
+                s.Colour = colour;
+            });
         }
 
         protected override void Dispose(bool isDisposing)

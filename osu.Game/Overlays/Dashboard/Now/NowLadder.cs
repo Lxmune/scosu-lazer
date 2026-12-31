@@ -269,7 +269,7 @@ namespace osu.Game.Overlays.Dashboard.Now
                 double gap = value(entry) - mine;
 
                 rows.Add(new LadderRow(entry.User!, position, i == me, i == me ? formatValue(mine) : (gap > 0 ? @"+" : @"−") + formatShort(Math.Abs(gap)),
-                    i == me - 1 ? colours.Yellow : colourProvider.Content2));
+                    i == me - 1 ? colours.Yellow : colourProvider.Content2, !country.Value));
 
                 if (i == me - 1)
                     rows.Add(gapLine(ScosuDashboardStrings.ToPass(formatValue(gap), entry.User!.Username)));
@@ -370,14 +370,16 @@ namespace osu.Game.Overlays.Dashboard.Now
             private readonly bool isMe;
             private readonly string gap;
             private readonly Color4 gapColour;
+            private readonly bool isGlobal;
 
-            public LadderRow(APIUser user, int position, bool isMe, string gap, Color4 gapColour)
+            public LadderRow(APIUser user, int position, bool isMe, string gap, Color4 gapColour, bool isGlobal)
             {
                 this.user = user;
                 this.position = position;
                 this.isMe = isMe;
                 this.gap = gap;
                 this.gapColour = gapColour;
+                this.isGlobal = isGlobal;
 
                 RelativeSizeAxes = Axes.X;
                 Height = 36;
@@ -424,7 +426,7 @@ namespace osu.Game.Overlays.Dashboard.Now
                                     Origin = Anchor.CentreLeft,
                                     Text = $@"#{position:N0}",
                                     Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
-                                    Colour = isMe ? Color4.White : colourProvider.Content2,
+                                    Colour = isGlobal ? GlobalRankColours.Flat(position) : isMe ? Color4.White : colourProvider.Content2,
                                 },
                                 new UpdateableAvatar(user, isInteractive: false)
                                 {

@@ -35,14 +35,26 @@ namespace osu.Game.Overlays.Dashboard.Friends
 
             Children = new Drawable[]
             {
-                new OsuSpriteText
+                new FillFlowContainer
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
-                    Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
-                    Text = score.GlobalRank is int rank
-                        ? LocalisableString.Interpolate($@"#{rank.ToLocalisableString(@"N0")} · {rankedScore}")
-                        : rankedScore,
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Children = new Drawable[]
+                    {
+                        new OsuSpriteText
+                        {
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                            Text = score.GlobalRank is int rank ? LocalisableString.Interpolate($@"#{rank.ToLocalisableString(@"N0")}") : string.Empty,
+                            Colour = GlobalRankColours.Flat(score.GlobalRank ?? int.MaxValue),
+                        },
+                        new OsuSpriteText
+                        {
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                            Text = score.GlobalRank != null ? LocalisableString.Interpolate($@" · {rankedScore}") : rankedScore,
+                        },
+                    },
                 },
                 new OsuSpriteText
                 {

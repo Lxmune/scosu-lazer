@@ -51,6 +51,7 @@ namespace osu.Game.Screens.Menu
         private OsuSpriteText todayLabel = null!;
         private OsuSpriteText todayScore = null!;
         private OsuSpriteText todayDetails = null!;
+        private OsuSpriteText todayRank = null!;
         private CornerAreaGraph todayGraph = null!;
         private OsuSpriteText week = null!;
 
@@ -117,10 +118,22 @@ namespace osu.Game.Screens.Menu
                                         Font = ScosuMenuStyle.Display(36),
                                         Text = formatGain(0),
                                     },
-                                    todayDetails = new OsuSpriteText
+                                    new FillFlowContainer
                                     {
-                                        Font = ScosuMenuStyle.Body(13),
-                                        Colour = ScosuMenuStyle.TEXT_DIM,
+                                        AutoSizeAxes = Axes.Both,
+                                        Direction = FillDirection.Horizontal,
+                                        Children = new Drawable[]
+                                        {
+                                            todayDetails = new OsuSpriteText
+                                            {
+                                                Font = ScosuMenuStyle.Body(13),
+                                                Colour = ScosuMenuStyle.TEXT_DIM,
+                                            },
+                                            todayRank = new OsuSpriteText
+                                            {
+                                                Font = ScosuMenuStyle.Body(13, FontWeight.SemiBold),
+                                            },
+                                        },
                                     },
                                     new Box
                                     {
@@ -184,6 +197,8 @@ namespace osu.Game.Screens.Menu
             hasShown = true;
 
             todayDetails.Text = formatDetails(summary.Today, summary.Rank);
+            todayRank.Text = summary.Rank is int rank ? LocalisableString.Interpolate($@"#{rank.ToLocalisableString(@"N0")}") : string.Empty;
+            todayRank.Colour = GlobalRankColours.Flat(summary.Rank ?? int.MaxValue);
 
             week.Text = formatWeek(summary.Week, summary.Rank);
 
@@ -204,7 +219,7 @@ namespace osu.Game.Screens.Menu
         private static LocalisableString formatGain(long rankedScore) => LocalisableString.Interpolate($@"+{rankedScore.ToLocalisableString(@"N0")}");
 
         /// <summary>
-        /// "23 plays · #45 → #41", or less when a rank is unknown.
+        /// "23 plays · #45 → ", or less when a rank is unknown. The rank now follows it, in its colour.
         /// </summary>
         private static LocalisableString formatDetails(APIScoreSummary.Period period, int? rank)
         {
@@ -214,9 +229,9 @@ namespace osu.Game.Screens.Menu
                 return plays;
 
             if (period.RankStart is int start && start != current)
-                return LocalisableString.Interpolate($@"{plays} · #{start.ToLocalisableString(@"N0")} → #{current.ToLocalisableString(@"N0")}");
+                return LocalisableString.Interpolate($@"{plays} · #{start.ToLocalisableString(@"N0")} → ");
 
-            return LocalisableString.Interpolate($@"{plays} · #{current.ToLocalisableString(@"N0")}");
+            return LocalisableString.Interpolate($@"{plays} · ");
         }
 
         /// <summary>

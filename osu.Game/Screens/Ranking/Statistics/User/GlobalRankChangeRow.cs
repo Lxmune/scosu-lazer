@@ -3,7 +3,9 @@
 
 using System.Diagnostics;
 using osu.Framework.Extensions.LocalisationExtensions;
+using osu.Framework.Graphics;
 using osu.Framework.Localisation;
+using osu.Game.Graphics;
 using osu.Game.Resources.Localisation.Web;
 
 namespace osu.Game.Screens.Ranking.Statistics.User
@@ -19,6 +21,8 @@ namespace osu.Game.Screens.Ranking.Statistics.User
 
         protected override LocalisableString FormatCurrentValue(int? current)
             => current?.ToLocalisableString(@"N0") ?? string.Empty;
+
+        protected override Colour4 GetCurrentValueColour(int? current) => current == null ? Colour4.White : GlobalRankColours.Flat(current.Value);
 
         protected override int CalculateDifference(int? previous, int? current, out LocalisableString formattedDifference)
         {

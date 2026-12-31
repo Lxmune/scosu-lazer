@@ -21,7 +21,7 @@ namespace osu.Game.Screens.Menu
         private const float row_height = 14;
         private const float bar_width = 64;
 
-        public DailyTaskRow(APIDailyTasks.DailyTask task)
+        public DailyTaskRow(APIDailyTasks.DailyTask task, string boardMode)
         {
             RelativeSizeAxes = Axes.X;
             Height = row_height;
@@ -46,7 +46,7 @@ namespace osu.Game.Screens.Menu
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
                         RelativeSizeAxes = Axes.X,
-                        Text = DailyTaskFormatting.Describe(task),
+                        Text = DailyTaskFormatting.Describe(task, boardMode),
                         Font = ScosuMenuStyle.Body(12),
                         Colour = task.Completed ? ScosuMenuStyle.TEXT_DIM : Color4.White,
                     },

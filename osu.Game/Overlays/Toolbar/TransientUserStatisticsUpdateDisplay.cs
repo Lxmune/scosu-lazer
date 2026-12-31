@@ -86,7 +86,8 @@ namespace osu.Game.Overlays.Toolbar
                     globalRank.Display(
                         update.Before.GlobalRank ?? update.After.GlobalRank.Value,
                         Math.Abs((update.After.GlobalRank.Value - update.Before.GlobalRank) ?? 0),
-                        update.After.GlobalRank.Value);
+                        update.After.GlobalRank.Value,
+                        GlobalRankColours.Flat(update.After.GlobalRank.Value));
                 }
 
                 if (update.After.PP != null && showPerformance)
@@ -187,8 +188,10 @@ namespace osu.Game.Overlays.Toolbar
                 };
             }
 
-            public void Display(T before, T delta, T after)
+            public void Display(T before, T delta, T after, Colour4? colour = null)
             {
+                mainValue.Colour = colour ?? Colour4.White;
+
                 valueUpdateSchedule?.Cancel();
                 valueUpdateSchedule = null;
 

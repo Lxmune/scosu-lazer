@@ -32,22 +32,19 @@ namespace osu.Game.Overlays.Toolbar
         }
 
         /// <summary>
-        /// Whether today just became a full day (every task done). <see cref="APIDailyTasks.DayComplete"/> doesn't say that:
-        /// it is set once the day counts for the streaks, one task earlier.
+        /// Whether today just became a full day.
         /// </summary>
         public static bool BecameFull(APIDailyTasks? before, APIDailyTasks after)
-            => before != null && before.Day == after.Day && !isFull(before) && isFull(after);
-
-        private static bool isFull(APIDailyTasks board) => board.Tasks.Count > 0 && board.Tasks.All(task => task.Completed);
+            => before != null && before.Day == after.Day && !before.IsFullDay && after.IsFullDay;
 
         /// <summary>
-        /// "Daily task done: Pass a map you've never played (2/4)"
+        /// "Daily task done: Pass a map you've never played (2/5)"
         /// </summary>
         public static LocalisableString TaskDone(APIDailyTasks.DailyTask task, APIDailyTasks after)
-            => ScosuDailyStrings.TaskDoneToast(DailyTaskFormatting.Describe(task), after.Tasks.Count(t => t.Completed), after.Tasks.Count);
+            => ScosuDailyStrings.TaskDoneToast(DailyTaskFormatting.Describe(task, after.Mode), after.Tasks.Count(t => t.Completed), after.Tasks.Count);
 
         /// <summary>
-        /// "Full day: every task done today. 2/4 full days this week.", with the week's count from the hearts' last <paramref name="status"/>
+        /// "Today is a full day! 2/4 full days this week.", with the week's count from the hearts' last <paramref name="status"/>
         /// (which may not count today yet).
         /// </summary>
         public static LocalisableString FullDay(APIDailyTasks after, APISupporterStatus? status)

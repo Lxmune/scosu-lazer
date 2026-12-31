@@ -331,6 +331,10 @@ namespace osu.Game
 
             // Initialise localisation
             frameworkLocale = frameworkConfig.GetBindable<string>(FrameworkSetting.Locale);
+
+            if (LanguageExtensions.TryParseCultureCode(frameworkLocale.Value, out var savedLanguage))
+                frameworkLocale.Value = savedLanguage.ToCultureCode();
+
             frameworkLocale.BindValueChanged(_ => updateLanguage());
 
             localisationParameters = Localisation.CurrentParameters.GetBoundCopy();

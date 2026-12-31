@@ -55,6 +55,11 @@ namespace osu.Game.Screens.Menu
         /// </summary>
         private const double new_day_retry_interval = 60000;
 
+        /// <summary>
+        /// How old the tasks can get while the menu is open, as with the hearts in the toolbar: they may be done elsewhere, e.g. on another computer.
+        /// </summary>
+        private const double tasks_refresh_interval = 10 * 60 * 1000;
+
         private static readonly Color4 warning_colour = Color4Extensions.FromHex(@"ff6b7e");
 
         /// <summary>
@@ -180,10 +185,11 @@ namespace osu.Game.Screens.Menu
 
         private void onStatisticsUpdated(UserStatisticsUpdate update) => Schedule(() =>
         {
-            // The first statistics of a session arrive one leaderboard after the other: only a play changes the tasks.
-            if (update.OldStatistics is UserStatistics old && update.NewStatistics.PlayCount != old.PlayCount)
+            // The first statistics of a session arrive one leaderboard after the other: only those after them come from a play.
+            // Not every play is in the play count (quick retries aren't), so the tasks don't wait for it to change.
+            if (update.OldStatistics is UserStatistics old)
             {
-                played = true;
+                played |= update.NewStatistics.PlayCount != old.PlayCount;
                 Refresh();
             }
 
@@ -359,7 +365,12 @@ namespace osu.Game.Screens.Menu
                     null => ScosuMenuStyle.VIOLET,
                 };
 
-                rows.Add(new BriefingRow(icon, line.Text, iconColour, tooltip, action));
+                // The line about the global rank is in the rank's colour.
+                Color4? textColour = line.Kind == DailyTaskFormatting.BriefingChangeKind.GlobalRank && (statistics?.GlobalRank ?? briefing?.GlobalRank?.Now) is long rank
+                    ? GlobalRankColours.Flat(rank)
+                    : null;
+
+                rows.Add(new BriefingRow(icon, line.Text, iconColour, tooltip, action, textColour));
             }
 
             var bodyChildren = new List<Drawable>(rows);
@@ -369,7 +380,7 @@ namespace osu.Game.Screens.Menu
             {
                 int done = tasks.Tasks.Count(t => t.Completed);
                 var tasksRow = new BriefingRow(FontAwesome.Solid.Tasks, ScosuDailyStrings.TasksSummary(done, tasks.Tasks.Count, tasks.Streaks.Daily),
-                    done == tasks.Tasks.Count ? colours.Lime1 : ScosuMenuStyle.VIOLET, default, toggleTasks, ScosuMenuStyle.TEXT_DIM, tasksExpanded);
+                    tasks.IsFullDay ? colours.Lime1 : ScosuMenuStyle.VIOLET, default, toggleTasks, ScosuMenuStyle.TEXT_DIM, tasksExpanded);
 
                 rows.Add(tasksRow);
                 bodyChildren.Add(tasksRow);
@@ -485,9 +496,13 @@ namespace osu.Game.Screens.Menu
         {
             base.Update();
 
+            if (!shown || tasksRequest != null || api.State.Value != APIState.Online)
+                return;
+
             // A new day has new tasks.
-            if (shown && tasks != null && tasksRequest == null && api.State.Value == APIState.Online
-                && DateTimeOffset.Now >= tasks.ResetsAt && Time.Current - lastTasksRequest > new_day_retry_interval)
+            bool newDay = tasks != null && DateTimeOffset.Now >= tasks.ResetsAt;
+
+            if (Time.Current - lastTasksRequest > (newDay ? new_day_retry_interval : tasks_refresh_interval))
                 fetchTasks();
         }
 
@@ -755,7 +770,7 @@ namespace osu.Game.Screens.Menu
                     Spacing = new Vector2(0, 5),
                     // Under the line's text, as far in as it.
                     Padding = new MarginPadding { Left = BriefingRow.INSET + 20, Right = BriefingRow.INSET, Top = 4 },
-                    ChildrenEnumerable = tasks.Tasks.Select(task => new DailyTaskRow(task)),
+                    ChildrenEnumerable = tasks.Tasks.Select(task => new DailyTaskRow(task, tasks.Mode)),
                 };
 
                 flow.Add(untilReset = new OsuSpriteText

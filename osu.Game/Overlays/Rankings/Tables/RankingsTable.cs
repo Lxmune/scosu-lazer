@@ -17,6 +17,7 @@ using osu.Game.Users;
 using osu.Game.Users.Drawables;
 using osuTK;
 using osu.Framework.Localisation;
+using osuTK.Graphics;
 
 namespace osu.Game.Overlays.Rankings.Tables
 {
@@ -63,7 +64,7 @@ namespace osu.Game.Overlays.Rankings.Tables
 
         protected virtual Drawable CreateRowBackground(TModel item) => new TableRowBackground { Height = row_height };
 
-        protected virtual Drawable[] CreateRowContent(int index, TModel item) => new Drawable[] { createIndexDrawable(index), createMainContent(item) }.Concat(CreateAdditionalContent(item)).ToArray();
+        protected virtual Drawable[] CreateRowContent(int index, TModel item) => new Drawable[] { createIndexDrawable(index, item), createMainContent(item) }.Concat(CreateAdditionalContent(item)).ToArray();
 
         private static RankingsTableColumn[] mainHeaders => new[]
         {
@@ -82,8 +83,14 @@ namespace osu.Game.Overlays.Rankings.Tables
 
         protected abstract Drawable[] CreateFlagContent(TModel item);
 
-        private OsuSpriteText createIndexDrawable(int index) => new RowText
+        /// <summary>
+        /// scosu: the global rank a row's place is, for its colour; null when the place is something else (in a country, in a spotlight).
+        /// </summary>
+        protected virtual int? GetGlobalRank(int index, TModel item) => null;
+
+        private OsuSpriteText createIndexDrawable(int index, TModel item) => new RowText
         {
+            Colour = GetGlobalRank(index, item) is int rank ? GlobalRankColours.Flat(rank) : Color4.White,
             Text = (index + 1).ToLocalisableString(@"\##"),
             Font = OsuFont.GetFont(size: TEXT_SIZE, weight: FontWeight.SemiBold)
         };

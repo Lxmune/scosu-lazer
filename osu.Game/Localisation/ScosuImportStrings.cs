@@ -206,7 +206,7 @@ Sharing anyway is experimental: you have to log in again after each switch betwe
         /// <summary>
         /// "{0} could not be imported, as some of its files are missing or its ruleset is not installed.|{0} could not be imported, as some of their files are missing or their ruleset is not installed."
         /// </summary>
-        public static LocalisableString SkippedItems(int count) => new PluralisableString(
+        public static LocalisableString SkippedItems(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"skipped_items"), @"{0} could not be imported, as some of its files are missing or its ruleset is not installed.|{0} could not be imported, as some of their files are missing or their ruleset is not installed.", count), count, '|');
 
         /// <summary>
@@ -222,32 +222,32 @@ Sharing anyway is experimental: you have to log in again after each switch betwe
         /// <summary>
         /// "{0:N0} map|{0:N0} maps"
         /// </summary>
-        public static LocalisableString MapsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"maps_count"), @"{0:N0} map|{0:N0} maps", count), count, '|');
+        public static LocalisableString MapsCount(int count) => new ScosuPluralisableString(new TranslatableString(getKey(@"maps_count"), @"{0:N0} map|{0:N0} maps", count), count, '|');
 
         /// <summary>
         /// "{0:N0} new map|{0:N0} new maps"
         /// </summary>
-        public static LocalisableString NewMapsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"new_maps_count"), @"{0:N0} new map|{0:N0} new maps", count), count, '|');
+        public static LocalisableString NewMapsCount(int count) => new ScosuPluralisableString(new TranslatableString(getKey(@"new_maps_count"), @"{0:N0} new map|{0:N0} new maps", count), count, '|');
 
         /// <summary>
         /// "{0:N0} updated map|{0:N0} updated maps"
         /// </summary>
-        public static LocalisableString UpdatedMapsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"updated_maps_count"), @"{0:N0} updated map|{0:N0} updated maps", count), count, '|');
+        public static LocalisableString UpdatedMapsCount(int count) => new ScosuPluralisableString(new TranslatableString(getKey(@"updated_maps_count"), @"{0:N0} updated map|{0:N0} updated maps", count), count, '|');
 
         /// <summary>
         /// "{0:N0} score|{0:N0} scores"
         /// </summary>
-        public static LocalisableString ScoresCount(int count) => new PluralisableString(new TranslatableString(getKey(@"scores_count"), @"{0:N0} score|{0:N0} scores", count), count, '|');
+        public static LocalisableString ScoresCount(int count) => new ScosuPluralisableString(new TranslatableString(getKey(@"scores_count"), @"{0:N0} score|{0:N0} scores", count), count, '|');
 
         /// <summary>
         /// "{0:N0} skin|{0:N0} skins"
         /// </summary>
-        public static LocalisableString SkinsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"skins_count"), @"{0:N0} skin|{0:N0} skins", count), count, '|');
+        public static LocalisableString SkinsCount(int count) => new ScosuPluralisableString(new TranslatableString(getKey(@"skins_count"), @"{0:N0} skin|{0:N0} skins", count), count, '|');
 
         /// <summary>
         /// "{0:N0} collection|{0:N0} collections"
         /// </summary>
-        public static LocalisableString CollectionsCount(int count) => new PluralisableString(new TranslatableString(getKey(@"collections_count"), @"{0:N0} collection|{0:N0} collections", count), count, '|');
+        public static LocalisableString CollectionsCount(int count) => new ScosuPluralisableString(new TranslatableString(getKey(@"collections_count"), @"{0:N0} collection|{0:N0} collections", count), count, '|');
 
         /// <summary>
         /// "{0}, {1}"

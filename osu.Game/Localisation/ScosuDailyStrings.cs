@@ -270,21 +270,21 @@ namespace osu.Game.Localisation
             => new TranslatableString(getKey(@"task_done_toast"), @"Daily task done: {0} ({1}/{2})", task, done, total);
 
         /// <summary>
-        /// "Full day: every task done today."
+        /// "Today is a full day!"
         /// </summary>
-        public static LocalisableString FullDayToast => new TranslatableString(getKey(@"full_day_toast"), @"Full day: every task done today.");
+        public static LocalisableString FullDayToast => new TranslatableString(getKey(@"full_day_toast"), @"Today is a full day!");
 
         /// <summary>
-        /// "Full day: every task done today. {0}/{1} full days this week."
+        /// "Today is a full day! {0}/{1} full days this week."
         /// </summary>
         public static LocalisableString FullDayWeekToast(int fullDays, int neededDays)
-            => new TranslatableString(getKey(@"full_day_week_toast"), @"Full day: every task done today. {0}/{1} full days this week.", fullDays, neededDays);
+            => new TranslatableString(getKey(@"full_day_week_toast"), @"Today is a full day! {0}/{1} full days this week.", fullDays, neededDays);
 
         /// <summary>
-        /// "Full day: every task done today. {0}/{1} full days: this week is kept!"
+        /// "Today is a full day! {0}/{1} full days: this week is kept!"
         /// </summary>
         public static LocalisableString FullDayWeekKeptToast(int fullDays, int neededDays)
-            => new TranslatableString(getKey(@"full_day_week_kept_toast"), @"Full day: every task done today. {0}/{1} full days: this week is kept!", fullDays, neededDays);
+            => new TranslatableString(getKey(@"full_day_week_kept_toast"), @"Today is a full day! {0}/{1} full days: this week is kept!", fullDays, neededDays);
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

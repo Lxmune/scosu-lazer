@@ -17,9 +17,9 @@ namespace osu.Game.Extensions
     public static class LanguageExtensions
     {
         /// <summary>
-        /// The languages scosu can be shown in, the same ones as the website.
+        /// The languages with translations for every scosu string.
         /// </summary>
-        public static readonly IReadOnlyList<Language> SUPPORTED_LANGUAGES = new[]
+        public static readonly IReadOnlyList<Language> FULLY_TRANSLATED_LANGUAGES = Array.AsReadOnly(new[]
         {
             Language.en,
             Language.fr,
@@ -32,10 +32,11 @@ namespace osu.Game.Extensions
             Language.zh,
             Language.ru,
             Language.hi,
-#if DEBUG
-            Language.debug,
-#endif
-        };
+            Language.sv,
+        });
+
+        public static readonly IReadOnlyList<Language> SUPPORTED_LANGUAGES = Array.AsReadOnly(
+            FULLY_TRANSLATED_LANGUAGES.Concat(Enum.GetValues<Language>().Except(FULLY_TRANSLATED_LANGUAGES)).ToArray());
 
         /// <summary>
         /// Returns the culture code of the <see cref="CultureInfo"/> that corresponds to the supplied <paramref name="language"/>.
@@ -59,13 +60,16 @@ namespace osu.Game.Extensions
         /// <returns>Whether the parsing succeeded.</returns>
         public static bool TryParseCultureCode(string cultureCode, out Language language)
         {
-            if (cultureCode == @"zh-tw")
+            if (string.Equals(cultureCode, @"zh-tw", StringComparison.OrdinalIgnoreCase))
             {
                 language = Language.zh_hant;
                 return true;
             }
 
-            return Enum.TryParse(cultureCode.Replace("-", "_"), true, out language);
+            string enumName = cultureCode.Replace("-", "_");
+            return Enum.TryParse(enumName, true, out language)
+                   && Enum.IsDefined(language)
+                   && string.Equals(enumName, language.ToString(), StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -83,12 +87,48 @@ namespace osu.Game.Extensions
 
             if (localisationParameters.Store != null)
             {
+                if (frameworkLocale.Length == 0 && TryGetSystemLanguage(CultureInfoHelper.SystemUICulture, out language))
+                    return language;
+
                 // startup case, locale not explicitly set, or the set language was removed in an update
                 if (TryParseCultureCode(localisationParameters.Store.EffectiveCulture.Name, out language) && SUPPORTED_LANGUAGES.Contains(language))
                     return language;
             }
 
             return Language.en;
+        }
+
+        internal static bool TryGetSystemLanguage(CultureInfo culture, out Language language)
+        {
+            for (; culture.Name.Length > 0; culture = culture.Parent)
+            {
+                if (TryParseCultureCode(culture.Name, out language))
+                    return true;
+
+                // Some upstream satellites are regional even when the OS reports a neutral culture.
+                switch (culture.Name)
+                {
+                    case @"hr":
+                        language = Language.hr_hr;
+                        return true;
+
+                    case @"lv":
+                        language = Language.lv_lv;
+                        return true;
+
+                    case @"ms":
+                        language = Language.ms_my;
+                        return true;
+
+                    case @"nb":
+                    case @"nn":
+                        language = Language.no;
+                        return true;
+                }
+            }
+
+            language = Language.en;
+            return false;
         }
     }
 }

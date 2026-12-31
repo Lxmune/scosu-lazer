@@ -29,6 +29,19 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(DailyTaskFormatting.Describe(task("something_new")).ToString(), Is.EqualTo("something_new"));
         }
 
+        [TestCase("osurx", "standard RX · Get an S rank")]
+        [TestCase("osuap", "standard AP · Get an S rank")]
+        [TestCase("fruits", "catch · Get an S rank")]
+        [TestCase("mania", "mania · Get an S rank")]
+        [TestCase("osu", "Get an S rank")]
+        [TestCase(null, "Get an S rank")]
+        public void TestNamesAnotherMode(string? mode, string expected)
+        {
+            var other = task("rank_s");
+            other.Mode = mode;
+            Assert.That(DailyTaskFormatting.Describe(other, "osu").ToString(), Does.StartWith(expected));
+        }
+
         [Test]
         public void TestProgress()
         {

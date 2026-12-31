@@ -42,7 +42,7 @@ namespace osu.Game.Localisation
         /// "{0} day ago|{0} days ago"
         /// </summary>
         public static LocalisableString GraphDaysAgo(int days)
-            => new PluralisableString(new TranslatableString(getKey(@"graph_days_ago"), @"{0} day ago|{0} days ago", days), days, '|');
+            => new ScosuPluralisableString(new TranslatableString(getKey(@"graph_days_ago"), @"{0} day ago|{0} days ago", days), days, '|');
 
         /// <summary>
         /// "Recent Plays"

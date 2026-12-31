@@ -300,6 +300,7 @@ namespace osu.Game.Screens.OnlinePlay.Multiplayer.Participants
 
                 int? currentModeRank = userRuleset == null ? null : slot.User.User?.RulesetsStatistics?.GetValueOrDefault(userRuleset.ShortName)?.GlobalRank;
                 userRankText.Text = currentModeRank != null ? $"#{currentModeRank.Value:N0}" : string.Empty;
+                userRankText.Colour = GlobalRankColours.Flat(currentModeRank ?? int.MaxValue);
 
                 if (userBeatmapId == currentItem.BeatmapID && userRulesetId == currentItem.RulesetID)
                     userStyleDisplay.Style = null;

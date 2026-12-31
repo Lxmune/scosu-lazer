@@ -202,7 +202,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0:N0} miss|{0:N0} misses"
         /// </summary>
-        public static LocalisableString Misses(int count) => new PluralisableString(
+        public static LocalisableString Misses(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"misses"), @"{0:N0} miss|{0:N0} misses", count), count, '|');
 
         /// <summary>
@@ -463,13 +463,13 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0:N0} matching map. Updates as your scores and new maps come in.|{0:N0} matching maps. Updates as your scores and new maps come in."
         /// </summary>
-        public static LocalisableString Matches(int count) => new PluralisableString(
+        public static LocalisableString Matches(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"matches"), @"{0:N0} matching map. Updates as your scores and new maps come in.|{0:N0} matching maps. Updates as your scores and new maps come in.", count), count, '|');
 
         /// <summary>
         /// "{0:N0} matching map (showing the first ones). Updates as your scores and new maps come in.|{0:N0} matching maps (showing the first ones). Updates as your scores and new maps come in."
         /// </summary>
-        public static LocalisableString Truncated(int count) => new PluralisableString(
+        public static LocalisableString Truncated(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"truncated"), @"{0:N0} matching map (showing the first ones). Updates as your scores and new maps come in.|{0:N0} matching maps (showing the first ones). Updates as your scores and new maps come in.", count), count, '|');
 
         private static string getKey(string key) => $@"{prefix}:{key}";

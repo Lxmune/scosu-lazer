@@ -192,37 +192,37 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} missing map will be skipped.|{0} missing maps will be skipped."
         /// </summary>
-        public static LocalisableString PlaySkipsMissing(int missing) => new PluralisableString(
+        public static LocalisableString PlaySkipsMissing(int missing) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"play_skips_missing"), @"{0} missing map will be skipped.|{0} missing maps will be skipped.", missing), missing, '|');
 
         /// <summary>
         /// "{0} missing difficulty|{0} missing difficulties"
         /// </summary>
-        public static LocalisableString MissingDifficulties(int count) => new PluralisableString(
+        public static LocalisableString MissingDifficulties(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"missing_difficulties"), @"{0} missing difficulty|{0} missing difficulties", count), count, '|');
 
         /// <summary>
         /// "{0} from {1} beatmap set.|{0} from {1} beatmap sets."
         /// </summary>
-        public static LocalisableString MissingSets(LocalisableString missing, int sets) => new PluralisableString(
+        public static LocalisableString MissingSets(LocalisableString missing, int sets) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"missing_sets"), @"{0} from {1} beatmap set.|{0} from {1} beatmap sets.", missing, sets), sets, '|');
 
         /// <summary>
         /// "{0} of {1} set done|{0} of {1} sets done"
         /// </summary>
-        public static LocalisableString DownloadProgress(int done, int total) => new PluralisableString(
+        public static LocalisableString DownloadProgress(int done, int total) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"download_progress"), @"{0} of {1} set done|{0} of {1} sets done", done, total), total, '|');
 
         /// <summary>
         /// "{0} set failed to download.|{0} sets failed to download."
         /// </summary>
-        public static LocalisableString DownloadFailures(int failed) => new PluralisableString(
+        public static LocalisableString DownloadFailures(int failed) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"download_failures"), @"{0} set failed to download.|{0} sets failed to download.", failed), failed, '|');
 
         /// <summary>
         /// "{0} difficulty not in the downloaded set (map updated or removed).|{0} difficulties not in the downloaded set (map updated or removed)."
         /// </summary>
-        public static LocalisableString UnavailableAfterDownload(int count) => new PluralisableString(
+        public static LocalisableString UnavailableAfterDownload(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"unavailable_after_download"), @"{0} difficulty not in the downloaded set (map updated or removed).|{0} difficulties not in the downloaded set (map updated or removed).", count), count, '|');
 
         /// <summary>
@@ -608,7 +608,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} beatmap (rule limit reached)|{0} beatmaps (rule limit reached)"
         /// </summary>
-        public static LocalisableString RuleLimitReached(int count) => new PluralisableString(
+        public static LocalisableString RuleLimitReached(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"rule_limit_reached"), @"{0} beatmap (rule limit reached)|{0} beatmaps (rule limit reached)", count), count, '|');
 
         private static string getKey(string key) => $@"{prefix}:{key}";

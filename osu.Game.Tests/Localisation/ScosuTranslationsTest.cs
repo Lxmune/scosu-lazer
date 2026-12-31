@@ -43,9 +43,114 @@ namespace osu.Game.Tests.Localisation
             typeof(OsuGameBase).Assembly, typeof(OsuRuleset).Assembly, typeof(TaikoRuleset).Assembly, typeof(CatchRuleset).Assembly, typeof(ManiaRuleset).Assembly,
         };
 
-        private static IEnumerable<string> cultures => LanguageExtensions.SUPPORTED_LANGUAGES
-                                                                         .Where(l => l != Language.en && l.ToString() != @"debug")
+        private static IEnumerable<string> cultures => LanguageExtensions.FULLY_TRANSLATED_LANGUAGES
+                                                                         .Where(l => l != Language.en)
                                                                          .Select(l => new CultureInfo(l.ToCultureCode()).Name);
+
+        private static IEnumerable<Language> upstreamLanguages => LanguageExtensions.SUPPORTED_LANGUAGES
+                                                                                    .Where(l => l != Language.en && l != Language.hi && l.ToString() != @"debug");
+
+        [Test]
+        public void TestAllLanguagesAreOffered()
+        {
+            Assert.That(LanguageExtensions.SUPPORTED_LANGUAGES, Is.EquivalentTo(Enum.GetValues<Language>()));
+            Assert.That(LanguageExtensions.SUPPORTED_LANGUAGES.First(), Is.EqualTo(Language.en));
+        }
+
+        [TestCaseSource(nameof(upstreamLanguages))]
+        public void TestSatelliteIsAvailable(Language language)
+        {
+            using var store = new ScosuLocalisationStore(language.ToCultureCode());
+            var culture = new CultureInfo(language == Language.zh_hant ? @"zh-Hant" : store.EffectiveCulture.Name);
+            Assert.That(typeof(WebCommonStrings).Assembly.GetSatelliteAssembly(culture), Is.Not.Null);
+            Assert.That(LanguageExtensions.GetLanguageFor(language.ToCultureCode(), new LocalisationParameters(store, false)), Is.EqualTo(language));
+        }
+
+        [TestCase(@"zh-TW", Language.zh_hant)]
+        [TestCase(@"zh-Hant", Language.zh_hant)]
+        [TestCase(@"es-419", Language.es_419)]
+        [TestCase(@"pt", Language.pt)]
+        [TestCase(@"pt-BR", Language.pt_br)]
+        [TestCase(@"hr-HR", Language.hr_hr)]
+        [TestCase(@"lv-LV", Language.lv_lv)]
+        [TestCase(@"ms-MY", Language.ms_my)]
+        [TestCase(@"no", Language.no)]
+        [TestCase(@"fil", Language.fil)]
+        public void TestSavedLanguageCodes(string code, Language language)
+        {
+            Assert.That(LanguageExtensions.GetLanguageFor(code, LocalisationParameters.DEFAULT), Is.EqualTo(language));
+        }
+
+        [TestCase(@"sv-SE", Language.sv)]
+        [TestCase(@"es-419", Language.es_419)]
+        [TestCase(@"pt-PT", Language.pt)]
+        [TestCase(@"pt-BR", Language.pt_br)]
+        [TestCase(@"zh-HK", Language.zh_hant)]
+        [TestCase(@"zh-TW", Language.zh_hant)]
+        [TestCase(@"hr", Language.hr_hr)]
+        [TestCase(@"lv", Language.lv_lv)]
+        [TestCase(@"ms", Language.ms_my)]
+        [TestCase(@"nb-NO", Language.no)]
+        [TestCase(@"fil-PH", Language.fil)]
+        [TestCase(@"hi-IN", Language.hi)]
+        public void TestSystemLanguage(string culture, Language language)
+        {
+            Assert.That(LanguageExtensions.TryGetSystemLanguage(CultureInfo.GetCultureInfo(culture), out var selected), Is.True);
+            Assert.That(selected, Is.EqualTo(language));
+        }
+
+        [TestCaseSource(nameof(upstreamLanguages))]
+        public void TestFallbacks(Language language)
+        {
+            if (LanguageExtensions.FULLY_TRANSLATED_LANGUAGES.Contains(language))
+                return;
+
+            using var store = new ScosuLocalisationStore(language.ToCultureCode());
+            var parameters = new LocalisationParameters(store, false);
+
+            string render(LocalisableString text) => new CaseTransformableString(text, Casing.Default).GetLocalised(parameters);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(render(GeneralSettingsStrings.OpenOsuFolder), Is.EqualTo(@"Open scosu folder"));
+                Assert.That(render(ScosuCollectionsStrings.BeatmapCount(1)), Is.EqualTo(@"1 beatmap"));
+                Assert.That(render(ScosuCollectionsStrings.BeatmapCount(2)), Is.EqualTo(@"2 beatmaps"));
+                Assert.That(render(ScosuCollectionsStrings.BeatmapCount(21)), Is.EqualTo(@"21 beatmaps"));
+                Assert.That(render(ScosuTextFormatting.ShortDateTime(new DateTime(2026, 12, 31, 18, 30, 0))), Is.Not.Empty);
+                Assert.That(render(ScosuTextFormatting.ShortestWeekday(DayOfWeek.Thursday)), Is.Not.Empty);
+                Assert.That(render(ScosuTimeStrings.MinutesSeconds(14, 7)), Does.Contain(@"14").And.Contain(@"07"));
+                Assert.That(render(TimeSpan.FromMinutes(14).ToFormattedDuration()), Is.EqualTo(@"14:00"));
+
+                foreach (var (key, english) in ScosuLocalisationStore.ReadTranslations(@"en-osu"))
+                {
+                    string value = store.Get(ScosuLocalisationStore.KEY_PREFIX + key) ?? english;
+                    Assert.That(value, Is.Not.Empty.And.Not.EqualTo(key), key);
+                }
+            });
+        }
+
+        [Test]
+        public void TestSwedishUsesScosuAndUpstreamTranslations()
+        {
+            using var store = new ScosuLocalisationStore(@"sv");
+            var parameters = new LocalisationParameters(store, false);
+
+            string render(LocalisableString text) => new CaseTransformableString(text, Casing.Default).GetLocalised(parameters);
+
+            Assert.That(render(GeneralSettingsStrings.OpenOsuFolder), Is.EqualTo(@"Öppna scosu-mappen"));
+            Assert.That(render(ScosuCollectionsStrings.BeatmapCount(2)), Is.EqualTo(@"2 kartor"));
+            Assert.That(render(CommonStrings.Next), Is.EqualTo(@"Nästa"));
+        }
+
+        [Test]
+        public void TestUpstreamTextIsUsed()
+        {
+            using var store = new ScosuLocalisationStore(@"it");
+            using var upstream = new ResourceManagerLocalisationStore(@"it");
+            string key = ScosuLocalisationStore.KEY_PREFIX + @"Common:back";
+            Assert.That(upstream.Get(key), Is.Not.Null.And.Not.EqualTo(@"Back"));
+            Assert.That(store.Get(key), Is.EqualTo(upstream.Get(key)));
+        }
 
         [OneTimeSetUp]
         public void WriteTexts()
@@ -219,6 +324,14 @@ namespace osu.Game.Tests.Localisation
 
             if (value is TranslatableString translatable)
                 yield return translatable;
+
+            if (value is PluralisableString plural)
+            {
+                foreach (var found in translatablesIn(plural.String))
+                    yield return found;
+
+                yield break;
+            }
 
             if (value is IEnumerable values)
             {

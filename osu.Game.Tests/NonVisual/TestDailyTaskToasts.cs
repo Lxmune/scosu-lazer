@@ -50,38 +50,54 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(DailyTaskToasts.BecameFull(before, after), Is.True);
             Assert.That(DailyTaskToasts.BecameFull(after, after), Is.False);
 
-            Assert.That(DailyTaskToasts.FullDay(after, null).ToString(), Is.EqualTo("Full day: every task done today."));
+            Assert.That(DailyTaskToasts.FullDay(after, null).ToString(), Is.EqualTo("Today is a full day!"));
 
             // The hearts fetched alongside may not count today yet.
             Assert.That(DailyTaskToasts.FullDay(after, status(@"2026-12-19", fullDays: 1, todayFull: false)).ToString(),
-                Is.EqualTo("Full day: every task done today. 2/4 full days this week."));
+                Is.EqualTo("Today is a full day! 2/4 full days this week."));
             Assert.That(DailyTaskToasts.FullDay(after, status(@"2026-12-19", fullDays: 2, todayFull: true)).ToString(),
-                Is.EqualTo("Full day: every task done today. 2/4 full days this week."));
+                Is.EqualTo("Today is a full day! 2/4 full days this week."));
             Assert.That(DailyTaskToasts.FullDay(after, status(@"2026-12-19", fullDays: 3, todayFull: false)).ToString(),
-                Is.EqualTo("Full day: every task done today. 4/4 full days: this week is kept!"));
+                Is.EqualTo("Today is a full day! 4/4 full days: this week is kept!"));
 
             // Hearts of another day: no count.
             Assert.That(DailyTaskToasts.FullDay(after, status(@"2026-12-18", fullDays: 1, todayFull: false)).ToString(),
-                Is.EqualTo("Full day: every task done today."));
+                Is.EqualTo("Today is a full day!"));
         }
 
         [Test]
-        public void TestDayCountedForStreaksIsNotFull()
+        public void TestFullDayWithATaskToSpare()
         {
-            var before = board(@"2026-12-31", (0, @"gain_ranked_score", false), (1, @"take_first", true), (2, @"modded_pass", true), (3, @"new_map", false));
-            var counted = board(@"2026-12-31", (0, @"gain_ranked_score", false), (1, @"take_first", true), (2, @"modded_pass", true), (3, @"new_map", true));
-            var full = board(@"2026-12-31", (0, @"gain_ranked_score", true), (1, @"take_first", true), (2, @"modded_pass", true), (3, @"new_map", true));
-            // The server sets this at three tasks out of four.
-            counted.DayComplete = full.DayComplete = true;
+            var before = goalBoard(3);
+            var full = goalBoard(4);
+            var all = goalBoard(5);
 
-            Assert.That(DailyTaskToasts.BecameFull(before, counted), Is.False);
-            Assert.That(DailyTaskToasts.NewlyCompleted(before, counted).Select(t => t.Slot), Is.EqualTo(new[] { 3 }));
-            Assert.That(DailyTaskToasts.BecameFull(counted, full), Is.True);
+            // A day that counted before its goal went up isn't full.
+            before.DayComplete = full.DayComplete = all.DayComplete = true;
+
+            Assert.That(DailyTaskToasts.BecameFull(goalBoard(2), before), Is.False);
+            Assert.That(DailyTaskToasts.BecameFull(before, full), Is.True);
+            Assert.That(DailyTaskToasts.NewlyCompleted(before, full).Select(t => t.Slot), Is.EqualTo(new[] { 3 }));
+
+            // The fifth task is told on its own.
+            Assert.That(DailyTaskToasts.BecameFull(full, all), Is.False);
+            Assert.That(DailyTaskToasts.NewlyCompleted(full, all).Select(t => t.Slot), Is.EqualTo(new[] { 4 }));
+        }
+
+        /// <summary>
+        /// A board of five tasks, four of which make a full day, with the first <paramref name="done"/> done.
+        /// </summary>
+        private static APIDailyTasks goalBoard(int done)
+        {
+            var result = board(@"2026-12-31", Enumerable.Range(0, 5).Select(i => (i, @"rank_s", i < done)).ToArray());
+            result.DayGoal = 4;
+            return result;
         }
 
         private static APIDailyTasks board(string day, params (int slot, string kind, bool completed)[] tasks) => new APIDailyTasks
         {
             Day = day,
+            DayGoal = tasks.Length,
             Tasks = tasks.Select(t => new APIDailyTasks.DailyTask { Slot = t.slot, Kind = t.kind, Target = 1, Completed = t.completed }).ToList(),
         };
 

@@ -8,6 +8,7 @@ using System.Linq;
 using osu.Framework.Localisation;
 using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Rulesets;
 using osu.Game.Users;
 
 namespace osu.Game.Screens.Menu
@@ -21,6 +22,34 @@ namespace osu.Game.Screens.Menu
         /// How many lost first places the briefing names (it counts the rest).
         /// </summary>
         public const int MAX_SNIPES_SHOWN = 2;
+
+        /// <summary>
+        /// The task in words, with its number, after the mode it is about if that isn't the board's: "standard RX · Gain 76M ranked score".
+        /// </summary>
+        public static LocalisableString Describe(APIDailyTasks.DailyTask task, string boardMode)
+        {
+            if (string.IsNullOrEmpty(task.Mode) || task.Mode == boardMode)
+                return Describe(task);
+
+            return LocalisableString.Interpolate($@"{modeName(task.Mode)} · {Describe(task)}");
+        }
+
+        /// <summary>
+        /// A ruleset or a Relax or Autopilot leaderboard, by the names the ruleset selector uses.
+        /// </summary>
+        private static string modeName(string shortName)
+        {
+            var mode = new RulesetInfo { ShortName = shortName };
+            string played = mode.GetPlayedRulesetShortName();
+            string name = played switch
+            {
+                @"osu" => @"standard",
+                @"fruits" => @"catch",
+                _ => played,
+            };
+
+            return mode.GetRelaxLeaderboardMod() is string mod ? $@"{name} {mod}" : name;
+        }
 
         /// <summary>
         /// The task in words, with its number.

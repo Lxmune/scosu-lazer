@@ -3,6 +3,7 @@
 
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.LocalisationExtensions;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Localisation;
@@ -26,6 +27,23 @@ namespace osu.Game.Screens.RankingV2.Extended
             set
             {
                 this.value = value;
+
+                if (IsLoaded)
+                    updateState();
+            }
+        }
+
+        private ColourInfo? valueColour;
+
+        /// <summary>
+        /// scosu: the value's colour, the usual gradient if null.
+        /// </summary>
+        public ColourInfo? ValueColour
+        {
+            get => valueColour;
+            set
+            {
+                valueColour = value;
 
                 if (IsLoaded)
                     updateState();
@@ -185,6 +203,7 @@ namespace osu.Game.Screens.RankingV2.Extended
         private void updateState()
         {
             valueSpriteText.Text = Value;
+            valueSpriteText.Colour = ValueColour ?? ArgonTotalScorePanel.TEXT_GRADIENT;
 
             maxValueSpriteText.Alpha = MaxValue != default ? 1 : 0;
             maxValueSpriteText.Text = LocalisableString.Interpolate($@" / {MaxValue}");

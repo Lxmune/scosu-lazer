@@ -15,6 +15,8 @@ namespace osu.Game.Online
     {
         void Navigate(string url);
 
+        void SetLogin(int? userId, bool connecting);
+
         /// <summary>
         /// Starts the view, hidden, on <paramref name="url"/> (unless it already has a page), so that opening a page later is quick.
         /// </summary>

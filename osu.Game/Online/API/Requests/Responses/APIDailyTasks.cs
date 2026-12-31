@@ -3,12 +3,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 
 namespace osu.Game.Online.API.Requests.Responses
 {
     /// <summary>
-    /// scosu: the local user's daily tasks today, as the scosu server keeps them (one board per UTC day, for the mode they play most).
+    /// scosu: the local user's daily tasks today, as the scosu server keeps them (one board per UTC day, drawn for the mode they play most).
     /// </summary>
     public class APIDailyTasks
     {
@@ -19,7 +20,7 @@ namespace osu.Game.Online.API.Requests.Responses
         public string Day { get; set; } = string.Empty;
 
         /// <summary>
-        /// The leaderboard whose plays count (<c>osu</c>, <c>osurx</c>, ...; see <see cref="osu.Game.Rulesets.RelaxLeaderboards"/>).
+        /// The leaderboard the tasks were drawn for (<c>osu</c>, <c>osurx</c>, ...; see <see cref="osu.Game.Rulesets.RelaxLeaderboards"/>). Plays on every one count.
         /// </summary>
         [JsonProperty("mode")]
         public string Mode { get; set; } = string.Empty;
@@ -37,13 +38,19 @@ namespace osu.Game.Online.API.Requests.Responses
         public int CompletedCount { get; set; }
 
         /// <summary>
-        /// How many tasks make the day count toward the streaks.
+        /// How many tasks make the day count, toward the streaks and as a full day for the supporter hearts.
         /// </summary>
         [JsonProperty("day_goal")]
         public int DayGoal { get; set; }
 
         [JsonProperty("day_complete")]
         public bool DayComplete { get; set; }
+
+        /// <summary>
+        /// Whether enough tasks are done for a full day. <see cref="DayComplete"/> can be set without it on a board that counted under an older goal.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsFullDay => DayGoal > 0 && Tasks.Count(task => task.Completed) >= DayGoal;
 
         [JsonProperty("reroll_available")]
         public bool RerollAvailable { get; set; }
@@ -61,6 +68,12 @@ namespace osu.Game.Online.API.Requests.Responses
             /// </summary>
             [JsonProperty("kind")]
             public string Kind { get; set; } = string.Empty;
+
+            /// <summary>
+            /// The leaderboard the numbers are about: the one the user is furthest on. Null from a server where only <see cref="APIDailyTasks.Mode"/> counts.
+            /// </summary>
+            [JsonProperty("mode")]
+            public string? Mode { get; set; }
 
             /// <summary>
             /// Days away, accuracy percent, combo, seconds or stars in hundredths

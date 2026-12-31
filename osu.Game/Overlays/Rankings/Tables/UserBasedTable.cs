@@ -31,6 +31,13 @@ namespace osu.Game.Overlays.Rankings.Tables
         {
         }
 
+        /// <summary>
+        /// scosu: whether the places are global ranks, which have colours of their own.
+        /// </summary>
+        public bool ShowsGlobalRanks { get; init; }
+
+        protected override int? GetGlobalRank(int index, UserStatistics item) => ShowsGlobalRanks && item.GlobalRank == index + 1 ? item.GlobalRank : null;
+
         protected virtual IEnumerable<LocalisableString> GradeColumns => new List<LocalisableString> { RankingsStrings.Statss, RankingsStrings.Stats, RankingsStrings.Stata };
 
         protected override Drawable CreateRowBackground(UserStatistics item)

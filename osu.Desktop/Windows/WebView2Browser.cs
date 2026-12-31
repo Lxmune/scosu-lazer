@@ -8,6 +8,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics.Primitives;
@@ -32,6 +33,8 @@ namespace osu.Desktop.Windows
         private readonly GameHost host;
         private readonly string userDataFolder;
         private readonly string websiteHost;
+        private readonly WebsiteSessionRequest sessionRequest;
+        private readonly WebsiteBrowserSession session;
 
         private const string osu_host = @"osu.ppy.sh";
 
@@ -74,17 +77,21 @@ namespace osu.Desktop.Windows
         public event Action<int>? BeatmapDownloadRequested;
         public event Action<string>? Failed;
 
-        private WebView2Browser(GameHost host, string userDataFolder, string websiteUrl)
+        private WebView2Browser(GameHost host, string userDataFolder, string websiteUrl, string apiUrl, Func<string?> accessToken)
         {
             this.host = host;
             this.userDataFolder = userDataFolder;
             websiteHost = new Uri(websiteUrl).Host;
+            sessionRequest = new WebsiteSessionRequest(websiteUrl, apiUrl, accessToken);
+            session = new WebsiteBrowserSession(sessionRequest.Origin, currentPage, navigate, () => awaitContent(document: false),
+                installCookies, clearCookies, exchangeSession, cookies => _ = sessionRequest.RevokeAsync(cookies),
+                (action, delay) => host.InputThread.Scheduler.AddDelayed(() => onWindowThread(action), delay));
         }
 
         /// <summary>
         /// The browser, or null where WebView2 isn't installed.
         /// </summary>
-        public static WebView2Browser? Create(GameHost host, string userDataFolder, string websiteUrl)
+        public static WebView2Browser? Create(GameHost host, string userDataFolder, string websiteUrl, string apiUrl, Func<string?> accessToken)
         {
             try
             {
@@ -94,7 +101,7 @@ namespace osu.Desktop.Windows
                     return null;
 
                 Logger.Log($@"In-game browser: WebView2 {version}");
-                return new WebView2Browser(host, userDataFolder, websiteUrl);
+                return new WebView2Browser(host, userDataFolder, websiteUrl, apiUrl, accessToken);
             }
             catch (Exception e)
             {
@@ -120,10 +127,44 @@ namespace osu.Desktop.Windows
                 return;
             }
 
-            var web = controller.CoreWebView2;
+            session.Open(url);
+        });
+
+        public void SetLogin(int? userId, bool connecting) => onWindowThread(() => session.SetLogin(userId, connecting));
+
+        private string? currentPage()
+        {
+            if (controller == null)
+                return null;
+
+            if (awaitingContent && pendingUrl != null)
+                return pendingUrl;
+
+            string source = controller.CoreWebView2.Source;
+            return source == @"about:blank" || string.IsNullOrEmpty(source) ? pendingUrl : source;
+        }
+
+        private void navigate(string url, bool forceReload)
+        {
+            pendingUrl = url;
+            var web = controller!.CoreWebView2;
+
+            if (forceReload)
+            {
+                if (web.Source == url)
+                {
+                    awaitContent(document: true);
+                    web.Reload();
+                }
+                else
+                    load(url);
+
+                return;
+            }
 
             if (web.Source == url)
             {
+                contentShown();
                 LoadingChanged?.Invoke(false);
                 return;
             }
@@ -154,7 +195,7 @@ namespace osu.Desktop.Windows
             }
 
             load(url);
-        });
+        }
 
         public void Preload(string url) => onWindowThread(() =>
         {
@@ -164,6 +205,92 @@ namespace osu.Desktop.Windows
             pendingUrl ??= url;
             ensureCreated();
         });
+
+        private void exchangeSession(Action<WebsiteSessionResult> completed) => readCookies((session, csrf) =>
+            sessionRequest.ExchangeAsync(session, csrf).ContinueWith(result => onWindowThread(() =>
+                completed(result.IsCompletedSuccessfully ? result.GetResultSafely() : default))));
+
+        // Set like the server's own answer would: for a URL and without a domain, which makes the cookie host-only, as the __Host- prefix requires.
+        // The answer doesn't tell whether the browser kept it, so it's read again.
+        private void installCookies(WebsiteSessionCookies cookies, Action<bool> installed)
+        {
+            Task.WhenAll(setCookie(WebsiteSessionRequest.SESSION_COOKIE, cookies.Session, true), setCookie(WebsiteSessionRequest.CSRF_COOKIE, cookies.Csrf, false))
+                .ContinueWith(_ => onWindowThread(() => readCookies((session, csrf) =>
+                {
+                    bool kept = session == cookies.Session && csrf == cookies.Csrf;
+
+                    if (!kept)
+                        Logger.Log(@"In-game browser: the login's cookies weren't kept, pages are shown signed out");
+
+                    installed(kept);
+                })));
+        }
+
+        private Task setCookie(string name, string value, bool httpOnly)
+        {
+            try
+            {
+                return controller!.CoreWebView2.CallDevToolsProtocolMethodAsync(@"Network.setCookie", JsonSerializer.Serialize(new
+                {
+                    name,
+                    value,
+                    url = sessionRequest.Origin!.AbsoluteUri,
+                    path = @"/",
+                    secure = true,
+                    httpOnly,
+                    sameSite = @"Lax",
+                }));
+            }
+            catch (Exception)
+            {
+                // Seen when the cookies are read again. Nothing of it is logged, as it could hold their values.
+                return Task.CompletedTask;
+            }
+        }
+
+        private void clearCookies()
+        {
+            if (controller == null || sessionRequest.Origin == null)
+                return;
+
+            var manager = controller.CoreWebView2.CookieManager;
+            manager.DeleteCookies(WebsiteSessionRequest.SESSION_COOKIE, sessionRequest.Origin.AbsoluteUri);
+            manager.DeleteCookies(WebsiteSessionRequest.CSRF_COOKIE, sessionRequest.Origin.AbsoluteUri);
+        }
+
+        // The values of the session's cookies, null for those missing.
+        private void readCookies(Action<string?, string?> read)
+        {
+            Task<List<CoreWebView2Cookie>> request;
+
+            try
+            {
+                request = controller!.CoreWebView2.CookieManager.GetCookiesAsync(sessionRequest.Origin!.AbsoluteUri);
+            }
+            catch (Exception)
+            {
+                read(null, null);
+                return;
+            }
+
+            request.ContinueWith(t => onWindowThread(() =>
+            {
+                string? session = null, csrf = null;
+
+                try
+                {
+                    session = value(WebsiteSessionRequest.SESSION_COOKIE);
+                    csrf = value(WebsiteSessionRequest.CSRF_COOKIE);
+                }
+                catch (Exception)
+                {
+                }
+
+                read(session, csrf);
+
+                string? value(string name) => t.GetResultSafely().FirstOrDefault(c => c.Name == name)?.Value;
+            }));
+        }
 
         // A whole new page.
         private void load(string url)
@@ -365,7 +492,11 @@ namespace osu.Desktop.Windows
                 controller.CoreWebView2.GoForward();
         });
 
-        public void Reload() => onWindowThread(() => controller?.CoreWebView2.Reload());
+        public void Reload() => onWindowThread(() =>
+        {
+            if (currentPage() is string page)
+                session.Open(page, forceReload: true);
+        });
 
         private void onWindowThread(Action action) => host.InputThread.Scheduler.Add(() =>
         {
@@ -401,7 +532,7 @@ namespace osu.Desktop.Windows
             // Nothing it needs takes time: no SmartScreen check of each page (only two sites are allowed), no background networking of its own.
             var options = new CoreWebView2EnvironmentOptions
             {
-                AdditionalBrowserArguments = @"--disable-features=msSmartScreenProtection --disable-background-networking",
+                AdditionalBrowserArguments = @"--disable-features=msSmartScreenProtection,BackForwardCache --disable-background-networking",
                 Language = language,
             };
 
@@ -547,7 +678,7 @@ namespace osu.Desktop.Windows
             };
 
             if (pendingUrl != null)
-                load(pendingUrl);
+                session.Open(pendingUrl);
         }
 
         private static bool isOsuLink(string url) =>
@@ -604,7 +735,7 @@ namespace osu.Desktop.Windows
             if (!Uri.TryCreate(current, UriKind.Absolute, out var from) || !Uri.TryCreate(next, UriKind.Absolute, out var to))
                 return false;
 
-            if (from.Host != to.Host || from.Scheme != to.Scheme || !isWebsiteHost(to.Host))
+            if (!WebsiteSessionRequest.SameOrigin(from, to) || !isWebsiteHost(to.Host))
                 return false;
 
             path = to.PathAndQuery + to.Fragment;

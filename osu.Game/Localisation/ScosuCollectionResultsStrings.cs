@@ -172,7 +172,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} first clear|{0} first clears"
         /// </summary>
-        public static LocalisableString FirstClears(int count) => new PluralisableString(
+        public static LocalisableString FirstClears(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"first_clears"), @"{0} first clear|{0} first clears", count), count, '|');
 
         /// <summary>
@@ -183,13 +183,13 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "+{0} first clear|+{0} first clears"
         /// </summary>
-        public static LocalisableString AddedFirstClears(int count) => new PluralisableString(
+        public static LocalisableString AddedFirstClears(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"added_first_clears"), @"+{0} first clear|+{0} first clears", count), count, '|');
 
         /// <summary>
         /// "+ {0} map not reached before the session ended|+ {0} maps not reached before the session ended"
         /// </summary>
-        public static LocalisableString Unreached(int count) => new PluralisableString(
+        public static LocalisableString Unreached(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"unreached"), @"+ {0} map not reached before the session ended|+ {0} maps not reached before the session ended", count), count, '|');
 
         /// <summary>
@@ -205,7 +205,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} miss|{0} misses"
         /// </summary>
-        public static LocalisableString MissCount(int count) => new PluralisableString(
+        public static LocalisableString MissCount(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"miss_count"), @"{0} miss|{0} misses", count), count, '|');
 
         /// <summary>

@@ -145,6 +145,7 @@ namespace osu.Game.Screens.Ranking.Statistics.User
             }
 
             currentValueText.Text = FormatCurrentValue(currentValue);
+            currentValueText.Colour = GetCurrentValueColour(currentValue);
 
             changeIcon.Icon = icon;
             changeIcon.Colour = comparisonColour;
@@ -157,6 +158,12 @@ namespace osu.Game.Screens.Ranking.Statistics.User
         public virtual LocalisableString TooltipText => default;
 
         protected abstract LocalisableString FormatCurrentValue(T current);
+
+        /// <summary>
+        /// scosu: the current value's colour, white unless overridden.
+        /// </summary>
+        protected virtual Colour4 GetCurrentValueColour(T current) => Colour4.White;
+
         protected abstract int CalculateDifference(T previous, T current, out LocalisableString formattedDifference);
     }
 }

@@ -9,6 +9,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Localisation;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Graphics;
 using osu.Game.Localisation;
 using osu.Game.Online;
 using osu.Game.Resources.Localisation.Web;
@@ -139,6 +140,7 @@ namespace osu.Game.Screens.RankingV2.Extended
             globalRank.Value = statisticsUpdate.Value.After.GlobalRank != null
                 ? LocalisableString.Interpolate($@"#{statisticsUpdate.Value.After.GlobalRank:N0}")
                 : "-";
+            globalRank.ValueColour = statisticsUpdate.Value.After.GlobalRank is int newRank ? GlobalRankColours.Gradient(newRank) : null;
             int? globalRankDelta = statisticsUpdate.Value.After.GlobalRank - statisticsUpdate.Value.Before.GlobalRank;
 
             if (globalRankDelta != null)

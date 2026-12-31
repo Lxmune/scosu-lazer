@@ -17,6 +17,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Online;
+using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osuTK;
@@ -55,6 +56,9 @@ namespace osu.Game.Overlays
         private LocalisationManager localisation { get; set; } = null!;
 
         private IBindable<LocalisationParameters> localisationParameters = null!;
+
+        private IBindable<APIState> apiState = null!;
+        private IBindable<APIUser> apiUser = null!;
 
         private readonly IInGameBrowser browser;
 
@@ -161,9 +165,24 @@ namespace osu.Game.Overlays
         {
             base.LoadComplete();
 
+            apiState = API.State.GetBoundCopy();
+            apiUser = API.LocalUser.GetBoundCopy();
+            apiState.BindValueChanged(_ => Schedule(updateBrowserLogin), true);
+            apiUser.BindValueChanged(_ => Schedule(updateBrowserLogin));
+
             // The website speaks the game's language.
             localisationParameters = localisation.CurrentParameters.GetBoundCopy();
             localisationParameters.BindValueChanged(p => browser.SetLanguage(p.NewValue.Store?.EffectiveCulture.Name ?? @"en"), true);
+        }
+
+        private void updateBrowserLogin()
+        {
+            var state = apiState.Value;
+            bool waiting = state is APIState.Connecting or APIState.Failing or APIState.RequiresSecondFactorAuth;
+            int? userId = state != APIState.Offline && state != APIState.RequiresSecondFactorAuth && apiUser.Value is not GuestUser
+                ? apiUser.Value.Id
+                : null;
+            browser.SetLogin(userId, waiting);
         }
 
         /// <summary>

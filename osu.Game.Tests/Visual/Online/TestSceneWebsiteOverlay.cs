@@ -133,6 +133,7 @@ namespace osu.Game.Tests.Visual.Online
 
         private class FakeBrowser : IInGameBrowser
         {
+            public void SetLogin(int? userId, bool connecting) { }
             public string? Url;
             public RectangleI Bounds;
             public bool Visible;

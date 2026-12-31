@@ -190,7 +190,7 @@ namespace osu.Desktop
 
         // scosu: the website in the game, on Windows (WebView2).
         protected override IInGameBrowser? CreateInGameBrowser() =>
-            OperatingSystem.IsWindows() ? WebView2Browser.Create(Host, Storage.GetFullPath(@"webview2", true), API.Endpoints.WebsiteUrl) : null;
+            OperatingSystem.IsWindows() ? WebView2Browser.Create(Host, Storage.GetFullPath(@"webview2", true), API.Endpoints.WebsiteUrl, API.Endpoints.APIUrl, () => API.AccessToken) : null;
 
                 protected override BatteryInfo CreateBatteryInfo() => FrameworkEnvironment.UseSDL3 ? new SDL3BatteryInfo() : new SDL2BatteryInfo();
 

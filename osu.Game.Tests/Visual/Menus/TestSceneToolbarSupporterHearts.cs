@@ -75,7 +75,7 @@ namespace osu.Game.Tests.Visual.Menus
             AddStep("hover", () => InputManager.MoveMouseTo(hearts));
             AddUntilStep("tooltip shown", () => this.ChildrenOfType<SupporterTooltip>().Any(t => t.State.Value == Visibility.Visible));
             AddUntilStep("today's tasks listed", () => this.ChildrenOfType<SupporterTooltip>().Single().ChildrenOfType<SpriteText>()
-                                                           .Any(t => t.Text.ToString() == ScosuSupporterStrings.TasksDone(2, 4).ToString()));
+                                                           .Any(t => t.Text.ToString() == ScosuSupporterStrings.TasksDone(2, 5).ToString()));
         }
 
         [Test]
@@ -106,12 +106,14 @@ namespace osu.Game.Tests.Visual.Menus
         {
             ResetsAt = DateTimeOffset.Now.AddHours(3),
             CompletedCount = 2,
+            DayGoal = 4,
             Tasks = new List<APIDailyTasks.DailyTask>
             {
                 new APIDailyTasks.DailyTask { Slot = 0, Kind = @"take_first", Target = 1, Progress = 1, Completed = true },
                 new APIDailyTasks.DailyTask { Slot = 1, Kind = @"one_miss", Target = 1 },
                 new APIDailyTasks.DailyTask { Slot = 2, Kind = @"rank_s", Target = 1, Progress = 1, Completed = true },
                 new APIDailyTasks.DailyTask { Slot = 3, Kind = @"gain_ranked_score", Target = 5_000_000, Progress = 2_100_000 },
+                new APIDailyTasks.DailyTask { Slot = 4, Kind = @"new_map", Target = 1 },
             },
         };
 

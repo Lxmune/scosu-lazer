@@ -133,7 +133,7 @@ namespace osu.Game.Screens.Menu.Hub
             SetEyebrowDetail(ScosuDailyStrings.TasksDone(tasks.CompletedCount, tasks.Tasks.Count));
 
             foreach (var task in tasks.Tasks)
-                Body.Add(new DailyTaskRow(task));
+                Body.Add(new DailyTaskRow(task, tasks.Mode));
 
             TasksChanged?.Invoke(tasks);
 

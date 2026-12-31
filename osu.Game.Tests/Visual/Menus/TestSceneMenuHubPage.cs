@@ -280,6 +280,9 @@ namespace osu.Game.Tests.Visual.Menus
                             {
                                 new APIDailyTasks.DailyTask { Kind = "take_first", Target = 1, Progress = 1, Completed = true },
                                 new APIDailyTasks.DailyTask { Kind = "one_miss", Target = 1 },
+                                new APIDailyTasks.DailyTask { Kind = "rank_s", Target = 1 },
+                                new APIDailyTasks.DailyTask { Kind = "new_map", Target = 1 },
+                                new APIDailyTasks.DailyTask { Kind = "modded_pass", Target = 1 },
                             },
                         });
                         return true;
@@ -381,6 +384,12 @@ namespace osu.Game.Tests.Visual.Menus
 
             AddStep("reset language", () => frameworkConfig.SetValue(FrameworkSetting.Locale, string.Empty));
             AddUntilStep("back in English", () => tileShows<HubSupporterTile>("12 days left"));
+            AddUntilStep("all five tasks fit", () =>
+            {
+                var tile = this.ChildrenOfType<HubTasksTile>().Single();
+                var rows = tile.ChildrenOfType<DailyTaskRow>().ToArray();
+                return rows.Length == 5 && rows.All(row => row.ScreenSpaceDrawQuad.BottomLeft.Y <= tile.ScreenSpaceDrawQuad.BottomLeft.Y);
+            });
             AddAssert("not under the tasks", () => !this.ChildrenOfType<HubTasksTile>().Single().ChildrenOfType<SupporterHeartsRow>().Any());
 
             AddUntilStep("profile stats shown", () => tileShows<HubProgressTile>("1,234") && tileShows<HubProgressTile>("98.45%") && tileShows<HubProgressTile>("#12"));

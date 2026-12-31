@@ -328,10 +328,10 @@ namespace osu.Game.Screens.Menu.Hub
 
             var tail = LocalisableString.Interpolate($@"· {ScoreSummaryStrings.PlayCount(s.Today.PlayCount.ToLocalisableString(@"N0"))}");
 
-            if (s.Rank is int rank)
-                tail = LocalisableString.Interpolate($@"{tail} · #{rank.ToLocalisableString(@"N0")}");
+            if (s.Rank != null)
+                tail = LocalisableString.Interpolate($@"{tail} ·");
 
-            todayLine.Set(ScoreSummaryStrings.Today, $@"+{s.Today.RankedScore:N0}", tail);
+            todayLine.Set(ScoreSummaryStrings.Today, $@"+{s.Today.RankedScore:N0}", tail, s.Rank);
             today.Wanted = true;
             today.ContentChanged();
 
@@ -429,6 +429,7 @@ namespace osu.Game.Screens.Menu.Hub
             private readonly OsuSpriteText label;
             private readonly OsuSpriteText value;
             private readonly OsuSpriteText tail;
+            private readonly OsuSpriteText rank;
 
             public Line(IconUsage? icon)
             {
@@ -455,6 +456,7 @@ namespace osu.Game.Screens.Menu.Hub
                     label = text(FontWeight.Regular, ScosuMenuStyle.TEXT_DIM),
                     value = text(FontWeight.Bold, Color4.White),
                     tail = text(FontWeight.Regular, ScosuMenuStyle.TEXT_DIM),
+                    rank = text(FontWeight.SemiBold, Color4.White),
                 });
             }
 
@@ -466,15 +468,18 @@ namespace osu.Game.Screens.Menu.Hub
                 Colour = colour,
             };
 
-            public void Set(LocalisableString labelText, LocalisableString valueText, LocalisableString tailText)
+            public void Set(LocalisableString labelText, LocalisableString valueText, LocalisableString tailText, int? globalRank = null)
             {
                 label.Text = labelText;
                 value.Text = valueText;
                 tail.Text = tailText;
+                rank.Text = globalRank is int r ? $@"#{r:N0}" : string.Empty;
+                rank.Colour = GlobalRankColours.Flat(globalRank ?? int.MaxValue);
 
                 // Empty pieces take no space (nor spacing).
                 label.Alpha = string.IsNullOrEmpty(labelText.ToString()) ? 0 : 1;
                 tail.Alpha = string.IsNullOrEmpty(tailText.ToString()) ? 0 : 1;
+                rank.Alpha = globalRank == null ? 0 : 1;
             }
         }
 

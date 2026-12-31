@@ -157,7 +157,7 @@ namespace osu.Game.Screens.Ranking.Statistics
                 outcome.NextInRanking is APIPlayOutcome.Target next ? target(next.Username, next.ScoreNeeded) : ScosuOutcomeStrings.TopOfRanking)
             {
                 PlacesGained = ScosuPlayOutcomeFormatter.PlacesGained(outcome.GlobalRankBefore, outcome.GlobalRank),
-                ValueColour = colours.Blue1,
+                ValueColour = GlobalRankColours.Flat(globalRank),
                 TooltipText = withExactTarget(ScosuOutcomeStrings.GlobalRankTooltip, outcome.NextInRanking),
             };
         }

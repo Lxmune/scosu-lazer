@@ -142,25 +142,25 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Checked {0} of {1} map|Checked {0} of {1} maps"
         /// </summary>
-        public static LocalisableString Checked(int checkedCount, int count) => new PluralisableString(
+        public static LocalisableString Checked(int checkedCount, int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"checked"), @"Checked {0} of {1} map|Checked {0} of {1} maps", checkedCount, count), count, '|');
 
         /// <summary>
         /// "{0:N0} map couldn't be estimated|{0:N0} maps couldn't be estimated"
         /// </summary>
-        public static LocalisableString Unavailable(int count) => new PluralisableString(
+        public static LocalisableString Unavailable(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"unavailable"), @"{0:N0} map couldn't be estimated|{0:N0} maps couldn't be estimated", count), count, '|');
 
         /// <summary>
         /// "Nothing to gain in the first {0} map checked. Evaluate more to keep looking.|Nothing to gain in the first {0} maps checked. Evaluate more to keep looking."
         /// </summary>
-        public static LocalisableString NoGain(int count) => new PluralisableString(
+        public static LocalisableString NoGain(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"no_gain"), @"Nothing to gain in the first {0} map checked. Evaluate more to keep looking.|Nothing to gain in the first {0} maps checked. Evaluate more to keep looking.", count), count, '|');
 
         /// <summary>
         /// "potential from {0:N0} pick|potential from {0:N0} picks"
         /// </summary>
-        public static LocalisableString Potential(int count) => new PluralisableString(
+        public static LocalisableString Potential(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"potential"), @"potential from {0:N0} pick|potential from {0:N0} picks", count), count, '|');
 
         /// <summary>
@@ -181,7 +181,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Only {0:N0} recent pass to go on, so these are rough estimates. Set a few more scores for sharper picks.|Only {0:N0} recent passes to go on, so these are rough estimates. Set a few more scores for sharper picks."
         /// </summary>
-        public static LocalisableString Known(int count) => new PluralisableString(
+        public static LocalisableString Known(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"known"), @"Only {0:N0} recent pass to go on, so these are rough estimates. Set a few more scores for sharper picks.|Only {0:N0} recent passes to go on, so these are rough estimates. Set a few more scores for sharper picks.", count), count, '|');
 
         /// <summary>
@@ -192,7 +192,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Only {0:N0} recent pass to go on, so these assume {1} accuracy. Set a few more scores for sharper picks.|Only {0:N0} recent passes to go on, so these assume {1} accuracy. Set a few more scores for sharper picks."
         /// </summary>
-        public static LocalisableString KnownAccuracy(int count, string accuracy) => new PluralisableString(
+        public static LocalisableString KnownAccuracy(int count, string accuracy) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"known_accuracy"), @"Only {0:N0} recent pass to go on, so these assume {1} accuracy. Set a few more scores for sharper picks.|Only {0:N0} recent passes to go on, so these assume {1} accuracy. Set a few more scores for sharper picks.", count, accuracy), count, '|');
 
         /// <summary>
@@ -203,7 +203,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0:N0} miss away from an FC|{0:N0} misses away from an FC"
         /// </summary>
-        public static LocalisableString Distance(int count) => new PluralisableString(
+        public static LocalisableString Distance(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"distance"), @"{0:N0} miss away from an FC|{0:N0} misses away from an FC", count), count, '|');
 
         /// <summary>
@@ -214,7 +214,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0:N0} miss away from an FC at {1}|{0:N0} misses away from an FC at {1}"
         /// </summary>
-        public static LocalisableString DistanceAt(int count, string accuracy) => new PluralisableString(
+        public static LocalisableString DistanceAt(int count, string accuracy) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"distance_at"), @"{0:N0} miss away from an FC at {1}|{0:N0} misses away from an FC at {1}", count, accuracy), count, '|');
 
         /// <summary>

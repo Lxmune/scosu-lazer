@@ -84,7 +84,7 @@ namespace osu.Game.Online
                     if (request.Status == @"declined")
                         return new ParsedNotification(ScosuNotificationStrings.MapRequestDeclined(request.Title, request.Reason), FontAwesome.Solid.Times, @"/map-requests?tab=mine");
 
-                    // An accepted request is a ranked or loved set, which the game can show itself.
+                    // An accepted request is an approved (sent as "ranked", which it counts as) or loved set, which the game can show itself.
                     if (request.Status is not (@"ranked" or @"loved"))
                         return null;
 

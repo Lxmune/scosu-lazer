@@ -24,7 +24,7 @@ namespace osu.Game.Tests.NonVisual
             var parsed = ScosuServerNotifier.Parse(create(@"map_request_decided", new { title = "Artist - Title", status = "ranked", reason = "", request_id = 4 }, 1234));
 
             Assert.That(parsed, Is.Not.Null);
-            Assert.That(text(parsed!), Is.EqualTo("Your map request for Artist - Title was ranked"));
+            Assert.That(text(parsed!), Is.EqualTo("Your map request for Artist - Title was approved"));
             Assert.That(parsed!.BeatmapSetId, Is.EqualTo(1234));
         }
 
@@ -114,8 +114,8 @@ namespace osu.Game.Tests.NonVisual
             var lastDay = ScosuServerNotifier.Parse(create(@"supporter_week_at_risk", new { week_start = "2026-12-14", full_days = 3, needed_days = 4, days_left = 1, hearts = 1, hearts_at_stake = 1 }));
             var expiring = ScosuServerNotifier.Parse(create(@"supporter_expiring", new { supporter_until = "2026-12-21T00:00:00Z", days_left = 3, full_days = 1, needed_days = 4, hearts = 1 }));
 
-            Assert.That(text(atRisk!), Is.EqualTo("Complete all your daily tasks on each of the next 2 days to keep your week, or drop to 1/5 hearts."));
-            Assert.That(text(lastDay!), Is.EqualTo("Complete all your daily tasks today to keep your week, or drop to 0/5 hearts."));
+            Assert.That(text(atRisk!), Is.EqualTo("Make each of the next 2 days a full day of daily tasks to keep your week, or drop to 1/5 hearts."));
+            Assert.That(text(lastDay!), Is.EqualTo("Make today a full day of daily tasks to keep your week, or drop to 0/5 hearts."));
             Assert.That(text(expiring!), Is.EqualTo("Your supporter ends in 3 days. Keep this week (1/4 full days) to extend it."));
             Assert.That(expiring!.WebsitePath, Is.EqualTo("/supporter"));
         }

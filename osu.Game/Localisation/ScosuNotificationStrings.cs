@@ -13,9 +13,9 @@ namespace osu.Game.Localisation
         private const string prefix = @"osu.Game.Resources.Localisation.ScosuNotification";
 
         /// <summary>
-        /// "Your map request for {0} was ranked"
+        /// "Your map request for {0} was approved"
         /// </summary>
-        public static LocalisableString MapRequestRanked(string title) => new TranslatableString(getKey(@"map_request_ranked"), @"Your map request for {0} was ranked", title);
+        public static LocalisableString MapRequestRanked(string title) => new TranslatableString(getKey(@"map_request_ranked"), @"Your map request for {0} was approved", title);
 
         /// <summary>
         /// "Your map request for {0} was loved"

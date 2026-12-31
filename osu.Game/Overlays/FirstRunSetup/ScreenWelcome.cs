@@ -33,7 +33,7 @@ namespace osu.Game.Overlays.FirstRunSetup
                 new LanguageSelectionFlow
                 {
                     RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y
+                    Height = 143,
                 },
                 new GridContainer
                 {
@@ -80,8 +80,17 @@ namespace osu.Game.Overlays.FirstRunSetup
 
         public override LocalisableString? NextStepText => FirstRunSetupOverlayStrings.GetStarted;
 
-        private partial class LanguageSelectionFlow : FillFlowContainer
+        private partial class LanguageSelectionFlow : OsuScrollContainer
         {
+            private readonly FillFlowContainer<LanguageButton> buttons = new FillFlowContainer<LanguageButton>
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Full,
+                Padding = new MarginPadding { Right = SCROLL_BAR_WIDTH + SCROLL_BAR_PADDING },
+                Spacing = new Vector2(5),
+            };
+
             private Bindable<Language> language = null!;
 
             private ScheduledDelegate? updateSelectedDelegate;
@@ -89,13 +98,11 @@ namespace osu.Game.Overlays.FirstRunSetup
             [BackgroundDependencyLoader]
             private void load(OsuGameBase game)
             {
-                Direction = FillDirection.Full;
-                Spacing = new Vector2(5);
-
-                ChildrenEnumerable = LanguageExtensions.SUPPORTED_LANGUAGES.Select(l => new LanguageButton(l)
-                                         {
-                                             Action = () => language.Value = l,
-                                         });
+                Child = buttons;
+                buttons.ChildrenEnumerable = LanguageExtensions.SUPPORTED_LANGUAGES.Select(l => new LanguageButton(l)
+                {
+                    Action = () => language.Value = l,
+                });
 
                 language = game.CurrentLanguage.GetBoundCopy();
                 language.BindValueChanged(v =>
@@ -104,14 +111,25 @@ namespace osu.Game.Overlays.FirstRunSetup
                     // Scheduling ensures the button animation plays smoothly after any blocking operation completes.
                     // Note that a delay is required (the alternative would be a double-schedule; delay feels better).
                     updateSelectedDelegate?.Cancel();
-                    updateSelectedDelegate = Scheduler.AddDelayed(() => updateSelectedStates(v.NewValue), 50);
-                }, true);
+                    updateSelectedDelegate = Scheduler.AddDelayed(() => ScheduleAfterChildren(() => updateSelectedStates(language.Value)), 50);
+                });
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                ScheduleAfterChildren(() => updateSelectedStates(language.Value));
             }
 
             private void updateSelectedStates(Language language)
             {
-                foreach (var c in Children.OfType<LanguageButton>())
-                    c.Selected = c.Language == language;
+                foreach (var button in buttons.Children)
+                {
+                    button.Selected = button.Language == language;
+
+                    if (button.Selected)
+                        ScrollIntoView(button, animated: false);
+                }
             }
 
             private partial class LanguageButton : OsuClickableContainer
@@ -146,7 +164,7 @@ namespace osu.Game.Overlays.FirstRunSetup
                 {
                     Language = language;
 
-                    Size = new Vector2(160, 50);
+                    Size = new Vector2(168, 32);
                     Masking = true;
                     CornerRadius = 10;
                 }
@@ -167,6 +185,7 @@ namespace osu.Game.Overlays.FirstRunSetup
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
                             Colour = colourProvider.Light1,
+                            Font = OsuFont.Default.With(size: 16),
                             Text = Language.GetLocalisableDescription(),
                         }
                     });
@@ -201,7 +220,7 @@ namespace osu.Game.Overlays.FirstRunSetup
                         backgroundBox.FadeTo(1, selected_duration, Easing.OutQuint);
                         backgroundBox.FadeColour(colourProvider.Background2, selected_duration, Easing.OutQuint);
                         text.FadeColour(colourProvider.Content1, selected_duration, Easing.OutQuint);
-                        text.ScaleTo(1.2f, selected_duration, Easing.OutQuint);
+                        text.ScaleTo(1.05f, selected_duration, Easing.OutQuint);
                     }
                     else
                     {

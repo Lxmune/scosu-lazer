@@ -99,7 +99,7 @@ namespace osu.Game.Tests.NonVisual
                 Is.EqualTo("At risk: every day left has to be full (2 more)."));
             // Sunday, one more needed: today is the last chance.
             Assert.That(SupporterHeartsRow.StatusSentence(status("2026-12-20", new[] { 14, 15, 16 })).ToString(),
-                Is.EqualTo("At risk: finish all of today's tasks to keep the week."));
+                Is.EqualTo("At risk: make today a full day to keep the week."));
             Assert.That(SupporterHeartsRow.StatusSentence(status("2026-12-17", new[] { 14, 15, 16, 17 })).ToString(),
                 Is.EqualTo("Kept. On Monday: 3/5 hearts and +14 days."));
             Assert.That(SupporterHeartsRow.StatusSentence(status("2026-12-19", new[] { 14 })).ToString(),

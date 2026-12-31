@@ -138,15 +138,18 @@ namespace osu.Game.Users
             Text = User.Username,
         };
 
-        protected OsuSpriteText CreateRank() => new OsuSpriteText
+        protected OsuSpriteText CreateRank()
         {
-            Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold),
-            Shadow = false,
-            // We can't colour the properly because we don't have the required percentile data.
+            int? rank = User.Rank?.Rank ?? User.Statistics.GlobalRank;
 
-            Colour = Colours.BlueLighter,
-            Text = (User.Rank?.Rank ?? User.Statistics.GlobalRank)?.ToLocalisableString("\\##,##0") ?? string.Empty,
-        };
+            return new OsuSpriteText
+            {
+                Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold),
+                Shadow = false,
+                Colour = rank == null ? Colours.BlueLighter : GlobalRankColours.Flat(rank.Value),
+                Text = rank?.ToLocalisableString("\\##,##0") ?? string.Empty,
+            };
+        }
 
         protected UpdateableAvatar CreateAvatar() => new UpdateableAvatar(User, false);
 

@@ -15,6 +15,11 @@ explains how improving your best play changes your ranked score.
 Questions, bug reports and server status: join the [Discord](https://discord.gg/zXvV8Mm8JY).
 Lead developer: [Lxmune on X](https://x.com/Lxmune).
 
+On Windows, pages opened in the in-game browser use the game’s verified scosu login when the server supports
+it. If the game is still connecting, the page waits briefly and reloads when the login finishes. Logging
+out of the game clears its browser login. Logging out inside the page lasts until the next page opened
+from the game. The automatic login is limited to the configured HTTPS scosu website.
+
 ## Licence
 
 The code is licensed under the [MIT licence](https://opensource.org/licenses/MIT). Please see [the licence file](LICENCE)

@@ -508,13 +508,13 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Showing the first {0:N0} of {1:N0} match. Search to narrow them down.|Showing the first {0:N0} of {1:N0} matches. Search to narrow them down."
         /// </summary>
-        public static LocalisableString PickerTruncated(int shown, int total) => new PluralisableString(
+        public static LocalisableString PickerTruncated(int shown, int total) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"picker_truncated"), @"Showing the first {0:N0} of {1:N0} match. Search to narrow them down.|Showing the first {0:N0} of {1:N0} matches. Search to narrow them down.", shown, total), total, '|');
 
         /// <summary>
         /// "{0} beatmap|{0} beatmaps"
         /// </summary>
-        public static LocalisableString BeatmapCount(int count) => new PluralisableString(
+        public static LocalisableString BeatmapCount(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"beatmap_count"), @"{0} beatmap|{0} beatmaps", count), count, '|');
 
         /// <summary>
@@ -730,7 +730,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0:N0} unseen change in collections you subscribe to|{0:N0} unseen changes in collections you subscribe to"
         /// </summary>
-        public static LocalisableString UnseenChanges(int count) => new PluralisableString(
+        public static LocalisableString UnseenChanges(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"unseen_changes"), @"{0:N0} unseen change in collections you subscribe to|{0:N0} unseen changes in collections you subscribe to", count), count, '|');
 
         /// <summary>
@@ -911,7 +911,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0} week ago|{0} weeks ago"
         /// </summary>
-        public static LocalisableString WeeksAgo(int count) => new PluralisableString(
+        public static LocalisableString WeeksAgo(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"weeks_ago"), @"{0} week ago|{0} weeks ago", count), count, '|');
 
         /// <summary>
@@ -922,13 +922,13 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0:N0} clear|{0:N0} clears"
         /// </summary>
-        public static LocalisableString ClearsCount(int count) => new PluralisableString(
+        public static LocalisableString ClearsCount(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"clears_count"), @"{0:N0} clear|{0:N0} clears", count), count, '|');
 
         /// <summary>
         /// "{0:N0} FC|{0:N0} FCs"
         /// </summary>
-        public static LocalisableString FullCombosCount(int count) => new PluralisableString(
+        public static LocalisableString FullCombosCount(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"full_combos_count"), @"{0:N0} FC|{0:N0} FCs", count), count, '|');
 
         /// <summary>
@@ -1044,7 +1044,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0:N0} update since rev {1}|{0:N0} updates since rev {1}"
         /// </summary>
-        public static LocalisableString UpdatesSince(int count, long revision) => new PluralisableString(
+        public static LocalisableString UpdatesSince(int count, long revision) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"updates_since"), @"{0:N0} update since rev {1}|{0:N0} updates since rev {1}", count, revision), count, '|');
 
         /// <summary>
@@ -1055,7 +1055,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0:N0} eligible map|{0:N0} eligible maps"
         /// </summary>
-        public static LocalisableString EligibleMaps(int count) => new PluralisableString(
+        public static LocalisableString EligibleMaps(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"eligible_maps"), @"{0:N0} eligible map|{0:N0} eligible maps", count), count, '|');
 
         /// <summary>

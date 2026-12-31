@@ -287,7 +287,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "{0:#,0} match|{0:#,0} matches"
         /// </summary>
-        public static LocalisableString MatchesCount(int quantity) => new PluralisableString(new TranslatableString(getKey(@"matches_count"), @"{0:#,0} match|{0:#,0} matches", quantity), quantity, '|');
+        public static LocalisableString MatchesCount(int quantity) => new ScosuPluralisableString(new TranslatableString(getKey(@"matches_count"), @"{0:#,0} match|{0:#,0} matches", quantity), quantity, '|');
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

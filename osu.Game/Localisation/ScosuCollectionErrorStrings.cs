@@ -147,37 +147,37 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "The file claims {0} collection, outside the supported range.|The file claims {0} collections, outside the supported range."
         /// </summary>
-        public static LocalisableString CollectionsOutOfRange(int count) => new PluralisableString(
+        public static LocalisableString CollectionsOutOfRange(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"collections_out_of_range"), @"The file claims {0} collection, outside the supported range.|The file claims {0} collections, outside the supported range.", count), count, '|');
 
         /// <summary>
         /// "The file is truncated: it claims {0} collection.|The file is truncated: it claims {0} collections."
         /// </summary>
-        public static LocalisableString CollectionsTruncated(int count) => new PluralisableString(
+        public static LocalisableString CollectionsTruncated(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"collections_truncated"), @"The file is truncated: it claims {0} collection.|The file is truncated: it claims {0} collections.", count), count, '|');
 
         /// <summary>
         /// "The file claims {0} map, outside the supported range.|The file claims {0} maps, outside the supported range."
         /// </summary>
-        public static LocalisableString MapsOutOfRange(int count) => new PluralisableString(
+        public static LocalisableString MapsOutOfRange(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"maps_out_of_range"), @"The file claims {0} map, outside the supported range.|The file claims {0} maps, outside the supported range.", count), count, '|');
 
         /// <summary>
         /// "The file is truncated: it claims {0} map.|The file is truncated: it claims {0} maps."
         /// </summary>
-        public static LocalisableString MapsTruncated(int count) => new PluralisableString(
+        public static LocalisableString MapsTruncated(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"maps_truncated"), @"The file is truncated: it claims {0} map.|The file is truncated: it claims {0} maps.", count), count, '|');
 
         /// <summary>
         /// "The file claims {0} hash, outside the supported range.|The file claims {0} hashes, outside the supported range."
         /// </summary>
-        public static LocalisableString HashesOutOfRange(int count) => new PluralisableString(
+        public static LocalisableString HashesOutOfRange(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"hashes_out_of_range"), @"The file claims {0} hash, outside the supported range.|The file claims {0} hashes, outside the supported range.", count), count, '|');
 
         /// <summary>
         /// "The file is truncated: it claims {0} hash.|The file is truncated: it claims {0} hashes."
         /// </summary>
-        public static LocalisableString HashesTruncated(int count) => new PluralisableString(
+        public static LocalisableString HashesTruncated(int count) => new ScosuPluralisableString(
             new TranslatableString(getKey(@"hashes_truncated"), @"The file is truncated: it claims {0} hash.|The file is truncated: it claims {0} hashes.", count), count, '|');
 
         /// <summary>

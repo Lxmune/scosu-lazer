@@ -92,7 +92,15 @@ namespace osu.Game.Localisation
 
                 try
                 {
-                    return manager.GetString(key, EffectiveCulture);
+                    for (CultureInfo culture = EffectiveCulture; culture.Name.Length > 0; culture = culture.Parent)
+                    {
+                        string? text = manager.GetResourceSet(culture, true, false)?.GetString(key);
+
+                        if (!string.IsNullOrWhiteSpace(text))
+                            return text;
+                    }
+
+                    return null;
                 }
                 catch (MissingManifestResourceException)
                 {

@@ -128,7 +128,7 @@ namespace osu.Game.Screens.Menu
         {
             var tasks = status.DailyTasks is APIDailyTasks t && t.Tasks.Count > 0 ? t : null;
             int done = tasks?.Tasks.Count(task => task.Completed) ?? 0;
-            bool todayFull = status.TodayFull || (tasks != null && done == tasks.Tasks.Count);
+            bool todayFull = status.TodayFull || tasks?.IsFullDay == true;
 
             var state = status.WeekState;
             bool decided = state == SupporterWeekState.Secured || state == SupporterWeekState.Lost;
@@ -136,6 +136,10 @@ namespace osu.Game.Screens.Menu
             // Today: what to do now.
             var todayStep = todayFull ? StepState.Done : StepState.Now;
             Color4 todayColour = todayFull ? done_colour : SupporterHeartsRow.HEART;
+
+            var todayRule = todayFull ? ScosuSupporterStrings.RuleTodayDone
+                : tasks != null ? ScosuSupporterStrings.RuleToday(tasks.DayGoal, tasks.Tasks.Count)
+                : ScosuDailyStrings.TasksUnavailable;
 
             var todayBody = new List<Drawable>();
 
@@ -264,7 +268,7 @@ namespace osu.Game.Screens.Menu
                 Children = new[]
                 {
                     step(todayStep, todayColour, railFrom(todayStep, todayColour, weekColour), ScosuSupporterStrings.TimelineToday, todayBadge,
-                        todayFull ? ScosuSupporterStrings.RuleTodayDone : ScosuSupporterStrings.RuleToday, todayBody),
+                        todayRule, todayBody),
                     step(weekStep, weekColour, railFrom(weekStep, weekColour, mondayColour), ScosuSupporterStrings.ThisWeek,
                         badge(ScosuSupporterStrings.FullDays(status.Week.FullDays, status.NeededDays), decided || state == SupporterWeekState.AtRisk ? weekColour : Color4.White),
                         ScosuSupporterStrings.RuleWeek(status.NeededDays), weekBody),
@@ -783,7 +787,7 @@ namespace osu.Game.Screens.Menu
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
                         Padding = new MarginPadding { Right = counted ? 58 : 0 },
-                        Text = DailyTaskFormatting.Describe(task),
+                        Text = DailyTaskFormatting.Describe(task, tasks.Mode),
                     },
                 };
 
