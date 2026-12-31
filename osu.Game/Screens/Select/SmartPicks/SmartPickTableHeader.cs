@@ -1,11 +1,16 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
 using osuTK;
@@ -14,18 +19,42 @@ using osuTK.Graphics;
 namespace osu.Game.Screens.Select.SmartPicks
 {
     /// <summary>
-    /// Fixed column labels above the <see cref="SmartPickRow"/> list. The columns line up with the rows' at every width,
-    /// dropping the less important ones as the table narrows.
+    /// Fixed column labels above the <see cref="SmartPickRow"/> list, which sort it when clicked. The columns line up with
+    /// the rows' at every width, dropping the less important ones as the table narrows.
     /// </summary>
     public partial class SmartPickTableHeader : CompositeDrawable
     {
-        public const float HEADER_HEIGHT = 30;
+        public const float HEADER_HEIGHT = 26;
 
         private static readonly Color4 label_colour = Color4Extensions.FromHex(@"b7b2cb");
 
         private GridContainer grid = null!;
         private Drawable[] cells = null!;
         private ColumnTier? appliedTier;
+
+        private readonly List<ColumnLabel> labels = new List<ColumnLabel>();
+
+        /// <summary>
+        /// Called with the order a click on a column asks for.
+        /// </summary>
+        public Action<SmartPickSortMode>? SortRequested { get; set; }
+
+        private SmartPickSortMode sort;
+
+        /// <summary>
+        /// The order in effect, marked on its column.
+        /// </summary>
+        public SmartPickSortMode Sort
+        {
+            get => sort;
+            set
+            {
+                sort = value;
+
+                foreach (var label in labels)
+                    label.SetSort(value);
+            }
+        }
 
         public SmartPickTableHeader()
         {
@@ -43,11 +72,13 @@ namespace osu.Game.Screens.Select.SmartPicks
                     cells = new Drawable[]
                     {
                         createLabel(ScosuSmartPicksStrings.HeaderBeatmap, Anchor.CentreLeft),
-                        createLabel(ScosuSmartPicksStrings.HeaderStars, Anchor.CentreRight),
-                        createLabel(ScosuSmartPicksStrings.HeaderLength, Anchor.CentreRight),
+                        createSortLabel(ScosuSmartPicksStrings.HeaderStars, ScosuSmartPicksStrings.ColumnTooltip, SmartPickSortMode.Hardest, SmartPickSortMode.Easiest),
+                        createSortLabel(ScosuSmartPicksStrings.HeaderLength, ScosuSmartPicksStrings.ColumnTooltip, SmartPickSortMode.Shortest, SmartPickSortMode.Longest),
                         createLabel(ScosuSmartPicksStrings.HeaderBest, Anchor.CentreRight),
-                        createLabel(ScosuSmartPicksStrings.HeaderEstGain, Anchor.CentreRight),
-                        createLabel(ScosuSmartPicksStrings.HeaderPerMinute, Anchor.CentreRight),
+                        createSortLabel(ScosuSmartPicksStrings.HeaderLikely, ScosuSmartPicksStrings.LikelyTooltip, SmartPickSortMode.LikelyGain),
+                        createSortLabel(ScosuSmartPicksStrings.HeaderFullCombo, ScosuSmartPicksStrings.FullComboTooltip, SmartPickSortMode.Gain),
+                        createSortLabel(ScosuSmartPicksStrings.HeaderPerMinute, ScosuSmartPicksStrings.PerMinuteTooltip, SmartPickSortMode.GainPerMinute),
+                        Empty(),
                     }
                 }
             };
@@ -67,13 +98,26 @@ namespace osu.Game.Screens.Select.SmartPicks
             ApplyColumnVisibility(cells, tier);
         }
 
+        private ColumnLabel createSortLabel(LocalisableString text, LocalisableString tooltip, SmartPickSortMode first, SmartPickSortMode? second = null)
+        {
+            var label = new ColumnLabel(text, first, second)
+            {
+                Anchor = Anchor.CentreRight,
+                Origin = Anchor.CentreRight,
+                TooltipText = tooltip,
+            };
+            label.Action = () => SortRequested?.Invoke(label.NextSort(sort));
+            labels.Add(label);
+            return label;
+        }
+
         private static OsuSpriteText createLabel(LocalisableString text, Anchor anchor) => new OsuSpriteText
         {
             Anchor = anchor,
             Origin = anchor,
             Text = text,
-            Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
-            Spacing = new Vector2(1.4f, 0),
+            Font = OsuFont.GetFont(size: 11, weight: FontWeight.Bold),
+            Spacing = new Vector2(1, 0),
             Colour = label_colour,
         };
 
@@ -82,31 +126,28 @@ namespace osu.Game.Screens.Select.SmartPicks
         internal const float ROW_PADDING_LEFT = 10;
         internal const float ROW_PADDING_RIGHT = 14;
 
-        internal const int COLUMN_SONG = 0;
-        internal const int COLUMN_STARS = 1;
         internal const int COLUMN_LENGTH = 2;
         internal const int COLUMN_BEST = 3;
-        internal const int COLUMN_GAIN = 4;
-        internal const int COLUMN_PER_MIN = 5;
+        internal const int COLUMN_FULL_COMBO = 5;
 
         internal enum ColumnTier
         {
-            /// <summary>Every column (the table's usual ~790px).</summary>
+            /// <summary>Every column (wide screens).</summary>
             Full,
 
             /// <summary>Tighter columns, without "Best".</summary>
             Compact,
 
-            /// <summary>Song, stars, gain and gain per minute only.</summary>
+            /// <summary>Song, stars, likely gain and gain per minute only.</summary>
             Narrow,
         }
 
         internal static ColumnTier GetTier(float width)
         {
-            if (width <= 0 || width >= 660)
+            if (width <= 0 || width >= 780)
                 return ColumnTier.Full;
 
-            return width >= 520 ? ColumnTier.Compact : ColumnTier.Narrow;
+            return width >= 640 ? ColumnTier.Compact : ColumnTier.Narrow;
         }
 
         /// <summary>
@@ -114,28 +155,21 @@ namespace osu.Game.Screens.Select.SmartPicks
         /// </summary>
         internal static Dimension[] CreateColumnDimensions(ColumnTier tier)
         {
-            (float stars, float length, float best, float gain, float perMin) = tier switch
+            float[] widths = tier switch
             {
-                ColumnTier.Compact => (74f, 58f, 0f, 96f, 80f),
-                ColumnTier.Narrow => (70f, 0f, 0f, 90f, 72f),
-                _ => (82f, 68f, 92f, 106f, 92f),
+                // Stars, length, best, likely, full combo, per minute, button.
+                ColumnTier.Compact => new[] { 72f, 56, 0, 80, 74, 76, 44 },
+                ColumnTier.Narrow => new[] { 70f, 0, 0, 78, 0, 74, 42 },
+                _ => new[] { 78f, 64, 80, 86, 80, 82, 48 },
             };
 
-            return new[]
-            {
-                new Dimension(),
-                new Dimension(GridSizeMode.Absolute, stars),
-                new Dimension(GridSizeMode.Absolute, length),
-                new Dimension(GridSizeMode.Absolute, best),
-                new Dimension(GridSizeMode.Absolute, gain),
-                new Dimension(GridSizeMode.Absolute, perMin),
-            };
+            return widths.Select(width => new Dimension(GridSizeMode.Absolute, width)).Prepend(new Dimension()).ToArray();
         }
 
         internal static bool IsColumnVisible(int column, ColumnTier tier) => column switch
         {
             COLUMN_BEST => tier == ColumnTier.Full,
-            COLUMN_LENGTH => tier != ColumnTier.Narrow,
+            COLUMN_LENGTH or COLUMN_FULL_COMBO => tier != ColumnTier.Narrow,
             _ => true,
         };
 
@@ -146,6 +180,58 @@ namespace osu.Game.Screens.Select.SmartPicks
         {
             for (int i = 0; i < cells.Length; i++)
                 cells[i].Alpha = IsColumnVisible(i, tier) ? 1 : 0;
+        }
+
+        private partial class ColumnLabel : OsuClickableContainer
+        {
+            private readonly LocalisableString title;
+            private readonly SmartPickSortMode first;
+            private readonly SmartPickSortMode? second;
+            private readonly OsuSpriteText label;
+            private bool active;
+
+            public ColumnLabel(LocalisableString title, SmartPickSortMode first, SmartPickSortMode? second)
+            {
+                this.title = title;
+                this.first = first;
+                this.second = second;
+                AutoSizeAxes = Axes.X;
+                RelativeSizeAxes = Axes.Y;
+                Child = label = createLabel(title, Anchor.CentreRight);
+            }
+
+            /// <summary>
+            /// The other direction if there is one, otherwise back to the recommended order.
+            /// </summary>
+            public SmartPickSortMode NextSort(SmartPickSortMode current)
+            {
+                if (current != first)
+                    return first;
+
+                return second ?? SmartPickSortMode.Recommended;
+            }
+
+            public void SetSort(SmartPickSortMode current)
+            {
+                active = current == first || current == second;
+                bool ascending = current is SmartPickSortMode.Shortest or SmartPickSortMode.Easiest;
+                label.Text = active ? LocalisableString.Interpolate($@"{(ascending ? @"↑" : @"↓")}{title}") : title;
+                updateColour();
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                updateColour();
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                updateColour();
+                base.OnHoverLost(e);
+            }
+
+            private void updateColour() => label.Colour = active || IsHovered ? Color4.White : label_colour;
         }
     }
 }

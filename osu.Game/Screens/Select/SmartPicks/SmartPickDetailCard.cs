@@ -17,6 +17,7 @@ using osu.Game.Beatmaps.Drawables;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osuTK;
@@ -31,7 +32,7 @@ namespace osu.Game.Screens.Select.SmartPicks
     /// </summary>
     public partial class SmartPickDetailCard : CompositeDrawable
     {
-        public const float COVER_HEIGHT = 184;
+        public const float COVER_HEIGHT = 172;
 
         private const float side_padding = 21;
 
@@ -63,7 +64,9 @@ namespace osu.Game.Screens.Select.SmartPicks
         private Stat odStat = null!;
 
         private OsuSpriteText gainValueText = null!;
-        private OsuSpriteText gainRateText = null!;
+        private OsuSpriteText gainLabel = null!;
+        private OsuSpriteText sideGainLabel = null!;
+        private OsuSpriteText sideGainText = null!;
 
         private ProgressBar scoreBar = null!;
         private OsuSpriteText bestScoreText = null!;
@@ -76,6 +79,11 @@ namespace osu.Game.Screens.Select.SmartPicks
         private TruncatingSpriteText reasonText = null!;
         private TruncatingSpriteText tagsText = null!;
         private OsuTextFlowContainer explanationFlow = null!;
+
+        /// <summary>
+        /// Opens the map's page, for its other difficulties, preview and leaderboards.
+        /// </summary>
+        public Action? PageRequested { get; init; }
 
         public SmartPickDetailCard()
         {
@@ -173,6 +181,16 @@ namespace osu.Game.Screens.Select.SmartPicks
                 {
                     Margin = new MarginPadding { Top = 14, Left = side_padding },
                 },
+                new IconButton
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    Margin = new MarginPadding { Top = 8, Right = 10 },
+                    Icon = FontAwesome.Solid.ExternalLinkAlt,
+                    IconScale = new Vector2(0.75f),
+                    TooltipText = ScosuSmartPicksStrings.OpenPage,
+                    Action = () => PageRequested?.Invoke(),
+                },
                 new FillFlowContainer
                 {
                     Anchor = Anchor.BottomLeft,
@@ -267,7 +285,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                     Direction = FillDirection.Vertical,
                     Children = new Drawable[]
                     {
-                        createLabel(ScosuSmartPicksStrings.EstimatedGain),
+                        gainLabel = createLabel(ScosuSmartPicksStrings.LikelyGain),
                         gainValueText = new OsuSpriteText
                         {
                             Font = OsuFont.GetFont(size: 32, weight: FontWeight.Bold),
@@ -285,8 +303,8 @@ namespace osu.Game.Screens.Select.SmartPicks
                     Margin = new MarginPadding { Bottom = 5 },
                     Children = new Drawable[]
                     {
-                        createLabel(ScosuSmartPicksStrings.GainPerMinute, Anchor.TopRight),
-                        gainRateText = new OsuSpriteText
+                        sideGainLabel = createLabel(ScosuSmartPicksStrings.WithFullCombo, Anchor.TopRight),
+                        sideGainText = new OsuSpriteText
                         {
                             Anchor = Anchor.TopRight,
                             Origin = Anchor.TopRight,
@@ -432,7 +450,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             {
                 cover.OnlineInfo = null;
                 titleText.Text = subtitleText.Text = difficultyText.Text = string.Empty;
-                gainValueText.Text = gainRateText.Text = reasonText.Text = string.Empty;
+                gainValueText.Text = sideGainText.Text = reasonText.Text = string.Empty;
                 bestScoreText.Text = targetScoreText.Text = comboText.Text = string.Empty;
                 lengthStat.Value = bpmStat.Value = arStat.Value = odStat.Value = string.Empty;
                 explanationFlow.Text = string.Empty;
@@ -459,10 +477,24 @@ namespace osu.Game.Screens.Select.SmartPicks
             odStat.Value = SmartPicksFormatting.FormatDifficultyStat(pick.OD);
 
             long gain = Math.Max(0, pick.EstimatedGain);
-            gainValueText.Text = SmartPicksFormatting.FormatGain(gain);
-            gainRateText.Text = pick.LengthSeconds > 0 && gain > 0
-                ? SmartPicksFormatting.FormatGain((long)Math.Round(gain * 60.0 / pick.LengthSeconds))
-                : @"—";
+
+            // A full combo is the most a map can give; next to it, what the player can expect.
+            if (pick.LikelyGain is long likely)
+            {
+                gainLabel.Text = ScosuSmartPicksStrings.LikelyGain;
+                gainValueText.Text = SmartPicksFormatting.FormatGain(likely);
+                sideGainLabel.Text = ScosuSmartPicksStrings.WithFullCombo;
+                sideGainText.Text = SmartPicksFormatting.FormatGain(gain);
+            }
+            else
+            {
+                gainLabel.Text = ScosuSmartPicksStrings.EstimatedGain;
+                gainValueText.Text = SmartPicksFormatting.FormatGain(gain);
+                sideGainLabel.Text = ScosuSmartPicksStrings.GainPerMinute;
+                sideGainText.Text = pick.LengthSeconds > 0 && gain > 0
+                    ? SmartPicksFormatting.FormatGain((long)Math.Round(gain * 60.0 / pick.LengthSeconds))
+                    : @"—";
+            }
 
             string accuracy = pick.Accuracy.ToString(@"0.##", CultureInfo.InvariantCulture);
             string target = formatScore(pick.TargetScore);
@@ -481,6 +513,12 @@ namespace osu.Game.Screens.Select.SmartPicks
             LocalisableString reason = string.IsNullOrWhiteSpace(pick.Reason) ? SmartPicksFormatting.FormatKindText(kind) : pick.Reason.Trim();
             reasonText.Text = ScosuSmartPicksStrings.Reason(reason);
             explanationFlow.Text = string.IsNullOrWhiteSpace(pick.Explanation) ? fallbackExplanation(pick, accuracy) : pick.Explanation;
+
+            if (pick.LikelyGain != null)
+            {
+                explanationFlow.AddText(@" ");
+                explanationFlow.AddText(ScosuSmartPicksStrings.LikelyHint);
+            }
 
             string tags = string.Join(@"  ·  ", pick.Tags.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()));
             tagsText.Text = tags;

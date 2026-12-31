@@ -16,7 +16,8 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         public static LocalisableString FormatSortText(SmartPickSortMode mode) => mode switch
         {
-            SmartPickSortMode.Gain => ScosuSmartPicksStrings.SortTotalGain,
+            SmartPickSortMode.LikelyGain => ScosuSmartPicksStrings.LikelyGain,
+            SmartPickSortMode.Gain => ScosuSmartPicksStrings.SortFullComboGain,
             SmartPickSortMode.GainPerMinute => ScosuSmartPicksStrings.GainMin,
             SmartPickSortMode.Shortest => ScosuSmartPicksStrings.Shortest,
             SmartPickSortMode.Longest => ScosuSmartPicksStrings.Longest,
@@ -47,7 +48,8 @@ namespace osu.Game.Screens.Select.SmartPicks
             SmartPickStarsFilter.From3To4 => @"3–4",
             SmartPickStarsFilter.From4To5 => @"4–5",
             SmartPickStarsFilter.From5To6 => @"5–6",
-            SmartPickStarsFilter.From6 => @"6+",
+            SmartPickStarsFilter.From6To7 => @"6–7",
+            SmartPickStarsFilter.From7 => @"7+",
             _ => ScosuSmartPicksStrings.Any,
         };
 

@@ -20,9 +20,7 @@ using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
 using osu.Framework.Utils;
-using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
-using osu.Game.Database;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -42,21 +40,46 @@ using osu.Game.Screens.Menu;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
-using Realms;
 
 namespace osu.Game.Screens.Select.SmartPicks
 {
     public partial class SmartPicksOverlay : ShearedOverlayContainer, IKeyBindingHandler<GlobalAction>
     {
         /// <summary>
-        /// How many picks one request asks for.
+        /// How many picks one request asks for. More load when scrolling down.
         /// </summary>
-        public const int PICKS_PER_REQUEST = 15;
+        public const int PICKS_PER_REQUEST = GetSmartPicksRequest.MAX_LIMIT;
+
+        /// <summary>
+        /// The most picks one list holds: the server can't leave out more than this.
+        /// </summary>
+        public const int MAX_PICKS = GetSmartPicksRequest.MAX_EXCLUDED;
+
+        /// <summary>
+        /// How long the filters must stay unchanged (while clicking through their values) before the list is loaded again.
+        /// </summary>
+        public const double FILTER_REFRESH_DELAY = 250;
+
+        /// <summary>
+        /// "Download the missing ones" looks at this many picks from the top.
+        /// </summary>
+        private const int top_count = 10;
+
+        /// <summary>
+        /// How close to the end of the list scrolling loads more.
+        /// </summary>
+        private const float load_more_distance = 500;
+
+        /// <summary>
+        /// How many pages in a row may load without the "installed" filter letting any pick through before the player is asked.
+        /// </summary>
+        private const int max_empty_pages = 4;
 
         private static readonly Color4 ink_bg = Color4Extensions.FromHex(@"151222");
         private static readonly Color4 header_bg = Color4Extensions.FromHex(@"161420").Opacity(0.84f);
         private static readonly Color4 fade_colour = Color4Extensions.FromHex(@"c3bdd5");
         private static readonly Color4 label_colour = Color4Extensions.FromHex(@"e2d9fd");
+        private static readonly Color4 goal_colour = Color4Extensions.FromHex(@"ffcb78");
         private static readonly Color4 filter_inactive_bg = Color4.White.Opacity(0.08f);
         private static readonly Color4 filter_hover_bg = Color4.White.Opacity(0.16f);
 
@@ -74,7 +97,22 @@ namespace osu.Game.Screens.Select.SmartPicks
         private readonly BindableBool hasSelection = new BindableBool();
         public IBindable<bool> HasSelection => hasSelection;
 
+        /// <summary>
+        /// Called to play an installed pick.
+        /// </summary>
         public Action<APISmartPick>? PickSelected { get; set; }
+
+        /// <summary>
+        /// Called to open a map's page.
+        /// </summary>
+        public Action<APISmartPick>? PageRequested { get; set; }
+
+        private readonly Bindable<SmartPickMapState> selectedMap = new Bindable<SmartPickMapState>();
+
+        /// <summary>
+        /// Whether the selected pick's map is installed or on its way.
+        /// </summary>
+        public IBindable<SmartPickMapState> SelectedMap => selectedMap;
 
         public SmartPicksCategory CurrentCategory { get; private set; } = SmartPicksCategory.ForYou;
 
@@ -101,26 +139,16 @@ namespace osu.Game.Screens.Select.SmartPicks
         internal SmartPickLibrary Library => library;
 
         /// <summary>
-        /// Which set of picks is shown since the filter last changed: 1 at first, one more after each <see cref="Refresh"/>.
+        /// Whether scrolling down can load more picks.
         /// </summary>
-        public int RefreshRound { get; private set; } = 1;
-
-        /// <summary>
-        /// Whether the last refresh ran out of new picks and started again from the best ones.
-        /// </summary>
-        public bool StartedOver { get; private set; }
+        public bool HasMore { get; private set; }
 
         private readonly BindableBool canRefresh = new BindableBool();
 
         /// <summary>
-        /// Whether <see cref="Refresh"/> can ask for other picks now (picks are shown and nothing is loading).
+        /// Whether <see cref="Refresh"/> can load the list again now (picks are shown and nothing is loading).
         /// </summary>
         public IBindable<bool> CanRefresh => canRefresh;
-
-        /// <summary>
-        /// Beatmap IDs shown for the current filter since it last changed, left out of the next refresh.
-        /// </summary>
-        private readonly List<int> shownIds = new List<int>();
 
         private int selectedIndex = -1;
 
@@ -142,17 +170,50 @@ namespace osu.Game.Screens.Select.SmartPicks
         private CategoryTabButton hideButton = null!;
         private CategoryTabButton restoreButton = null!;
         private bool showingSaved;
-        private IReadOnlyList<APISmartPick>? recommendations;
+
+        /// <summary>
+        /// Every pick loaded for the current list, in the server's order.
+        /// </summary>
+        private List<APISmartPick>? recommendations;
+
+        /// <summary>
+        /// Whether the server filters and sorts. Older ones don't: then the loaded picks are filtered and sorted here.
+        /// </summary>
+        private bool serverFilters = true;
+
+        private bool loadingMore;
+        private int emptyPages;
         private OsuScrollContainer detailScroll = null!;
 
-        [Resolved]
-        private RealmAccess realm { get; set; } = null!;
+        [Resolved(CanBeNull = true)]
+        private SmartPicksSession? gameSession { get; set; }
+
+        /// <summary>
+        /// The game's, so downloads and the list outlive this screen. One of its own where there is none (tests).
+        /// </summary>
+        private SmartPicksSession session = null!;
+
+        internal SmartPicksSession Session => session;
 
         private GridContainer contentGrid = null!;
         private SmartPickDetailCard detailCard = null!;
         private OsuSpriteText picksCountLabel = null!;
-        private FillFlowContainer<SmartPickRow> rowsFlow = null!;
+        private readonly List<SmartPickRow> rows = new List<SmartPickRow>();
+        private readonly List<GoalLine> goalLines = new List<GoalLine>();
+        private FillFlowContainer rowsFlow = null!;
         private OsuScrollContainer rowsScroll = null!;
+        private MoreLine moreLine = null!;
+        private SmartPickTableHeader tableHeader = null!;
+
+        private Container goalStrip = null!;
+        private OsuSpriteText goalText = null!;
+        private CategoryTabButton downloadTopButton = null!;
+        private GetSmartPickGoalsRequest? goalsRequest;
+        private APISmartPickGoals? goals;
+
+        internal IReadOnlyList<SmartPickRow> Rows => rows;
+
+        internal LocalisableString GoalText => goalText.Text;
 
         private Container statusContainer = null!;
         private LoadingSpinner loadingSpinner = null!;
@@ -171,6 +232,7 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         private ModSettingChangeTracker? modSettingChangeTracker;
         private ScheduledDelegate? pendingSettingsRefresh;
+        private ScheduledDelegate? pendingFilterRefresh;
 
         /// <summary>
         /// How long mod settings must stay unchanged (e.g. while dragging a speed slider) before picks are refetched.
@@ -193,6 +255,12 @@ namespace osu.Game.Screens.Select.SmartPicks
         private void load(TextureStore textures, Storage storage)
         {
             library = new SmartPickLibrary(storage);
+
+            if (gameSession != null)
+                session = gameSession;
+            else
+                MainAreaContent.Add(session = new SmartPicksSession());
+
             Header.Hide();
             Header.BypassAutoSizeAxes = Axes.Both;
 
@@ -375,9 +443,43 @@ namespace osu.Game.Screens.Select.SmartPicks
         private Drawable createTable() => new GridContainer
         {
             RelativeSizeAxes = Axes.Both,
-            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize), new Dimension() },
+            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize), new Dimension(GridSizeMode.AutoSize), new Dimension() },
             Content = new[]
             {
+                new Drawable[]
+                {
+                    goalStrip = new Container
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        Height = 34,
+                        Padding = new MarginPadding { Left = 16, Right = 12 },
+                        Child = new GridContainer
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            ColumnDimensions = new[] { new Dimension(), new Dimension(GridSizeMode.AutoSize) },
+                            Content = new[]
+                            {
+                                new Drawable[]
+                                {
+                                    goalText = new TruncatingSpriteText
+                                    {
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                        RelativeSizeAxes = Axes.X,
+                                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                                        Colour = label_colour,
+                                    },
+                                    downloadTopButton = new CategoryTabButton(ScosuSmartPicksStrings.Download, 28, 13)
+                                    {
+                                        Anchor = Anchor.CentreRight,
+                                        Origin = Anchor.CentreRight,
+                                        Alpha = 0,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
                 new Drawable[]
                 {
                     new Container
@@ -385,7 +487,10 @@ namespace osu.Game.Screens.Select.SmartPicks
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
                         Padding = new MarginPadding { Left = 6, Right = 12 },
-                        Child = new SmartPickTableHeader(),
+                        Child = tableHeader = new SmartPickTableHeader
+                        {
+                            SortRequested = sort => filters.Set(c => c.Sort = sort),
+                        },
                     },
                 },
                 new Drawable[]
@@ -393,13 +498,23 @@ namespace osu.Game.Screens.Select.SmartPicks
                     rowsScroll = new OsuScrollContainer
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Child = rowsFlow = new FillFlowContainer<SmartPickRow>
+                        Child = new FillFlowContainer
                         {
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
                             Direction = FillDirection.Vertical,
                             Padding = new MarginPadding { Left = 6, Right = 12, Top = 4, Bottom = 8 },
-                            Spacing = new Vector2(0, 5),
+                            Children = new Drawable[]
+                            {
+                                rowsFlow = new FillFlowContainer
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Vertical,
+                                    Spacing = new Vector2(0, 4),
+                                },
+                                moreLine = new MoreLine { Action = () => loadMore(asked: true) },
+                            },
                         },
                     },
                 },
@@ -434,7 +549,14 @@ namespace osu.Game.Screens.Select.SmartPicks
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
                             Padding = new MarginPadding { Right = 8, Bottom = 12 },
-                            Child = detailCard = new SmartPickDetailCard(),
+                            Child = detailCard = new SmartPickDetailCard
+                            {
+                                PageRequested = () =>
+                                {
+                                    if (SelectedPick is APISmartPick pick)
+                                        PageRequested?.Invoke(pick);
+                                },
+                            },
                         },
                     },
                 },
@@ -493,7 +615,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                             },
                         },
                     },
-                    filters = new SmartPickFilterBar { Changed = () => applyFilters() },
+                    filters = new SmartPickFilterBar { Changed = onFiltersChanged },
                 },
             };
         }
@@ -587,7 +709,42 @@ namespace osu.Game.Screens.Select.SmartPicks
                     fetchIfNeeded(force: false);
             }, true);
 
+            session.Changed += onMapStatesChanged;
+            session.InstalledChanged += onInstalledChanged;
+
+            // Song select makes a new overlay each time it opens: continue with the list the last one showed.
+            if (session.LastList is Snapshot last)
+            {
+                CurrentCategory = last.Category;
+                showingSaved = last.ShowingSaved;
+                filters.Restore(last.Criteria);
+            }
+
             updateCategoryButtons();
+        }
+
+        /// <summary>
+        /// The server filters, so other filters are another list. Only what this computer alone knows applies right away.
+        /// </summary>
+        private void onFiltersChanged()
+        {
+            tableHeader.Sort = SmartPickFilterCriteria.EffectiveSort(filters.Criteria.Sort, CurrentCategory);
+            pendingFilterRefresh?.Cancel();
+
+            if (State.Value != Visibility.Visible)
+                return;
+
+            if (showingSaved || !serverFilters || createKey() is not RequestKey key || (key == lastCompletedKey && inFlightKey == null))
+            {
+                applyFilters();
+                return;
+            }
+
+            pendingFilterRefresh = Scheduler.AddDelayed(() =>
+            {
+                if (State.Value == Visibility.Visible)
+                    fetchIfNeeded(force: false);
+            }, FILTER_REFRESH_DELAY);
         }
 
         private void onModSettingChanged()
@@ -609,10 +766,15 @@ namespace osu.Game.Screens.Select.SmartPicks
             base.PopIn();
             updateHeaderContext();
             fetchIfNeeded(force: false);
+            session.Report(ReportSmartPicksUseRequest.OPEN);
         }
 
         protected override void PopOut()
         {
+            // Also called once while loading, before there is a list.
+            if (IsLoaded)
+                rememberList();
+
             cancelActiveRequest();
             base.PopOut();
         }
@@ -626,6 +788,7 @@ namespace osu.Game.Screens.Select.SmartPicks
 
             showingSaved = false;
             CurrentCategory = category;
+            pendingFilterRefresh?.Cancel();
             updateCategoryButtons();
 
             if (State.Value == Visibility.Visible)
@@ -653,18 +816,25 @@ namespace osu.Game.Screens.Select.SmartPicks
             updateActions();
             ambientCover.OnlineInfo = SmartPicksFormatting.CreateCoverInfo(pick.BeatmapSetId);
 
-            for (int i = 0; i < rowsFlow.Count; i++)
-                rowsFlow[i].Selected = i == selectedIndex;
+            for (int i = 0; i < rows.Count; i++)
+                rows[i].Selected = i == selectedIndex;
 
             // With more picks than fit, keep the selected one in view (browsing with the arrow keys).
-            if (selectedIndex < rowsFlow.Count)
-                rowsScroll.ScrollIntoView(rowsFlow[selectedIndex]);
+            if (selectedIndex < rows.Count)
+                rowsScroll.ScrollIntoView(rows[selectedIndex]);
         }
 
         public void SelectNext()
         {
             if (currentPicks.Count == 0)
                 return;
+
+            // The end isn't one while more is loading: going down must not jump back to the top.
+            if (selectedIndex == currentPicks.Count - 1 && !showingSaved && HasMore)
+            {
+                loadMore();
+                return;
+            }
 
             SelectIndex(selectedIndex + 1);
         }
@@ -686,11 +856,36 @@ namespace osu.Game.Screens.Select.SmartPicks
             SelectIndex(selectedIndex + offset);
         }
 
+        /// <summary>
+        /// Plays the selected pick, or downloads it first. The list stays open while it does.
+        /// </summary>
         public void ConfirmSelected()
         {
-            if (SelectedPick is APISmartPick pick)
+            if (SelectedPick is not APISmartPick pick)
+                return;
+
+            var state = session.GetState(pick);
+
+            if (state.IsInstalled)
+            {
+                session.Choose(pick);
                 PickSelected?.Invoke(pick);
+            }
+            else if (state.CanDownload)
+                session.Download(pick);
+            else if (state.Download == SmartPickDownloadState.Unavailable)
+                PageRequested?.Invoke(pick);
         }
+
+        /// <summary>
+        /// The picks at the top of the list that still have to be downloaded.
+        /// </summary>
+        private APISmartPick[] missingTop() => currentPicks.Take(top_count).Where(p => session.GetState(p).CanDownload).ToArray();
+
+        /// <summary>
+        /// Downloads every missing map among the first picks.
+        /// </summary>
+        public void DownloadTop() => session.Download(missingTop());
 
         public void Retry()
         {
@@ -699,13 +894,12 @@ namespace osu.Game.Screens.Select.SmartPicks
         }
 
         /// <summary>
-        /// Replaces the picks with others for the same filter, leaving out every pick shown since the filter changed.
-        /// Once the server has nothing new, starts again from the best picks.
+        /// Loads the list again, with what the latest plays changed.
         /// </summary>
         public void Refresh()
         {
             if (State.Value == Visibility.Visible && canRefresh.Value)
-                fetchIfNeeded(force: true, refresh: true);
+                fetchIfNeeded(force: true);
         }
 
         protected override bool OnKeyDown(KeyDownEvent e)
@@ -793,6 +987,8 @@ namespace osu.Game.Screens.Select.SmartPicks
                 button.Active = !showingSaved && category == CurrentCategory;
 
             savedTab.Active = showingSaved;
+            filters.Category = CurrentCategory;
+            tableHeader.Sort = SmartPickFilterCriteria.EffectiveSort(filters.Criteria.Sort, CurrentCategory);
         }
 
         private void onApiStateChanged()
@@ -806,7 +1002,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                 fetchIfNeeded(force: false);
         }
 
-        private void fetchIfNeeded(bool force, bool refresh = false)
+        private void fetchIfNeeded(bool force)
         {
             if (!api.Endpoints.RanksByStableScore)
             {
@@ -824,8 +1020,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                 return;
             }
 
-            string? rulesetShortName = SmartPicksFormatting.GetBaseRulesetShortName(Ruleset.Value);
-            if (rulesetShortName == null)
+            if (createKey() is not RequestKey key)
             {
                 cancelActiveRequest();
                 clearPicks();
@@ -833,26 +1028,30 @@ namespace osu.Game.Screens.Select.SmartPicks
                 return;
             }
 
-            // Settings that differ from their defaults are sent too, so a custom speed or Difficulty Adjust is estimated
-            // as set (and a different setting is a different request).
-            var request = new GetSmartPicksRequest(rulesetShortName, CurrentCategory, SmartPicksFormatting.ExtractApiMods(Mods.Value));
-            var key = new RequestKey(api.SessionIdentifier, api.LocalUser.Value.Id, rulesetShortName, CurrentCategory, request.ModsQueryParameter ?? string.Empty);
             library.SetScope(key.UserId, key.Ruleset, key.Mods);
 
             if (showingSaved)
             {
+                session.Track(library.Saved);
                 applyFilters();
                 return;
             }
 
-            string cooldownKey = $@"{api.SessionIdentifier}:{api.LocalUser.Value.Id}:{rulesetShortName}:{CurrentCategory}:{request.ModsQueryParameter ?? string.Empty}";
+            if (!force && inFlightKey == key)
+                return;
 
-            if (!force && (lastCompletedKey == key || inFlightKey == key))
+            if (!force && lastCompletedKey == key)
             {
-                if (recommendations != null)
-                    applyFilters();
+                // Back to the list on screen, from one that was still loading.
+                cancelActiveRequest();
+                applyFilters();
                 return;
             }
+
+            if (!force && restoreList(key))
+                return;
+
+            string cooldownKey = key.ToString();
 
             if (!force && (api.State.Value == APIState.Failing || cooldownTracker.IsInCooldown(cooldownKey, out _)))
             {
@@ -862,27 +1061,92 @@ namespace osu.Game.Screens.Select.SmartPicks
                 return;
             }
 
-            // A refresh only makes sense for the picks on screen; anything else starts the filter over.
-            refresh &= lastCompletedKey == key && shownIds.Count > 0;
-
-            if (!refresh)
-            {
-                shownIds.Clear();
-                RefreshRound = 1;
-                StartedOver = false;
-            }
-
-            request.Limit = PICKS_PER_REQUEST;
-            request.Exclude = refresh ? shownIds.ToArray() : Array.Empty<int>();
-
             cancelActiveRequest();
 
-            int generation = ++requestGeneration;
             inFlightKey = key;
-
             clearPicks();
             showLoading();
 
+            fetchGoals(key);
+            fetchPage(key, cooldownKey, Array.Empty<int>(), response =>
+            {
+                inFlightKey = null;
+
+                if (serverFilters != (response.HasMore != null))
+                {
+                    // The filters are no longer part of the request, or are again.
+                    serverFilters = response.HasMore != null;
+                    key = createKey() ?? key;
+                }
+
+                lastCompletedKey = key;
+
+                if (response.Picks.Count == 0)
+                {
+                    clearPicks();
+                    lastCompletedKey = key;
+
+                    if (serverFilters && filters.Criteria.HasFilters)
+                        showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.NoMapsMatch, ScosuSmartPicksStrings.WidenFilters, showRetry: false);
+                    else
+                        showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.FilterEmpty, ScosuSmartPicksStrings.TryOtherMods, showRetry: false);
+                    return;
+                }
+
+                session.ForgetPlayed();
+                recommendations = new List<APISmartPick>();
+                emptyPages = 0;
+                addPage(response);
+                rowsScroll.ScrollToStart(false);
+            }, (request, e) =>
+            {
+                inFlightKey = null;
+                clearPicks();
+
+                // The server refuses selections it can't pick for (unranked or incompatible mods) with a reason.
+                // Retrying can't help, so say why instead of blaming the connection.
+                if (e is APIException { StatusCode: HttpStatusCode.BadRequest } && !string.IsNullOrWhiteSpace(e.Message))
+                {
+                    lastCompletedKey = key;
+                    showStatus(FontAwesome.Solid.Ban, ScosuSmartPicksStrings.NoSmartPicksForTheseMods, e.Message, showRetry: false);
+                    return;
+                }
+
+                showStatus(FontAwesome.Solid.ExclamationTriangle, ScosuSmartPicksStrings.LoadFailed, ScosuSmartPicksStrings.CheckConnection, showRetry: true);
+            });
+        }
+
+        /// <summary>
+        /// What the list on screen depends on, or <c>null</c> for a ruleset without Smart picks.
+        /// </summary>
+        private RequestKey? createKey()
+        {
+            string? ruleset = SmartPicksFormatting.GetBaseRulesetShortName(Ruleset.Value);
+
+            if (ruleset == null)
+                return null;
+
+            // Settings that differ from their defaults are sent too, so a custom speed or Difficulty Adjust is estimated
+            // as set (and a different setting is a different request).
+            string mods = new GetSmartPicksRequest(ruleset, CurrentCategory, SmartPicksFormatting.ExtractApiMods(Mods.Value)).ModsQueryParameter ?? string.Empty;
+            string options = serverFilters
+                ? string.Join('&', filters.Criteria.CreateServerOptions(CurrentCategory).Select(o => $@"{o.Key}={o.Value}"))
+                : string.Empty;
+
+            return new RequestKey(api.SessionIdentifier, api.LocalUser.Value.Id, ruleset, CurrentCategory, mods, options);
+        }
+
+        private void fetchPage(RequestKey key, string cooldownKey, int[] exclude, Action<APISmartPicksResponse> onSuccess, Action<GetSmartPicksRequest, Exception> onFailure)
+        {
+            var request = new GetSmartPicksRequest(key.Ruleset, key.Category, SmartPicksFormatting.ExtractApiMods(Mods.Value))
+            {
+                Limit = PICKS_PER_REQUEST,
+                Exclude = exclude,
+                // Always sent: this is how an updated server is noticed.
+                Options = filters.Criteria.CreateServerOptions(key.Category),
+            };
+
+            int generation = ++requestGeneration;
             currentRequest = request;
 
             request.Success += response => Schedule(() =>
@@ -893,39 +1157,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                     return;
 
                 currentRequest = null;
-                inFlightKey = null;
-                lastCompletedKey = key;
-
-                var picks = (response?.Picks ?? Enumerable.Empty<APISmartPick>())
-                            .Take(PICKS_PER_REQUEST)
-                            .ToArray();
-
-                if (picks.Length == 0 && refresh)
-                {
-                    // Everything there is has been shown: start again from the best picks.
-                    fetchIfNeeded(force: true);
-                    StartedOver = true;
-                    return;
-                }
-
-                if (refresh)
-                {
-                    RefreshRound++;
-                    StartedOver = false;
-                }
-
-                shownIds.AddRange(picks.Select(p => p.BeatmapId));
-
-                if (picks.Length == 0)
-                {
-                    clearPicks();
-                    showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.FilterEmpty, ScosuSmartPicksStrings.TryOtherMods, showRetry: false);
-                    return;
-                }
-
-                recommendations = picks;
-                library.Update(picks);
-                applyFilters();
+                onSuccess(response ?? new APISmartPicksResponse());
             });
 
             request.Failure += e => Schedule(() =>
@@ -940,24 +1172,77 @@ namespace osu.Game.Screens.Select.SmartPicks
                     return;
 
                 currentRequest = null;
-                inFlightKey = null;
-                lastCompletedKey = null;
-
-                clearPicks();
-
-                // The server refuses selections it can't pick for (unranked or incompatible mods) with a reason.
-                // Retrying can't help, so say why instead of blaming the connection.
-                if (e is APIException { StatusCode: HttpStatusCode.BadRequest } && !string.IsNullOrWhiteSpace(e.Message))
-                {
-                    lastCompletedKey = key;
-                    showStatus(FontAwesome.Solid.Ban, ScosuSmartPicksStrings.NoSmartPicksForTheseMods, e.Message, showRetry: false);
-                    return;
-                }
-
-                showStatus(FontAwesome.Solid.ExclamationTriangle, ScosuSmartPicksStrings.LoadFailed, ScosuSmartPicksStrings.CheckConnection, showRetry: true);
+                onFailure(request, e);
             });
 
             api.Queue(request);
+        }
+
+        private void addPage(APISmartPicksResponse response)
+        {
+            var known = recommendations!.Select(p => p.BeatmapId).ToHashSet();
+            var added = response.Picks.Where(p => known.Add(p.BeatmapId)).ToArray();
+
+            recommendations!.AddRange(added);
+            library.Update(added);
+            session.Track(added);
+
+            // A page of nothing new would come again and again.
+            HasMore = added.Length > 0 && recommendations.Count < MAX_PICKS && (response.HasMore ?? response.Picks.Count >= PICKS_PER_REQUEST);
+
+            int before = currentPicks.Count;
+            applyFilters();
+            emptyPages = currentPicks.Count > before ? 0 : emptyPages + 1;
+
+            // Enough pages without a match, or no more of them: say so.
+            if (currentPicks.Count == 0)
+                applyFilters();
+        }
+
+        /// <summary>
+        /// Loads the next picks and adds them below the ones there are.
+        /// </summary>
+        private void loadMore(bool asked = false)
+        {
+            if (loadingMore || !HasMore || showingSaved || recommendations == null || lastCompletedKey is not RequestKey key || inFlightKey != null)
+                return;
+
+            if (asked)
+                emptyPages = 0;
+
+            loadingMore = true;
+            updateMoreLine();
+
+            fetchPage(key, key.ToString(), recommendations.Select(p => p.BeatmapId).ToArray(), response =>
+            {
+                loadingMore = false;
+                addPage(response);
+            }, (_, _) =>
+            {
+                loadingMore = false;
+                moreLine.ShowRetry();
+            });
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (State.Value == Visibility.Visible && moreLine.LoadsWhenSeen && emptyPages < max_empty_pages
+                && rowsScroll.ScrollableExtent - rowsScroll.Current < load_more_distance)
+                loadMore();
+        }
+
+        private void updateMoreLine()
+        {
+            if (showingSaved || recommendations == null)
+                moreLine.ShowNothing();
+            else if (loadingMore)
+                moreLine.ShowLoading();
+            else if (HasMore)
+                moreLine.ShowMore();
+            else
+                moreLine.ShowEnd();
         }
 
         private void cancelActiveRequest()
@@ -966,12 +1251,173 @@ namespace osu.Game.Screens.Select.SmartPicks
             currentRequest?.Cancel();
             currentRequest = null;
             inFlightKey = null;
+
+            if (loadingMore)
+            {
+                loadingMore = false;
+                updateMoreLine();
+            }
+        }
+
+        private void rememberList()
+        {
+            session.LastList = new Snapshot(CurrentCategory, showingSaved, filters.Criteria.Clone(), lastCompletedKey, recommendations?.ToArray(), HasMore, serverFilters,
+                goals, SelectedPick?.BeatmapId, rowsScroll.Current);
+        }
+
+        /// <summary>
+        /// Shows the list Smart picks was closed with, if it is the one asked for.
+        /// </summary>
+        private bool restoreList(RequestKey key)
+        {
+            if (session.LastList is not Snapshot last || last.Picks == null || last.Key is not RequestKey lastKey)
+                return false;
+
+            // The server may filter, which only its first answer tells.
+            if (lastKey != (last.ServerFilters ? key : key with { Options = string.Empty }))
+                return false;
+
+            cancelActiveRequest();
+            clearPicks();
+
+            serverFilters = last.ServerFilters;
+            lastCompletedKey = lastKey;
+            recommendations = last.Picks.ToList();
+            HasMore = last.HasMore;
+            goals = last.Goals;
+            session.Track(recommendations);
+            applyFilters();
+
+            int selected = rows.FindIndex(row => row.Pick.BeatmapId == last.SelectedId);
+
+            if (selected >= 0)
+                SelectIndex(selected);
+
+            // Once the rows have their heights.
+            ScheduleAfterChildren(() => rowsScroll.ScrollTo(last.Scroll, false));
+            return true;
+        }
+
+        private void fetchGoals(RequestKey key)
+        {
+            goalsRequest?.Cancel();
+            goalsRequest = null;
+            goals = null;
+
+            if (key.Category != SmartPicksCategory.BestGains)
+                return;
+
+            var request = goalsRequest = new GetSmartPickGoalsRequest(key.Ruleset, key.Mods);
+
+            // Without them (an older server) the list just doesn't show any.
+            request.Success += response => Schedule(() =>
+            {
+                if (request != goalsRequest)
+                    return;
+
+                goals = response;
+                updateGoals();
+            });
+
+            api.Queue(request);
+        }
+
+        /// <summary>
+        /// Shows the next rank, and marks where in the list the likely gains add up to each.
+        /// </summary>
+        private void updateGoals()
+        {
+            foreach (var line in goalLines)
+                line.Expire();
+            goalLines.Clear();
+
+            bool shown = !showingSaved && CurrentCategory == SmartPicksCategory.BestGains && goals != null;
+            var next = shown ? goals!.Goals.FirstOrDefault() : null;
+
+            if (next == null)
+            {
+                goalText.Text = string.Empty;
+                updateStrip();
+                return;
+            }
+
+            LocalisableString text = ScosuSmartPicksStrings.GoalNext(SmartPicksFormatting.FormatGain(next.Needed).TrimStart('+'), next.Username ?? @"?", next.Rank);
+            goalText.Text = goals!.Rank is int rank ? ScosuSmartPicksStrings.GoalWithRank(rank, text) : text;
+
+            updateStrip();
+
+            var left = new Queue<APISmartPickGoal>(goals.Goals.OrderBy(g => g.Needed));
+            long total = 0;
+
+            for (int i = 0; i < rows.Count && left.Count > 0; i++)
+            {
+                total += SmartPicksFormatting.GetLikelyGain(rows[i].Pick);
+                APISmartPickGoal? reached = null;
+
+                while (left.Count > 0 && left.Peek().Needed <= total)
+                    reached = left.Dequeue();
+
+                if (reached == null)
+                    continue;
+
+                var line = new GoalLine(ScosuSmartPicksStrings.GoalReached(reached.Username ?? @"?", reached.Rank));
+                goalLines.Add(line);
+                rowsFlow.Insert((int)rowsFlow.GetLayoutPosition(rows[i]) + 1, line);
+            }
+        }
+
+        /// <summary>
+        /// The line above the table takes no room without anything on it.
+        /// </summary>
+        private void updateStrip()
+        {
+            bool shown = !LocalisableString.IsNullOrEmpty(goalText.Text) || downloadTopButton.Alpha > 0;
+            goalStrip.Height = shown ? 34 : 0;
+            goalStrip.Alpha = shown ? 1 : 0;
+        }
+
+        private void onInstalledChanged()
+        {
+            if (State.Value == Visibility.Visible && filters.Criteria.InstalledOnly)
+                applyFilters();
+        }
+
+        private void onMapStatesChanged()
+        {
+            foreach (var row in rows)
+                row.MapState = session.GetState(row.Pick);
+
+            updateMapActions();
+        }
+
+        private void updateMapActions()
+        {
+            selectedMap.Value = SelectedPick is APISmartPick pick ? session.GetState(pick) : default;
+
+            int waiting = session.WaitingCount;
+            int missing = missingTop().Length;
+
+            downloadTopButton.Alpha = waiting > 0 || missing > 0 ? 1 : 0;
+
+            if (waiting > 0)
+            {
+                downloadTopButton.Title = ScosuSmartPicksStrings.CancelWaiting(waiting);
+                downloadTopButton.Action = session.CancelWaiting;
+            }
+            else
+            {
+                downloadTopButton.Title = ScosuSmartPicksStrings.DownloadTop(missing, Math.Min(top_count, currentPicks.Count));
+                downloadTopButton.Action = DownloadTop;
+            }
+
+            updateStrip();
         }
 
         private void clearPicks()
         {
             recommendations = null;
             lastCompletedKey = null;
+            HasMore = false;
             resetRows();
             updateActions();
         }
@@ -982,7 +1428,10 @@ namespace osu.Game.Screens.Select.SmartPicks
             selectedIndex = -1;
             hasSelection.Value = false;
             canRefresh.Value = false;
+            rows.Clear();
+            goalLines.Clear();
             rowsFlow.Clear();
+            updateMoreLine();
             detailCard.SetPick(null);
             ambientCover.OnlineInfo = null;
             contentGrid.FadeOut(120, Easing.OutQuint);
@@ -998,6 +1447,7 @@ namespace osu.Game.Screens.Select.SmartPicks
 
             cancelActiveRequest();
             showingSaved = true;
+            pendingFilterRefresh?.Cancel();
             updateCategoryButtons();
             fetchIfNeeded(force: false);
         }
@@ -1046,6 +1496,7 @@ namespace osu.Game.Screens.Select.SmartPicks
             saveButton.Active = SelectedPick != null && library.IsSaved(SelectedPick.BeatmapId);
             saveButton.Title = saveButton.Active ? ScosuSmartPicksStrings.Unsave : ScosuSmartPicksStrings.SaveMap;
             savedTab.Title = available ? ScosuSmartPicksStrings.SavedCount(library.Saved.Count) : ScosuSmartPicksStrings.Saved;
+            updateMapActions();
         }
 
         private void applyFilters()
@@ -1054,19 +1505,10 @@ namespace osu.Game.Screens.Select.SmartPicks
                 return;
 
             var source = showingSaved ? library.Saved : recommendations!.Where(p => !library.IsHidden(p.BeatmapId)).ToArray();
-            HashSet<int>? installed = null;
-            bool isInstalled(int id)
-            {
-                installed ??= realm.Run(r => r.All<BeatmapInfo>()
-                    .Filter(string.Join(@" OR ", source.Select(p => $@"(OnlineID == {p.BeatmapId})")))
-                    .AsEnumerable()
-                    .Where(b => !b.Hidden && b.BeatmapSet?.DeletePending == false)
-                    .Select(b => b.OnlineID)
-                    .ToHashSet());
-                return installed.Contains(id);
-            }
 
-            var picks = filters.Apply(source, isInstalled);
+            // The server has filtered and sorted already.
+            var criteria = showingSaved || !serverFilters ? filters.Criteria : new SmartPickFilterCriteria { InstalledOnly = filters.Criteria.InstalledOnly };
+            var picks = criteria.Apply(source, id => source.Any(p => p.BeatmapId == id && session.GetState(p).IsInstalled));
             int previousId = SelectedPick?.BeatmapId ?? -1;
             int previousIndex = selectedIndex;
             if (picks.Count == 0)
@@ -1074,12 +1516,20 @@ namespace osu.Game.Screens.Select.SmartPicks
                 resetRows();
                 canRefresh.Value = !showingSaved;
                 updateActions();
+
+                // The next pages may still have some.
+                if (!showingSaved && source.Count > 0 && HasMore && emptyPages < max_empty_pages)
+                {
+                    showLoading();
+                    return;
+                }
+
                 if (showingSaved && source.Count == 0)
                     showStatus(FontAwesome.Solid.Star, ScosuSmartPicksStrings.NoSavedPicks, ScosuSmartPicksStrings.SaveHint, false);
                 else if (source.Count == 0)
-                    showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.AllHidden, ScosuSmartPicksStrings.RestoreHint, false);
+                    showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.AllHidden, ScosuSmartPicksStrings.RestoreHiddenHint, false);
                 else
-                    showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.NoMatches, showingSaved ? ScosuSmartPicksStrings.ResetSaved : ScosuSmartPicksStrings.ResetFilters, false);
+                    showStatus(FontAwesome.Solid.Search, ScosuSmartPicksStrings.NoMapsMatch, showingSaved ? ScosuSmartPicksStrings.ResetSaved : ScosuSmartPicksStrings.WidenFilters, false);
                 return;
             }
 
@@ -1087,32 +1537,57 @@ namespace osu.Game.Screens.Select.SmartPicks
             canRefresh.Value = !showingSaved;
             picksCountLabel.Text = showingSaved
                 ? ScosuSmartPicksStrings.SavedEstimates(source.Count > picks.Count ? ScosuSmartPicksStrings.ShownPicks(picks.Count, source.Count) : SmartPicksFormatting.FormatPicksCountText(source.Count))
-                : SmartPicksFormatting.FormatPicksHeaderText(picks, RefreshRound, StartedOver, source.Count);
+                : SmartPicksFormatting.FormatPicksHeaderText(picks, source.Count);
 
-            rowsFlow.Clear();
+            // Rows that stay are left alone, and the scroll position with them: more picks at the end, or one hidden.
+            var kept = rows.Where(row => picks.Contains(row.Pick)).ToList();
+            bool inPlace = kept.Count > 0 && kept.Select(row => row.Pick).SequenceEqual(picks.Take(kept.Count));
 
-            for (int i = 0; i < picks.Count; i++)
+            if (!inPlace)
+                kept.Clear();
+
+            foreach (var row in rows.Except(kept))
+                row.Expire();
+
+            rows.Clear();
+            rows.AddRange(kept);
+
+            // Odd positions are for the lines that mark goals.
+            float position = rows.Count == 0 ? 0 : rowsFlow.GetLayoutPosition(rows[^1]) + 2;
+
+            foreach (var pick in picks.Skip(rows.Count))
             {
-                int index = i;
-                var pick = picks[i];
-
-                rowsFlow.Add(new SmartPickRow(pick)
+                var row = new SmartPickRow(pick) { MapState = session.GetState(pick) };
+                row.Action = () => SelectIndex(rows.IndexOf(row));
+                row.Confirmed = () =>
                 {
-                    Action = () => SelectIndex(index),
-                    OnDoubleClicked = p =>
-                    {
-                        SelectIndex(index);
-                        PickSelected?.Invoke(p);
-                    }
-                });
+                    SelectIndex(rows.IndexOf(row));
+                    ConfirmSelected();
+                };
+
+                rows.Add(row);
+                rowsFlow.Insert((int)position, row);
+                position += 2;
             }
 
             loadingSpinner.Hide();
             statusContainer.FadeOut(120, Easing.OutQuint);
             contentGrid.FadeIn(180, Easing.OutQuint);
-            rowsScroll.ScrollToStart(false);
+            updateGoals();
+            updateMoreLine();
 
-            int retained = rowsFlow.ToList().FindIndex(row => row.Pick.BeatmapId == previousId);
+            if (!inPlace)
+                rowsScroll.ScrollToStart(false);
+
+            int retained = rows.FindIndex(row => row.Pick.BeatmapId == previousId);
+
+            if (inPlace && retained >= 0)
+            {
+                selectedIndex = retained;
+                updateActions();
+                return;
+            }
+
             SelectIndex(retained >= 0 ? retained : Math.Clamp(previousIndex, 0, picks.Count - 1));
         }
 
@@ -1139,13 +1614,109 @@ namespace osu.Game.Screens.Select.SmartPicks
 
         protected override void Dispose(bool isDisposing)
         {
-            cancelActiveRequest();
+            // Not loaded: nothing to stop.
+            if (session != null)
+            {
+                session.Changed -= onMapStatesChanged;
+                session.InstalledChanged -= onInstalledChanged;
+                cancelActiveRequest();
+            }
+
+            goalsRequest?.Cancel();
             pendingSettingsRefresh?.Cancel();
+            pendingFilterRefresh?.Cancel();
             modSettingChangeTracker?.Dispose();
             base.Dispose(isDisposing);
         }
 
-        private readonly record struct RequestKey(Guid Session, int UserId, string Ruleset, SmartPicksCategory Category, string Mods);
+        internal readonly record struct RequestKey(Guid Session, int UserId, string Ruleset, SmartPicksCategory Category, string Mods, string Options);
+
+        /// <summary>
+        /// A list as it was left.
+        /// </summary>
+        internal record Snapshot(SmartPicksCategory Category, bool ShowingSaved, SmartPickFilterCriteria Criteria, RequestKey? Key, APISmartPick[]? Picks, bool HasMore,
+                                 bool ServerFilters, APISmartPickGoals? Goals, int? SelectedId, double Scroll);
+
+        /// <summary>
+        /// Between two rows: the likely gains above it are enough to pass a player.
+        /// </summary>
+        private partial class GoalLine : CompositeDrawable
+        {
+            public GoalLine(LocalisableString text)
+            {
+                RelativeSizeAxes = Axes.X;
+                Height = 22;
+
+                InternalChild = new GridContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    ColumnDimensions = new[] { new Dimension(), new Dimension(GridSizeMode.AutoSize), new Dimension() },
+                    Content = new[] { new Drawable[] { createRule(), createText(text), createRule() } },
+                };
+            }
+
+            private static Drawable createText(LocalisableString text) => new OsuSpriteText
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Margin = new MarginPadding { Horizontal = 12 },
+                Text = text,
+                Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold),
+                Colour = goal_colour,
+            };
+
+            private static Drawable createRule() => new Box
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                RelativeSizeAxes = Axes.X,
+                Height = 1,
+                Colour = goal_colour.Opacity(0.45f),
+            };
+        }
+
+        /// <summary>
+        /// Under the last row: whether more is loading, can be loaded or doesn't exist.
+        /// </summary>
+        private partial class MoreLine : OsuClickableContainer
+        {
+            /// <summary>
+            /// Whether reaching this line loads more.
+            /// </summary>
+            public bool LoadsWhenSeen { get; private set; }
+
+            private readonly OsuSpriteText text;
+
+            public MoreLine()
+            {
+                RelativeSizeAxes = Axes.X;
+                Height = 40;
+                Child = text = new OsuSpriteText
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                    Colour = fade_colour,
+                };
+            }
+
+            public void ShowLoading() => set(ScosuSmartPicksStrings.LoadingMore, false);
+
+            public void ShowMore() => set(ScosuSmartPicksStrings.LoadMore, true, loadsWhenSeen: true);
+
+            public void ShowRetry() => set(ScosuSmartPicksStrings.LoadMoreFailed, true);
+
+            public void ShowEnd() => set(ScosuSmartPicksStrings.EndOfList, false);
+
+            public void ShowNothing() => set(string.Empty, false);
+
+            private void set(LocalisableString value, bool enabled, bool loadsWhenSeen = false)
+            {
+                text.Text = value;
+                Enabled.Value = enabled;
+                LoadsWhenSeen = loadsWhenSeen;
+            }
+        }
 
         private partial class CategoryTabButton : OsuClickableContainer
         {
@@ -1182,11 +1753,14 @@ namespace osu.Game.Screens.Select.SmartPicks
             private OsuSpriteText label = null!;
             private readonly IBindable<int> accentHue = ScosuMenuStyle.AccentHue.GetBoundCopy();
 
-            public CategoryTabButton(LocalisableString title)
+            private readonly float fontSize;
+
+            public CategoryTabButton(LocalisableString title, float height = 36, float fontSize = 16)
             {
                 this.title = title;
+                this.fontSize = fontSize;
                 AutoSizeAxes = Axes.X;
-                Height = 36;
+                Height = height;
             }
 
             [BackgroundDependencyLoader]
@@ -1218,7 +1792,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
                                 Text = title,
-                                Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                                Font = OsuFont.GetFont(size: fontSize, weight: FontWeight.Bold),
                             }
                         }
                     }

@@ -3,7 +3,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 
 namespace osu.Game.Screens.Select.SmartPicks
@@ -14,7 +16,14 @@ namespace osu.Game.Screens.Select.SmartPicks
     public enum SmartPickSortMode
     {
         Recommended,
+
+        /// <summary>By what the player would likely gain.</summary>
+        LikelyGain,
+
+        /// <summary>By what a full combo would add.</summary>
         Gain,
+
+        /// <summary>By the likely gain per minute of play.</summary>
         GainPerMinute,
         Shortest,
         Longest,
@@ -38,7 +47,8 @@ namespace osu.Game.Screens.Select.SmartPicks
         From3To4,
         From4To5,
         From5To6,
-        From6,
+        From6To7,
+        From7,
     }
 
     public enum SmartPickBpmFilter
@@ -58,7 +68,9 @@ namespace osu.Game.Screens.Select.SmartPicks
     }
 
     /// <summary>
-    /// Local sorting and filtering of the picks the server sent. Pure logic, without drawables.
+    /// Which picks to show and in which order. The server filters and sorts every map it knows
+    /// (<see cref="CreateServerOptions"/>); saved picks, and those of servers that can't, are filtered here (<see cref="Apply"/>).
+    /// Pure logic, without drawables.
     /// </summary>
     public class SmartPickFilterCriteria
     {
@@ -115,7 +127,92 @@ namespace osu.Game.Screens.Select.SmartPicks
             SearchText = string.Empty;
         }
 
+        /// <summary>
+        /// The sort order in effect in a category: the score farm is a ranking, so it has no recommended order.
+        /// </summary>
+        public static SmartPickSortMode EffectiveSort(SmartPickSortMode sort, SmartPicksCategory category)
+            => sort == SmartPickSortMode.Recommended && category == SmartPicksCategory.BestGains ? SmartPickSortMode.LikelyGain : sort;
+
+        /// <summary>
+        /// The server's query parameters for everything but <see cref="InstalledOnly"/>, which only this computer knows.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> CreateServerOptions(SmartPicksCategory category)
+        {
+            var options = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+            void range(string name, double? min, double? max)
+            {
+                if (min != null)
+                    options[$@"min_{name}"] = min.Value.ToString(CultureInfo.InvariantCulture);
+                if (max != null)
+                    options[$@"max_{name}"] = max.Value.ToString(CultureInfo.InvariantCulture);
+            }
+
+            void sort(string name, string? basis = null)
+            {
+                options[@"sort"] = name;
+                if (basis != null)
+                    options[@"basis"] = basis;
+            }
+
+            switch (Length)
+            {
+                case SmartPickLengthFilter.UpTo2Minutes: range(@"length", 1, 120); break;
+                case SmartPickLengthFilter.UpTo3Minutes: range(@"length", 1, 180); break;
+                case SmartPickLengthFilter.UpTo5Minutes: range(@"length", 1, 300); break;
+                case SmartPickLengthFilter.Over5Minutes: range(@"length", 301, null); break;
+            }
+
+            switch (Stars)
+            {
+                case SmartPickStarsFilter.Below3: range(@"stars", null, 3); break;
+                case SmartPickStarsFilter.From3To4: range(@"stars", 3, 4); break;
+                case SmartPickStarsFilter.From4To5: range(@"stars", 4, 5); break;
+                case SmartPickStarsFilter.From5To6: range(@"stars", 5, 6); break;
+                case SmartPickStarsFilter.From6To7: range(@"stars", 6, 7); break;
+                case SmartPickStarsFilter.From7: range(@"stars", 7, null); break;
+            }
+
+            switch (Bpm)
+            {
+                case SmartPickBpmFilter.Below150: range(@"bpm", 1, 150); break;
+                case SmartPickBpmFilter.From150To180: range(@"bpm", 150, 180); break;
+                case SmartPickBpmFilter.From180To220: range(@"bpm", 180, 220); break;
+                case SmartPickBpmFilter.From220: range(@"bpm", 220, null); break;
+            }
+
+            if (Played != SmartPickPlayedFilter.Any)
+                options[@"played"] = Played == SmartPickPlayedFilter.Played ? @"played" : @"unplayed";
+
+            if (searchTerms().Length > 0)
+                options[@"q"] = string.Join(' ', searchTerms());
+
+            switch (EffectiveSort(Sort, category))
+            {
+                case SmartPickSortMode.LikelyGain: sort(@"gain", @"likely"); break;
+                case SmartPickSortMode.Gain: sort(@"gain", @"full_combo"); break;
+                case SmartPickSortMode.GainPerMinute: sort(@"gain_per_minute", @"likely"); break;
+                case SmartPickSortMode.Shortest: sort(@"shortest"); break;
+                case SmartPickSortMode.Longest: sort(@"longest"); break;
+                case SmartPickSortMode.Easiest: sort(@"easiest"); break;
+                case SmartPickSortMode.Hardest: sort(@"hardest"); break;
+            }
+
+            return options;
+        }
+
         public SmartPickFilterCriteria Clone() => (SmartPickFilterCriteria)MemberwiseClone();
+
+        public void CopyFrom(SmartPickFilterCriteria other)
+        {
+            Sort = other.Sort;
+            Length = other.Length;
+            Stars = other.Stars;
+            Bpm = other.Bpm;
+            Played = other.Played;
+            InstalledOnly = other.InstalledOnly;
+            SearchText = other.SearchText;
+        }
 
         /// <summary>
         /// The picks that pass every filter, in the chosen order. Ties keep the server's order.
@@ -136,6 +233,7 @@ namespace osu.Game.Screens.Select.SmartPicks
 
             IEnumerable<(APISmartPick pick, int index)> ordered = Sort switch
             {
+                SmartPickSortMode.LikelyGain => matching.OrderByDescending(x => SmartPicksFormatting.GetLikelyGain(x.pick)).ThenBy(x => x.index),
                 SmartPickSortMode.Gain => matching.OrderByDescending(x => Math.Max(0, x.pick.EstimatedGain)).ThenBy(x => x.index),
                 SmartPickSortMode.GainPerMinute => matching.OrderByDescending(x => GainPerMinute(x.pick)).ThenBy(x => x.index),
                 // Unknown lengths go last in both directions.
@@ -150,14 +248,14 @@ namespace osu.Game.Screens.Select.SmartPicks
         }
 
         /// <summary>
-        /// Estimated gain per minute of play, or -1 when the length is unknown (sorted after every known rate).
+        /// Likely gain per minute of play, or -1 when the length is unknown (sorted after every known rate).
         /// </summary>
         public static double GainPerMinute(APISmartPick pick)
         {
             if (pick.LengthSeconds <= 0)
                 return -1;
 
-            return Math.Max(0, pick.EstimatedGain) * 60.0 / pick.LengthSeconds;
+            return SmartPicksFormatting.GetLikelyGain(pick) * 60.0 / pick.LengthSeconds;
         }
 
         public static bool MatchesLength(SmartPickLengthFilter filter, int lengthSeconds)
@@ -192,7 +290,8 @@ namespace osu.Game.Screens.Select.SmartPicks
                 SmartPickStarsFilter.From3To4 => stars >= 3 && stars < 4,
                 SmartPickStarsFilter.From4To5 => stars >= 4 && stars < 5,
                 SmartPickStarsFilter.From5To6 => stars >= 5 && stars < 6,
-                SmartPickStarsFilter.From6 => stars >= 6,
+                SmartPickStarsFilter.From6To7 => stars >= 6 && stars < 7,
+                SmartPickStarsFilter.From7 => stars >= 7,
                 _ => true,
             };
         }
@@ -261,7 +360,7 @@ namespace osu.Game.Screens.Select.SmartPicks
                 pick.Artist,
                 pick.Creator,
                 pick.Difficulty,
-                pick.BeatmapId > 0 ? pick.BeatmapId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+                pick.BeatmapId > 0 ? pick.BeatmapId.ToString(CultureInfo.InvariantCulture) : null,
             };
 
             if (pick.Tags != null)

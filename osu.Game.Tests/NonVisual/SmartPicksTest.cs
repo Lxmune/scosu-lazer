@@ -71,11 +71,9 @@ namespace osu.Game.Tests.NonVisual
                 new APISmartPick { EstimatedGain = 33_000 },
             };
 
-            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 1, false), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M"));
-            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 1, false, 15), Is.EqualTo(@"2 OF 15 PICKS  ·  UP TO +0.13M"));
-            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 1, false, 2), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M"));
-            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 3, false), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M  ·  SET 3"));
-            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 1, true), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M  ·  FROM THE TOP"));
+            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M"));
+            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 15), Is.EqualTo(@"2 OF 15 PICKS  ·  UP TO +0.13M"));
+            Assert.That(SmartPicksFormatting.FormatPicksHeader(picks, 2), Is.EqualTo(@"2 PICKS  ·  UP TO +0.13M"));
         }
 
         [Test]
@@ -208,6 +206,15 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(first.Tags, Is.Empty);
             Assert.That(SmartPicksFormatting.GetKind(first), Is.EqualTo(SmartPicksFormatting.KIND_IMPROVE));
             Assert.That(SmartPicksFormatting.GetKind(second), Is.EqualTo(SmartPicksFormatting.KIND_DISCOVER));
+
+            // Nor a likely gain, or whether there is more.
+            Assert.That(response.HasMore, Is.Null);
+            Assert.That(first.LikelyGain, Is.Null);
+            Assert.That(SmartPicksFormatting.GetLikelyGain(first), Is.EqualTo(first.EstimatedGain));
+
+            var current = JsonConvert.DeserializeObject<APISmartPicksResponse>(@"{""picks"":[{""beatmap_id"":1,""estimated_gain"":900,""likely_gain"":0}],""has_more"":true}")!;
+            Assert.That(current.HasMore, Is.True);
+            Assert.That(SmartPicksFormatting.GetLikelyGain(current.Picks.Single()), Is.Zero);
         }
 
         /// <summary>
@@ -242,6 +249,17 @@ namespace osu.Game.Tests.NonVisual
             Assert.That((pick.Combo, pick.MaxCombo), Is.EqualTo((60, 100)));
 
             Assert.That(JsonConvert.DeserializeObject<APISmartPicksResponse>(@"{""picks"":[]}")!.Picks, Is.Empty);
+        }
+
+        [Test]
+        public void TestGoalsDeserialization()
+        {
+            var goals = JsonConvert.DeserializeObject<APISmartPickGoals>(@"{""rank"":12,""ranked_score"":5000,""goals"":[{""rank"":11,""username"":""Someone"",""needed"":120}]}")!;
+            Assert.That((goals.Rank, goals.RankedScore), Is.EqualTo(((int?)12, 5000L)));
+            Assert.That((goals.Goals.Single().Rank, goals.Goals.Single().Username, goals.Goals.Single().Needed), Is.EqualTo((11, "Someone", 120L)));
+
+            var unranked = JsonConvert.DeserializeObject<APISmartPickGoals>(@"{""rank"":null,""ranked_score"":0,""goals"":[]}")!;
+            Assert.That(unranked.Rank, Is.Null);
         }
 
         [Test]

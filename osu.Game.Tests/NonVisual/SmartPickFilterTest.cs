@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Screens.Select.SmartPicks;
 
@@ -85,6 +86,45 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TestSortByLikelyGain()
+        {
+            var source = new[] { pick(1, gain: 900, length: 60), pick(2, gain: 500, length: 60), pick(3, gain: 700, length: 60) };
+            source[0].LikelyGain = 100;
+            source[1].LikelyGain = 400;
+            // The third is from a server that doesn't send it: a full combo's gain stands in.
+
+            var likely = new SmartPickFilterCriteria { Sort = SmartPickSortMode.LikelyGain };
+            Assert.That(ids(likely.Apply(source, none_installed)), Is.EqualTo(new[] { 3, 2, 1 }));
+
+            var perMinute = new SmartPickFilterCriteria { Sort = SmartPickSortMode.GainPerMinute };
+            Assert.That(ids(perMinute.Apply(source, none_installed)), Is.EqualTo(new[] { 3, 2, 1 }));
+        }
+
+        [Test]
+        public void TestServerOptions()
+        {
+            static string options(SmartPickFilterCriteria criteria, SmartPicksCategory category = SmartPicksCategory.ForYou)
+                => string.Join('&', criteria.CreateServerOptions(category).Select(o => $@"{o.Key}={o.Value}"));
+
+            Assert.That(options(new SmartPickFilterCriteria()), Is.Empty);
+            Assert.That(options(new SmartPickFilterCriteria { InstalledOnly = true }), Is.Empty, "only this computer knows what is installed");
+            Assert.That(options(new SmartPickFilterCriteria(), SmartPicksCategory.BestGains), Is.EqualTo("basis=likely&sort=gain"), "the score farm ranks by likely gain");
+            Assert.That(options(new SmartPickFilterCriteria { Sort = SmartPickSortMode.Gain }), Is.EqualTo("basis=full_combo&sort=gain"));
+            Assert.That(options(new SmartPickFilterCriteria
+            {
+                Sort = SmartPickSortMode.Hardest,
+                Length = SmartPickLengthFilter.UpTo2Minutes,
+                Stars = SmartPickStarsFilter.From5To6,
+                Bpm = SmartPickBpmFilter.From220,
+                Played = SmartPickPlayedFilter.Unplayed,
+                SearchText = "  blue   zenith ",
+            }), Is.EqualTo("max_length=120&max_stars=6&min_bpm=220&min_length=1&min_stars=5&played=unplayed&q=blue zenith&sort=hardest"));
+
+            foreach (var mode in Enum.GetValues<SmartPickSortMode>().Where(m => m != SmartPickSortMode.Recommended))
+                Assert.That(options(new SmartPickFilterCriteria { Sort = mode }), Does.Contain("sort="), mode.ToString());
+        }
+
+        [Test]
         public void TestSortByLength()
         {
             var source = new[] { pick(1, length: 200), pick(2, length: 0), pick(3, length: 90), pick(4, length: 200) };
@@ -127,9 +167,11 @@ namespace osu.Game.Tests.NonVisual
         [TestCase(SmartPickStarsFilter.From3To4, 4.0, false)]
         [TestCase(SmartPickStarsFilter.From4To5, 4.5, true)]
         [TestCase(SmartPickStarsFilter.From5To6, 5.99, true)]
-        [TestCase(SmartPickStarsFilter.From6, 6.0, true)]
-        [TestCase(SmartPickStarsFilter.From6, 5.99, false)]
-        [TestCase(SmartPickStarsFilter.From6, double.NaN, false)]
+        [TestCase(SmartPickStarsFilter.From6To7, 6.0, true)]
+        [TestCase(SmartPickStarsFilter.From6To7, 7.0, false)]
+        [TestCase(SmartPickStarsFilter.From7, 7.0, true)]
+        [TestCase(SmartPickStarsFilter.From7, 6.99, false)]
+        [TestCase(SmartPickStarsFilter.From7, double.NaN, false)]
         public void TestStarsFilter(SmartPickStarsFilter filter, double stars, bool expected)
             => Assert.That(SmartPickFilterCriteria.MatchesStars(filter, stars), Is.EqualTo(expected));
 
@@ -184,7 +226,7 @@ namespace osu.Game.Tests.NonVisual
         public void TestInstalledLookupSkippedForFilteredOutPicks()
         {
             var looked = new List<int>();
-            var criteria = new SmartPickFilterCriteria { InstalledOnly = true, Stars = SmartPickStarsFilter.From6 };
+            var criteria = new SmartPickFilterCriteria { InstalledOnly = true, Stars = SmartPickStarsFilter.From7 };
 
             criteria.Apply(new[] { pick(1, stars: 2), pick(2, stars: 7) }, id =>
             {
@@ -297,7 +339,7 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void TestCycle()
         {
-            Assert.That(SmartPickFilterLabels.Cycle(SmartPickSortMode.Recommended, 1), Is.EqualTo(SmartPickSortMode.Gain));
+            Assert.That(SmartPickFilterLabels.Cycle(SmartPickSortMode.Recommended, 1), Is.EqualTo(SmartPickSortMode.LikelyGain));
             Assert.That(SmartPickFilterLabels.Cycle(SmartPickSortMode.Hardest, 1), Is.EqualTo(SmartPickSortMode.Recommended));
             Assert.That(SmartPickFilterLabels.Cycle(SmartPickSortMode.Recommended, -1), Is.EqualTo(SmartPickSortMode.Hardest));
             Assert.That(SmartPickFilterLabels.Cycle(SmartPickPlayedFilter.Unplayed, 1), Is.EqualTo(SmartPickPlayedFilter.Any));

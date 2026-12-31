@@ -12,6 +12,9 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
+using osu.Game.Graphics.Containers;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -32,6 +35,9 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private readonly List<GetSmartPicksRequest> requests = new List<GetSmartPicksRequest>();
         private APISmartPick? lastConfirmedPick;
+        private TestSession session = null!;
+        private TestDownloader downloader = null!;
+        private readonly List<ReportSmartPicksUseRequest> reports = new List<ReportSmartPicksUseRequest>();
 
         [SetUpSteps]
         public void SetUpSteps()
@@ -45,30 +51,50 @@ namespace osu.Game.Tests.Visual.SongSelect
                 dummyApi.HandleRequest = null;
                 dummyApi.Endpoints.RanksByStableScore = true;
                 dummyApi.Login(@"test", @"test");
+                dummyApi.AuthenticateSecondFactor(@"abcdefgh");
 
                 Clear();
+                reports.Clear();
 
-                footer = new ScreenFooter();
-                overlay = new SmartPicksOverlay
-                {
-                    PickSelected = p => lastConfirmedPick = p,
-                };
-
-                overlay.Ruleset.Value = new OsuRuleset().RulesetInfo;
-                overlay.Mods.Value = Array.Empty<Mod>();
-
+                downloader = new TestDownloader(beatmaps, API);
                 Add(new DependencyProvidingContainer
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    CachedDependencies = new (Type, object)[] { (typeof(ScreenFooter), footer) },
-                    Children = new Drawable[]
-                    {
-                        overlay,
-                        footer,
-                    }
+                    CachedDependencies = new (Type, object)[] { (typeof(BeatmapModelDownloader), downloader) },
+                    Child = session = new TestSession(),
                 });
+                createOverlay();
             });
         }
+
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
+
+        private void createOverlay()
+        {
+            overlayContainer?.Expire();
+
+            footer = new ScreenFooter();
+            overlay = new SmartPicksOverlay
+            {
+                PickSelected = p => lastConfirmedPick = p,
+            };
+
+            overlay.Ruleset.Value = new OsuRuleset().RulesetInfo;
+            overlay.Mods.Value = Array.Empty<Mod>();
+
+            Add(overlayContainer = new DependencyProvidingContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+                CachedDependencies = new (Type, object)[] { (typeof(ScreenFooter), footer), (typeof(SmartPicksSession), session) },
+                Children = new Drawable[]
+                {
+                    overlay,
+                    footer,
+                }
+            });
+        }
+
+        private Drawable? overlayContainer;
 
         [Test]
         public void TestLoadNavigateAndConfirm()
@@ -110,6 +136,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep("select random pick", () => overlay.SelectRandom());
             AddAssert("random changed selection", () => overlay.SelectedPick != null && overlay.SelectedPick.BeatmapId != 105);
 
+            AddStep("install the selected map", () => session.Install(overlay.SelectedPick!.BeatmapId));
             AddStep("press enter to confirm", () => InputManager.Key(Key.Enter));
             AddAssert("confirmed selected pick", () => lastConfirmedPick?.BeatmapId == overlay.SelectedPick?.BeatmapId);
 
@@ -377,59 +404,183 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("no request sent while logged out", () => requests.Count == 0 && !overlay.HasSelection.Value);
         }
 
-        [Test]
-        public void TestRefreshShowsOtherPicksThenStartsOver()
+        /// <summary>
+        /// Answers like a current server: 45 maps, 20 at a time, the best gains first.
+        /// </summary>
+        private void handleLikeCurrentServer() => ((DummyAPIAccess)API).HandleRequest = req =>
         {
-            AddStep("configure API handler", () =>
+            switch (req)
             {
-                ((DummyAPIAccess)API).HandleRequest = req =>
-                {
-                    if (req is not GetSmartPicksRequest smartReq)
-                        return false;
-
+                case GetSmartPicksRequest smartReq:
                     requests.Add(smartReq);
+                    var left = Enumerable.Range(1, 45).Where(i => !smartReq.Exclude.Contains(i)).ToArray();
+                    if (smartReq.Options.ContainsKey(@"min_stars"))
+                        left = left.Where(i => i <= 3).ToArray();
 
-                    if (smartReq.Exclude.Count == 0)
-                        smartReq.TriggerSuccess(createSampleResponse());
-                    else if (!smartReq.Exclude.Contains(201))
+                    smartReq.TriggerSuccess(new APISmartPicksResponse
                     {
-                        smartReq.TriggerSuccess(new APISmartPicksResponse
+                        Picks = left.Take(smartReq.Limit!.Value).Select(i =>
                         {
-                            Picks = new List<APISmartPick>
-                            {
-                                createPick(201, 2001, @"Second Wind", @"Fits your level", 0, 2_000_000),
-                                createPick(202, 2002, @"Encore", @"Mapper you play", 0, 1_800_000),
-                            }
-                        });
-                    }
-                    else
-                        smartReq.TriggerSuccess(new APISmartPicksResponse { Picks = new List<APISmartPick>() });
-
+                            var pick = createPick(i, 1000 + i, $@"Song {i}", i % 3 == 0 ? @"One miss" : @"Fits your level", i % 3 == 0 ? 2_000_000 : 0, 40_000_000 - i * 700_000);
+                            pick.LikelyGain = pick.EstimatedGain / 3;
+                            return pick;
+                        }).ToList(),
+                        HasMore = left.Length > smartReq.Limit,
+                    });
                     return true;
-                };
-            });
 
+                case GetSmartPickGoalsRequest goalsReq:
+                    goalsReq.TriggerSuccess(new APISmartPickGoals
+                    {
+                        Rank = 12,
+                        Goals = new List<APISmartPickGoal>
+                        {
+                            new APISmartPickGoal { Rank = 11, Username = @"Next player", Needed = 20_000_000 },
+                            new APISmartPickGoal { Rank = 10, Username = @"Tenth", Needed = 60_000_000 },
+                        },
+                    });
+                    return true;
+
+                case ReportSmartPicksUseRequest report:
+                    reports.Add(report);
+                    report.TriggerSuccess();
+                    return true;
+            }
+
+            return false;
+        };
+
+        [Test]
+        public void TestScrollingLoadsMore()
+        {
+            AddStep("configure API handler", handleLikeCurrentServer);
             AddStep("show overlay", () => overlay.Show());
-            AddUntilStep("first set loaded", () => overlay.CurrentPicks.Count == 5 && overlay.CanRefresh.Value);
-            AddAssert("asked for a full page, leaving nothing out", () =>
-                requests.Count == 1 && requests[0].Limit == SmartPicksOverlay.PICKS_PER_REQUEST && requests[0].ExcludeQueryParameter == null);
+            AddUntilStep("first page", () => overlay.CurrentPicks.Count >= 20);
+            AddAssert("asked for a full page, leaving nothing out", () => requests[0].Limit == 20 && requests[0].ExcludeQueryParameter == null);
+            AddStep("select the third", () => overlay.SelectIndex(2));
+
+            AddUntilStep("scroll to the end", () =>
+            {
+                overlay.ChildrenOfType<OsuScrollContainer>().First(s => s.ChildrenOfType<SmartPickRow>().Any()).ScrollToEnd(false);
+                return overlay.CurrentPicks.Count == 45;
+            });
+            AddAssert("each page left out the ones before", () => requests.Count == 3 && requests[1].Exclude.Count == 20 && requests[2].Exclude.Count == 40);
+            AddAssert("no map twice", () => overlay.Rows.Select(r => r.Pick.BeatmapId).SequenceEqual(Enumerable.Range(1, 45)));
+            AddAssert("that is all", () => !overlay.HasMore);
+            AddAssert("selection kept", () => overlay.SelectedPick?.BeatmapId == 3);
 
             AddStep("press F5", () => InputManager.Key(Key.F5));
-            AddUntilStep("other picks shown", () => overlay.SelectedPick?.BeatmapId == 201 && overlay.CurrentPicks.Count == 2);
-            AddAssert("the first set was left out", () => requests.Count == 2 && requests[1].ExcludeQueryParameter == @"101,102,103,104,105");
-            AddAssert("second set", () => overlay.RefreshRound == 2 && !overlay.StartedOver);
+            AddUntilStep("loaded again from the top", () => overlay.CurrentPicks.Count < 45 && requests.Count >= 4 && requests[3].ExcludeQueryParameter == null);
+        }
 
-            AddStep("refresh again", () => overlay.Refresh());
-            AddUntilStep("nothing new: started over from the best picks", () =>
-                requests.Count == 4
-                && requests[2].ExcludeQueryParameter == @"101,102,103,104,105,201,202"
-                && requests[3].ExcludeQueryParameter == null
-                && overlay.CurrentPicks.Count == 5
-                && overlay.SelectedPick?.BeatmapId == 101);
-            AddAssert("says it started over", () => overlay.StartedOver && overlay.RefreshRound == 1);
+        [Test]
+        public void TestServerFilters()
+        {
+            AddStep("configure API handler", handleLikeCurrentServer);
+            AddStep("show overlay", () => overlay.Show());
+            AddUntilStep("loaded", () => overlay.CurrentPicks.Count >= 20);
+            AddStep("forget requests", () => requests.Clear());
 
-            AddStep("switch category", () => overlay.SelectCategory(SmartPicksCategory.BestGains));
-            AddUntilStep("a new filter leaves nothing out", () => requests.Count == 5 && requests[4].ExcludeQueryParameter == null && !overlay.StartedOver);
+            AddStep("click through star ranges", () =>
+            {
+                overlay.Filters.Set(c => c.Stars = SmartPickStarsFilter.Below3);
+                overlay.Filters.Set(c => c.Stars = SmartPickStarsFilter.From3To4);
+            });
+            AddUntilStep("the matching maps", () => overlay.CurrentPicks.Count == 3);
+            AddAssert("asked once, for the last range", () => requests.Count == 1 && requests[0].Options[@"min_stars"] == @"3" && requests[0].Options[@"max_stars"] == @"4");
+
+            AddStep("only installed", () => overlay.Filters.Set(c => c.InstalledOnly = true));
+            AddAssert("none are", () => overlay.CurrentPicks.Count == 0 && requests.Count == 1);
+            AddStep("install one", () => session.Install(2));
+            AddUntilStep("it shows up", () => overlay.CurrentPicks.Select(p => p.BeatmapId).SequenceEqual(new[] { 2 }));
+
+            AddStep("reset", () => overlay.Filters.Reset());
+            AddUntilStep("whole list back", () => overlay.CurrentPicks.Count >= 20);
+            AddStep("sort by a column", () => overlay.ChildrenOfType<SmartPickTableHeader>().Single().SortRequested!(SmartPickSortMode.Longest));
+            AddUntilStep("the server sorts", () => requests.Last().Options.TryGetValue(@"sort", out string? sort) && sort == @"longest");
+        }
+
+        [Test]
+        public void TestDownloadInPlace()
+        {
+            AddStep("configure API handler", handleLikeCurrentServer);
+            AddStep("show overlay", () => overlay.Show());
+            AddUntilStep("loaded", () => overlay.CurrentPicks.Count >= 20);
+            AddAssert("opening counted", () => reports.Single().Action == ReportSmartPicksUseRequest.OPEN);
+
+            AddStep("click the second row's button", () => overlay.Rows[1].ChildrenOfType<SmartPickActionButton>().Single().TriggerClick());
+            AddUntilStep("downloading", () => overlay.Rows[1].MapState.Download == SmartPickDownloadState.Downloading && downloader.Requested.Count == 1);
+            AddAssert("list still open", () => overlay.State.Value == Visibility.Visible && lastConfirmedPick == null);
+            AddAssert("download counted", () => reports.Count == 2 && reports[1].Action == ReportSmartPicksUseRequest.DOWNLOAD);
+            AddStep("half way", () => downloader.Get(1002).SetProgress(0.5f));
+            AddUntilStep("progress shown", () => overlay.Rows[1].MapState.Progress == 0.5f && overlay.SelectedMap.Value.Progress == 0.5f);
+
+            AddStep("click again", () => overlay.Rows[1].ChildrenOfType<SmartPickActionButton>().Single().TriggerClick());
+            AddAssert("no second download", () => downloader.Requested.Count == 1);
+
+            AddStep("imported", () => session.Install(2));
+            AddUntilStep("ready to play", () => overlay.SelectedMap.Value.IsInstalled);
+            AddAssert("the difficulty to present is known", () => session.WasChosen(2) && !session.WasChosen(1));
+            AddStep("click the button", () => overlay.Rows[1].ChildrenOfType<SmartPickActionButton>().Single().TriggerClick());
+            AddAssert("selected", () => lastConfirmedPick?.BeatmapId == 2);
+
+            AddStep("download one that fails", () =>
+            {
+                overlay.SelectIndex(0);
+                InputManager.Key(Key.Enter);
+            });
+            AddUntilStep("started", () => downloader.Requested.Count == 2);
+            AddStep("fail", () => downloader.Get(1001).Fail(new InvalidOperationException()));
+            AddUntilStep("can be tried again", () => overlay.SelectedMap.Value.Download == SmartPickDownloadState.Failed && overlay.SelectedMap.Value.CanDownload);
+
+            AddStep("download the missing from the top", () => overlay.DownloadTop());
+            AddUntilStep("three at a time", () => downloader.Requested.Count == 5 && session.WaitingCount == 6);
+            AddStep("cancel the waiting ones", () => session.CancelWaiting());
+            AddUntilStep("none waiting", () => session.WaitingCount == 0);
+        }
+
+        [Test]
+        public void TestListAndDownloadsOutliveSongSelect()
+        {
+            AddStep("configure API handler", handleLikeCurrentServer);
+            AddStep("show overlay", () => overlay.Show());
+            AddUntilStep("loaded", () => overlay.CurrentPicks.Count >= 20);
+            AddStep("open the score farm", () => overlay.SelectCategory(SmartPicksCategory.BestGains));
+            AddUntilStep("loaded", () => overlay.CurrentPicks.Count >= 20);
+            AddStep("only unplayed", () => overlay.Filters.Set(c => c.Played = SmartPickPlayedFilter.Unplayed));
+            AddUntilStep("loaded", () => requests.Last().Options.ContainsKey(@"played") && overlay.CurrentPicks.Count >= 20);
+            AddStep("select the 15th and download it", () =>
+            {
+                overlay.SelectIndex(14);
+                overlay.ConfirmSelected();
+            });
+            AddWaitStep("let it scroll", 5);
+            AddStep("close", () => overlay.Hide());
+            AddStep("forget requests", () => requests.Clear());
+
+            AddStep("a new song select", () => createOverlay());
+            AddStep("show overlay", () => overlay.Show());
+            AddUntilStep("same list", () => overlay.CurrentPicks.Count >= 20 && overlay.CurrentCategory == SmartPicksCategory.BestGains
+                                                                             && overlay.Filters.Criteria.Played == SmartPickPlayedFilter.Unplayed);
+            AddAssert("same map selected", () => overlay.SelectedIndex == 14);
+            AddAssert("nothing loaded again", () => requests.All(r => r.Exclude.Count > 0));
+            AddAssert("still downloading", () => overlay.SelectedMap.Value.Download == SmartPickDownloadState.Downloading);
+        }
+
+        [Test]
+        public void TestScoreFarmGoals()
+        {
+            AddStep("configure API handler", handleLikeCurrentServer);
+            AddStep("open the score farm", () =>
+            {
+                overlay.SelectCategory(SmartPicksCategory.BestGains);
+                overlay.Show();
+            });
+            AddUntilStep("loaded", () => overlay.CurrentPicks.Count >= 20);
+            AddAssert("ranked by likely gain", () => requests[0].Options[@"sort"] == @"gain" && requests[0].Options[@"basis"] == @"likely");
+            AddUntilStep("next rank shown", () => overlay.GoalText.ToEnglish(), () => Is.EqualTo(@"You're #12  ·  20.00M to pass Next player (#11)"));
+            AddStep("another category", () => overlay.SelectCategory(SmartPicksCategory.Unplayed));
+            AddUntilStep("no goals", () => overlay.CurrentPicks.Count >= 20 && overlay.GoalText.ToEnglish() == string.Empty);
         }
 
         [Test]
@@ -475,7 +626,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddUntilStep("search applied after typing pauses", () => overlay.CurrentPicks.Count == 1 && overlay.SelectedPick?.BeatmapId == 104);
 
             AddStep("search for nothing", () => overlay.Filters.SearchBox.Current.Value = @"zzzz");
-            AddUntilStep("says nothing matches", () => overlay.CurrentPicks.Count == 0 && overlay.StatusTitle == @"No matches in this set");
+            AddUntilStep("says nothing matches", () => overlay.CurrentPicks.Count == 0 && overlay.StatusTitle == @"No maps match these filters");
             AddStep("reset filters", () => overlay.Filters.Reset());
             AddUntilStep("picks back", () => overlay.CurrentPicks.Count == 5 && overlay.Filters.SearchBox.Current.Value == string.Empty);
 
@@ -550,5 +701,50 @@ namespace osu.Game.Tests.Visual.SongSelect
             Combo = bestScore == 0 ? 0 : 640,
             MaxCombo = bestScore == 0 ? 0 : 712,
         };
+
+        internal partial class TestSession : SmartPicksSession
+        {
+            private readonly HashSet<int> library = new HashSet<int>();
+
+            public void Install(int beatmapId)
+            {
+                library.Add(beatmapId);
+                RefreshInstalled();
+            }
+
+            protected override HashSet<int> FindInstalled(IReadOnlyCollection<int> ids) => ids.Where(library.Contains).ToHashSet();
+        }
+
+        internal class TestDownloader : BeatmapModelDownloader
+        {
+            public readonly List<IBeatmapSetInfo> Requested = new List<IBeatmapSetInfo>();
+
+            public TestDownloader(BeatmapManager importer, IAPIProvider api)
+                : base(importer, api)
+            {
+            }
+
+            public override void Download(IBeatmapSetInfo model, bool isAutomaticDownload = false, bool? noVideoOverride = null)
+            {
+                Requested.Add(model);
+                base.Download(new TestDownloadRequest(model), null);
+            }
+
+            public TestDownloadRequest Get(int setId) => (TestDownloadRequest)GetExistingDownload(new APIBeatmapSet { OnlineID = setId })!;
+        }
+
+        internal class TestDownloadRequest : ArchiveDownloadRequest<IBeatmapSetInfo>
+        {
+            public TestDownloadRequest(IBeatmapSetInfo model)
+                : base(model)
+            {
+            }
+
+            public new void SetProgress(float progress) => base.SetProgress(progress);
+
+            public new void Fail(Exception e) => TriggerFailure(e);
+
+            protected override string Target => string.Empty;
+        }
     }
 }

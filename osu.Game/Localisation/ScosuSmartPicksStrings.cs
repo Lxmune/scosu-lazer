@@ -15,11 +15,6 @@ namespace osu.Game.Localisation
         public static LocalisableString ForYou => new TranslatableString(getKey(@"for_you"), @"For you");
 
         /// <summary>
-        /// "Best gains"
-        /// </summary>
-        public static LocalisableString BestGains => new TranslatableString(getKey(@"best_gains"), @"Best gains");
-
-        /// <summary>
         /// "Almost FC"
         /// </summary>
         public static LocalisableString AlmostFc => new TranslatableString(getKey(@"almost_fc"), @"Almost FC");
@@ -28,11 +23,6 @@ namespace osu.Game.Localisation
         /// "Discover"
         /// </summary>
         public static LocalisableString Discover => new TranslatableString(getKey(@"discover"), @"Discover");
-
-        /// <summary>
-        /// "Total gain"
-        /// </summary>
-        public static LocalisableString SortTotalGain => new TranslatableString(getKey(@"sort_total_gain"), @"Total gain");
 
         /// <summary>
         /// "Gain / min"
@@ -175,11 +165,6 @@ namespace osu.Game.Localisation
         public static LocalisableString ClearSearchAndFilters => new TranslatableString(getKey(@"clear_search_and_filters"), @"Clear search and filters");
 
         /// <summary>
-        /// "Search picks"
-        /// </summary>
-        public static LocalisableString SearchPicks => new TranslatableString(getKey(@"search_picks"), @"Search picks");
-
-        /// <summary>
         /// "BEATMAP"
         /// </summary>
         public static LocalisableString HeaderBeatmap => new TranslatableString(getKey(@"header_beatmap"), @"BEATMAP");
@@ -200,24 +185,9 @@ namespace osu.Game.Localisation
         public static LocalisableString HeaderBest => new TranslatableString(getKey(@"header_best"), @"BEST");
 
         /// <summary>
-        /// "EST. GAIN"
-        /// </summary>
-        public static LocalisableString HeaderEstGain => new TranslatableString(getKey(@"header_est_gain"), @"EST. GAIN");
-
-        /// <summary>
         /// "PER MIN"
         /// </summary>
         public static LocalisableString HeaderPerMinute => new TranslatableString(getKey(@"header_per_minute"), @"PER MIN");
-
-        /// <summary>
-        /// "↑↓ Browse  ·  F5 Refresh  ·  Enter Select"
-        /// </summary>
-        public static LocalisableString KeyboardHints => new TranslatableString(getKey(@"keyboard_hints"), @"↑↓ Browse  ·  F5 Refresh  ·  Enter Select");
-
-        /// <summary>
-        /// "Show other picks (F5)"
-        /// </summary>
-        public static LocalisableString ShowOtherPicksF5 => new TranslatableString(getKey(@"show_other_picks_f5"), @"Show other picks (F5)");
 
         /// <summary>
         /// "Refresh"
@@ -330,29 +300,14 @@ namespace osu.Game.Localisation
         public static LocalisableString NoSavedPicks => new TranslatableString(getKey(@"no_saved_picks"), @"No saved picks yet");
 
         /// <summary>
-        /// "Restore hidden maps or refresh for a new set."
-        /// </summary>
-        public static LocalisableString RestoreHint => new TranslatableString(getKey(@"restore_hint"), @"Restore hidden maps or refresh for a new set.");
-
-        /// <summary>
         /// "All picks hidden"
         /// </summary>
         public static LocalisableString AllHidden => new TranslatableString(getKey(@"all_hidden"), @"All picks hidden");
 
         /// <summary>
-        /// "Reset filters or refresh for a new set."
-        /// </summary>
-        public static LocalisableString ResetFilters => new TranslatableString(getKey(@"reset_filters"), @"Reset filters or refresh for a new set.");
-
-        /// <summary>
         /// "Reset the filters to see all saved maps."
         /// </summary>
         public static LocalisableString ResetSaved => new TranslatableString(getKey(@"reset_saved"), @"Reset the filters to see all saved maps.");
-
-        /// <summary>
-        /// "No matches in this set"
-        /// </summary>
-        public static LocalisableString NoMatches => new TranslatableString(getKey(@"no_matches"), @"No matches in this set");
 
         /// <summary>
         /// "Loading smart picks..."
@@ -457,16 +412,6 @@ namespace osu.Game.Localisation
             new TranslatableString(getKey(@"shown_picks"), @"{0} OF {1} PICK|{0} OF {1} PICKS", shown, total), total, '|');
 
         /// <summary>
-        /// "{0}  ·  FROM THE TOP"
-        /// </summary>
-        public static LocalisableString FromTop(LocalisableString header) => new TranslatableString(getKey(@"from_top"), @"{0}  ·  FROM THE TOP", header);
-
-        /// <summary>
-        /// "{0}  ·  SET {1}"
-        /// </summary>
-        public static LocalisableString SetNumber(LocalisableString header, int round) => new TranslatableString(getKey(@"set_number"), @"{0}  ·  SET {1}", header, round);
-
-        /// <summary>
         /// "{0} / min"
         /// </summary>
         public static LocalisableString PerMinute(string gain) => new TranslatableString(getKey(@"per_minute"), @"{0} / min", gain);
@@ -525,6 +470,181 @@ namespace osu.Game.Localisation
         /// "{0}  ·  SAVED ESTIMATES"
         /// </summary>
         public static LocalisableString SavedEstimates(LocalisableString count) => new TranslatableString(getKey(@"saved_estimates"), @"{0}  ·  SAVED ESTIMATES", count);
+
+        /// <summary>
+        /// "Score farm"
+        /// </summary>
+        public static LocalisableString ScoreFarm => new TranslatableString(getKey(@"score_farm"), @"Score farm");
+
+        /// <summary>
+        /// "Likely gain"
+        /// </summary>
+        public static LocalisableString LikelyGain => new TranslatableString(getKey(@"likely_gain"), @"Likely gain");
+
+        /// <summary>
+        /// "Gain if FC"
+        /// </summary>
+        public static LocalisableString SortFullComboGain => new TranslatableString(getKey(@"sort_full_combo_gain"), @"Gain if FC");
+
+        /// <summary>
+        /// "With a full combo"
+        /// </summary>
+        public static LocalisableString WithFullCombo => new TranslatableString(getKey(@"with_full_combo"), @"With a full combo");
+
+        /// <summary>
+        /// "Likely gain is what you usually reach on similar maps."
+        /// </summary>
+        public static LocalisableString LikelyHint => new TranslatableString(getKey(@"likely_hint"), @"Likely gain is what you usually reach on similar maps.");
+
+        /// <summary>
+        /// "LIKELY"
+        /// </summary>
+        public static LocalisableString HeaderLikely => new TranslatableString(getKey(@"header_likely"), @"LIKELY");
+
+        /// <summary>
+        /// "IF FC"
+        /// </summary>
+        public static LocalisableString HeaderFullCombo => new TranslatableString(getKey(@"header_full_combo"), @"IF FC");
+
+        /// <summary>
+        /// "What you would likely gain, going by your plays on similar maps (click to sort)"
+        /// </summary>
+        public static LocalisableString LikelyTooltip => new TranslatableString(getKey(@"likely_tooltip"), @"What you would likely gain, going by your plays on similar maps (click to sort)");
+
+        /// <summary>
+        /// "What a full combo would add (click to sort)"
+        /// </summary>
+        public static LocalisableString FullComboTooltip => new TranslatableString(getKey(@"full_combo_tooltip"), @"What a full combo would add (click to sort)");
+
+        /// <summary>
+        /// "Likely gain per minute of play (click to sort)"
+        /// </summary>
+        public static LocalisableString PerMinuteTooltip => new TranslatableString(getKey(@"per_minute_tooltip"), @"Likely gain per minute of play (click to sort)");
+
+        /// <summary>
+        /// "Click to sort, click again to reverse"
+        /// </summary>
+        public static LocalisableString ColumnTooltip => new TranslatableString(getKey(@"column_tooltip"), @"Click to sort, click again to reverse");
+
+        /// <summary>
+        /// "Download"
+        /// </summary>
+        public static LocalisableString Download => new TranslatableString(getKey(@"download"), @"Download");
+
+        /// <summary>
+        /// "Download (the list stays open)"
+        /// </summary>
+        public static LocalisableString DownloadTooltip => new TranslatableString(getKey(@"download_tooltip"), @"Download (the list stays open)");
+
+        /// <summary>
+        /// "Downloading {0}%"
+        /// </summary>
+        public static LocalisableString Downloading(int percent) => new TranslatableString(getKey(@"downloading"), @"Downloading {0}%", percent);
+
+        /// <summary>
+        /// "Waiting to download"
+        /// </summary>
+        public static LocalisableString Queued => new TranslatableString(getKey(@"queued"), @"Waiting to download");
+
+        /// <summary>
+        /// "Importing..."
+        /// </summary>
+        public static LocalisableString Importing => new TranslatableString(getKey(@"importing"), @"Importing...");
+
+        /// <summary>
+        /// "The download failed. Click to try again."
+        /// </summary>
+        public static LocalisableString DownloadFailed => new TranslatableString(getKey(@"download_failed"), @"The download failed. Click to try again.");
+
+        /// <summary>
+        /// "This difficulty wasn't in the download. Click to open the map's page."
+        /// </summary>
+        public static LocalisableString NotInDownload => new TranslatableString(getKey(@"not_in_download"), @"This difficulty wasn't in the download. Click to open the map's page.");
+
+        /// <summary>
+        /// "Played. Refresh to update its numbers."
+        /// </summary>
+        public static LocalisableString PlayedTick => new TranslatableString(getKey(@"played_tick"), @"Played. Refresh to update its numbers.");
+
+        /// <summary>
+        /// "Download {0} missing from the top {1}"
+        /// </summary>
+        public static LocalisableString DownloadTop(int missing, int top) => new TranslatableString(getKey(@"download_top"), @"Download {0} missing from the top {1}", missing, top);
+
+        /// <summary>
+        /// "Cancel {0} waiting"
+        /// </summary>
+        public static LocalisableString CancelWaiting(int count) => new TranslatableString(getKey(@"cancel_waiting"), @"Cancel {0} waiting", count);
+
+        /// <summary>
+        /// "Open the map's page"
+        /// </summary>
+        public static LocalisableString OpenPage => new TranslatableString(getKey(@"open_page"), @"Open the map's page");
+
+        /// <summary>
+        /// "Loading more..."
+        /// </summary>
+        public static LocalisableString LoadingMore => new TranslatableString(getKey(@"loading_more"), @"Loading more...");
+
+        /// <summary>
+        /// "Load more"
+        /// </summary>
+        public static LocalisableString LoadMore => new TranslatableString(getKey(@"load_more"), @"Load more");
+
+        /// <summary>
+        /// "Couldn't load more. Click to try again."
+        /// </summary>
+        public static LocalisableString LoadMoreFailed => new TranslatableString(getKey(@"load_more_failed"), @"Couldn't load more. Click to try again.");
+
+        /// <summary>
+        /// "That's every map that fits."
+        /// </summary>
+        public static LocalisableString EndOfList => new TranslatableString(getKey(@"end_of_list"), @"That's every map that fits.");
+
+        /// <summary>
+        /// "{0} to pass {1} (#{2})"
+        /// </summary>
+        public static LocalisableString GoalNext(string needed, string player, int rank) => new TranslatableString(getKey(@"goal_next"), @"{0} to pass {1} (#{2})", needed, player, rank);
+
+        /// <summary>
+        /// "You're #{0}  ·  {1}"
+        /// </summary>
+        public static LocalisableString GoalWithRank(int rank, LocalisableString next) => new TranslatableString(getKey(@"goal_with_rank"), @"You're #{0}  ·  {1}", rank, next);
+
+        /// <summary>
+        /// "The likely gains up to here pass {0} (#{1})"
+        /// </summary>
+        public static LocalisableString GoalReached(string player, int rank) => new TranslatableString(getKey(@"goal_reached"), @"The likely gains up to here pass {0} (#{1})", player, rank);
+
+        /// <summary>
+        /// "↑↓ Browse  ·  F5 Refresh  ·  Enter Select or download"
+        /// </summary>
+        public static LocalisableString KeyboardHintsDownload => new TranslatableString(getKey(@"keyboard_hints_download"), @"↑↓ Browse  ·  F5 Refresh  ·  Enter Select or download");
+
+        /// <summary>
+        /// "Load the list again, with your latest plays (F5)"
+        /// </summary>
+        public static LocalisableString RefreshTooltip => new TranslatableString(getKey(@"refresh_tooltip"), @"Load the list again, with your latest plays (F5)");
+
+        /// <summary>
+        /// "Search maps"
+        /// </summary>
+        public static LocalisableString SearchMaps => new TranslatableString(getKey(@"search_maps"), @"Search maps");
+
+        /// <summary>
+        /// "Restore hidden maps to see them again."
+        /// </summary>
+        public static LocalisableString RestoreHiddenHint => new TranslatableString(getKey(@"restore_hidden_hint"), @"Restore hidden maps to see them again.");
+
+        /// <summary>
+        /// "No maps match these filters"
+        /// </summary>
+        public static LocalisableString NoMapsMatch => new TranslatableString(getKey(@"no_maps_match"), @"No maps match these filters");
+
+        /// <summary>
+        /// "Reset or widen the filters to see more maps."
+        /// </summary>
+        public static LocalisableString WidenFilters => new TranslatableString(getKey(@"widen_filters"), @"Reset or widen the filters to see more maps.");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
