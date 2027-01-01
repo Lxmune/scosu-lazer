@@ -22,6 +22,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Overlays;
 using osu.Game.Overlays.Profile.Header.Components;
 using osu.Game.Overlays.ScosuEvent;
 using osu.Game.Rulesets;
@@ -65,6 +66,12 @@ namespace osu.Game.Screens.Menu
 
         [Resolved]
         private RulesetStore rulesets { get; set; } = null!;
+
+        /// <summary>
+        /// The badges in the recap need one (for their tooltip's date) and, unlike overlays, the main menu has none.
+        /// </summary>
+        [Cached]
+        private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
 
         private readonly IBindable<APIScosuEvent?> currentEvent = new Bindable<APIScosuEvent?>();
 

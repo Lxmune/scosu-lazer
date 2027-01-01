@@ -25,6 +25,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Profile.Header.Components;
 using osu.Game.Overlays.ScosuEvent;
 using osu.Game.Rulesets.Mania;
+using osu.Game.Rulesets.Osu;
 using osu.Game.Screens.Menu;
 using osu.Game.Users;
 using osu.Game.Users.Drawables;
@@ -293,6 +294,8 @@ namespace osu.Game.Tests.Visual.Online
             });
             AddUntilStep("page loaded", () => overlay.IsLoaded);
             AddStep("show the page", () => overlay.Show());
+            // As the main menu does: a hidden card doesn't update, so what it loads in the background never arrives (or fails).
+            AddStep("show the card", () => card.Show());
 
             AddUntilStep("the page shows the recap", () => names().Contains(@"312pp · 98.12% · S · +HDDT"));
             AddAssert("with the title earned", () => names().Contains(@"scosu!advent Champion"));
@@ -300,6 +303,16 @@ namespace osu.Game.Tests.Visual.Online
             AddAssert("and the title earned", () => card.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == @"scosu!advent Champion"));
             // The pictures can't load here: count the badges' places.
             AddAssert("with a badge per mode played", () => badgeSlots(card) == 2 && badgeSlots(overlay) == 2);
+            // The badges load in the background: a dependency missing outside of the profile only fails then.
+            AddUntilStep("the badges load", () => loadedBadges(card) == 2 && loadedBadges(overlay) == 2);
+
+            // A play or a ruleset change rebuilds the card, whether its badges are loaded or not.
+            AddRepeatStep("rebuild the card", () =>
+            {
+                card.Refresh();
+                Ruleset.Value = Ruleset.Value.OnlineID == 3 ? new OsuRuleset().RulesetInfo : new ManiaRuleset().RulesetInfo;
+            }, 5);
+            AddUntilStep("the badges load again", () => loadedBadges(card) == 2);
         }
 
         [TearDownSteps]
@@ -312,6 +325,8 @@ namespace osu.Game.Tests.Visual.Online
         private static int badgeSlots(Drawable drawable) => drawable.ChildrenOfType<FillFlowContainer>()
                                                                                 .Where(f => f.Direction == FillDirection.Full)
                                                                                 .Sum(f => f.Count(c => c.Size == DrawableBadge.DRAWABLE_BADGE_SIZE));
+
+        private static int loadedBadges(Drawable drawable) => drawable.ChildrenOfType<DrawableBadge>().Count(b => b.IsLoaded);
 
         private IEnumerable<string> names() => overlay.ChildrenOfType<OsuSpriteText>().Select(t => t.Text.ToString());
 
